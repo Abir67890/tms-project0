@@ -1,0 +1,1172 @@
+﻿"use client";
+
+import React, { useMemo, useRef, useState } from "react";
+import { Pose, POSE_CONNECTIONS } from "@mediapipe/pose";
+import { drawConnectors, drawLandmarks } from "@mediapipe/drawing_utils";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
+
+const C = {
+  bg: "#05070B",
+  text: "#EEF5FF",
+  muted: "#92A4C5",
+  line: "rgba(176,205,255,.16)",
+  cyan: "#45E7FF",
+  green: "#7CFFB2",
+  yellow: "#F5D061",
+  orange: "#FF9A62",
+  red: "#FF5C7A",
+  violet: "#A88BFF",
+};
+
+const SEGMENT_MAP = [
+  { name: "Nuque / cervicales", points: [11, 12, 0], type: "neck" },
+  { name: "Épaule gauche", points: [23, 11, 13], type: "leftShoulder" },
+  { name: "Épaule droite", points: [24, 12, 14], type: "rightShoulder" },
+  { name: "Coude gauche", points: [11, 13, 15], type: "leftElbow" },
+  { name: "Coude droit", points: [12, 14, 16], type: "rightElbow" },
+  { name: "Poignet gauche", points: [13, 15, 19], type: "leftWrist" },
+  { name: "Poignet droit", points: [14, 16, 20], type: "rightWrist" },
+  { name: "Tronc / dos lombaire", points: [11, 23, 25], type: "trunk" },
+  { name: "Genou gauche", points: [23, 25, 27], type: "leftKnee" },
+  { name: "Genou droit", points: [24, 26, 28], type: "rightKnee" },
+];
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : 0));
+}
+
+function riskColor(score) {
+  if (score >= 80) return C.red;
+  if (score >= 60) return C.orange;
+  if (score >= 40) return C.yellow;
+  return C.green;
+}
+
+function riskLabel(score) {
+  if (score >= 80) return "Critique";
+  if (score >= 60) return "Élevé";
+  if (score >= 40) return "Modéré";
+  return "Faible";
+}
+
+function angle3Points(a, b, c) {
+  if (!a || !b || !c) return null;
+
+  const ab = { x: a.x - b.x, y: a.y - b.y };
+  const cb = { x: c.x - b.x, y: c.y - b.y };
+
+  const dot = ab.x * cb.x + ab.y * cb.y;
+  const magAB = Math.sqrt(ab.x * ab.x + ab.y * ab.y);
+  const magCB = Math.sqrt(cb.x * cb.x + cb.y * cb.y);
+
+  if (!magAB || !magCB) return null;
+
+  const cosine = clamp(dot / (magAB * magCB), -1, 1);
+  return Math.round((Math.acos(cosine) * 180) / Math.PI);
+}
+
+function scoreFromAngle(type, angle) {
+  if (angle == null) return 0;
+
+  if (type.includes("Elbow")) {
+    return clamp(Math.round(Math.abs(angle - 100) * 1.4), 0, 100);
+  }
+
+  if (type.includes("Knee")) {
+    return clamp(Math.round(Math.abs(angle - 170) * 1.8), 0, 100);
+  }
+
+  if (type.includes("Shoulder")) {
+    return clamp(Math.round(Math.abs(angle - 35) * 1.25), 0, 100);
+  }
+
+  if (type.includes("Wrist")) {
+    return clamp(Math.round(Math.abs(angle - 175) * 2.1), 0, 100);
+  }
+
+  if (type === "trunk") {
+    return clamp(Math.round(Math.abs(angle - 175) * 2.2), 0, 100);
+  }
+
+  if (type === "neck") {
+    return clamp(Math.round(Math.abs(angle - 165) * 2), 0, 100);
+  }
+
+  return clamp(Math.round(Math.abs(angle - 160) * 1.4), 0, 100);
+}
+
+function average(values) {
+  const valid = values.filter((v) => Number.isFinite(v));
+  if (!valid.length) return 0;
+  return Math.round(valid.reduce((a, b) => a + b, 0) / valid.length);
+}
+
+function safeBaseName(name = "rapport_mediapipe_tms") {
+  return name
+    .replace(/\.[^/.]+$/, "")
+    .replace(/[^\w\-]+/g, "_")
+    .replace(/_+/g, "_")
+    .slice(0, 70);
+}
+
+function makeRecommendation(segment) {
+  const lower = segment.toLowerCase();
+
+  if (lower.includes("poignet")) {
+    return "Maintenir le poignet en position neutre, réduire la force de préhension et alterner les outils.";
+  }
+
+  if (lower.includes("coude")) {
+    return "Adapter la hauteur du plan de travail pour garder les coudes proches du tronc.";
+  }
+
+  if (lower.includes("épaule")) {
+    return "Réduire l’élévation des bras et rapprocher les pièces de la zone de confort.";
+  }
+
+  if (lower.includes("tronc")) {
+    return "Limiter la flexion du dos, rapprocher la charge et organiser le flux matière.";
+  }
+
+  if (lower.includes("genou")) {
+    return "Limiter l’accroupissement et ajuster les hauteurs de prise/dépose.";
+  }
+
+  if (lower.includes("nuque")) {
+    return "Réduire la flexion cervicale et remonter la zone visuelle.";
+  }
+
+  return "Prévoir une correction ergonomique ciblée.";
+}
+
+function buildReport(frameCount, segmentStats, fileName, sourceMode) {
+  const segments = Object.values(segmentStats).map((s) => {
+    const score = average(s.scores);
+    return {
+      segment: s.name,
+      angle: average(s.angles),
+      score,
+      level: riskLabel(score),
+      detections: s.scores.length,
+      recommendation: makeRecommendation(s.name),
+    };
+  });
+
+  const globalScore = average(segments.map((s) => s.score));
+
+  return {
+    generatedAt: new Date().toISOString(),
+    fileName: fileName || sourceMode,
+    sourceMode,
+    frameCount,
+    globalScore,
+    globalLevel: riskLabel(globalScore),
+    confidence: clamp(70 + Math.round(frameCount / 20), 70, 96),
+    methods: {
+      REBA: clamp(Math.round(globalScore / 9 + 2), 1, 15),
+      RULA: clamp(Math.round(globalScore / 15 + 1), 1, 7),
+      OCRA: Number(clamp(globalScore / 18 + 1.2, 1, 9.9).toFixed(2)),
+      NIOSH_LI: Number(clamp(globalScore / 36 + 0.6, 0.4, 4.5).toFixed(2)),
+    },
+    segments: segments.sort((a, b) => b.score - a.score),
+    decision:
+      globalScore >= 80
+        ? "Action corrective immédiate recommandée."
+        : globalScore >= 60
+        ? "Plan de prévention prioritaire recommandé."
+        : globalScore >= 40
+        ? "Surveillance et amélioration ciblée recommandées."
+        : "Risque faible, surveillance normale.",
+  };
+}
+
+function downloadBlob(content, filename, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  URL.revokeObjectURL(url);
+}
+
+function Card({ title, subtitle, children }) {
+  return (
+    <section
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 24,
+        padding: 18,
+        background:
+          "linear-gradient(145deg, rgba(13,22,38,.94), rgba(7,11,20,.90))",
+        boxShadow: "0 24px 80px rgba(0,0,0,.35)",
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
+      {subtitle ? (
+        <p style={{ margin: "6px 0 16px", color: C.muted, lineHeight: 1.5 }}>
+          {subtitle}
+        </p>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+function Button({ children, onClick, disabled, active }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 14,
+        padding: "11px 14px",
+        color: disabled ? "rgba(255,255,255,.35)" : C.text,
+        background: disabled
+          ? "rgba(255,255,255,.05)"
+          : active
+          ? `linear-gradient(135deg, ${C.green}, ${C.cyan})`
+          : `linear-gradient(135deg, ${C.cyan}, ${C.violet})`,
+        fontWeight: 900,
+        cursor: disabled ? "not-allowed" : "pointer",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function VideoTMSUploadAnalyzer() {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const inputRef = useRef(null);
+  const poseRef = useRef(null);
+  const rafRef = useRef(null);
+
+  const segmentStatsRef = useRef({});
+  const frameCountRef = useRef(0);
+
+  const [file, setFile] = useState(null);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [sourceMode, setSourceMode] = useState("file");
+  const [videoDevices, setVideoDevices] = useState([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
+  const [cameraStream, setCameraStream] = useState(null);
+  const [ipCameraUrl, setIpCameraUrl] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState("Aucune source active");
+
+  const [isRunning, setIsRunning] = useState(false);
+  const [liveSegments, setLiveSegments] = useState([]);
+  const [lastGlobalScore, setLastGlobalScore] = useState(0);
+  const [report, setReport] = useState(null);
+
+  const baseName = useMemo(
+    () => safeBaseName(file?.name || `rapport_${sourceMode}_tms`),
+    [file, sourceMode]
+  );
+
+  function resetStats() {
+    const next = {};
+    SEGMENT_MAP.forEach((segment) => {
+      next[segment.name] = {
+        name: segment.name,
+        angles: [],
+        scores: [],
+      };
+    });
+
+    segmentStatsRef.current = next;
+    frameCountRef.current = 0;
+    setLiveSegments([]);
+    setLastGlobalScore(0);
+    setReport(null);
+  }
+
+  function stopCameraStream() {
+    if (cameraStream) {
+      cameraStream.getTracks().forEach((track) => track.stop());
+    }
+
+    setCameraStream(null);
+  }
+
+  function stopAnimation() {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+    }
+
+    rafRef.current = null;
+  }
+
+  function onPickFile(e) {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+
+    stopAnimation();
+    stopCameraStream();
+    resetStats();
+
+    if (videoUrl && videoUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(videoUrl);
+    }
+
+    setFile(picked);
+    setVideoUrl(URL.createObjectURL(picked));
+    setSourceMode("file");
+    setConnectionStatus("Vidéo locale chargée");
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }
+
+  async function loadVideoDevices() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setConnectionStatus("getUserMedia non disponible. Utilise HTTPS ou localhost.");
+        return;
+      }
+
+      const tempStream = await navigator.mediaDevices.getUserMedia({
+        video: true,
+        audio: false,
+      });
+
+      tempStream.getTracks().forEach((track) => track.stop());
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cameras = devices.filter((device) => device.kind === "videoinput");
+
+      setVideoDevices(cameras);
+
+      if (cameras.length && !selectedDeviceId) {
+        setSelectedDeviceId(cameras[0].deviceId);
+      }
+
+      setConnectionStatus(`${cameras.length} caméra(s) détectée(s)`);
+    } catch (error) {
+      console.error(error);
+      setConnectionStatus("Impossible d’accéder aux caméras. Vérifie les permissions navigateur.");
+    }
+  }
+
+  async function startSelectedCamera(deviceId = selectedDeviceId) {
+    try {
+      stopAnimation();
+      stopCameraStream();
+      resetStats();
+
+      const constraints = {
+        video: deviceId
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 },
+            }
+          : {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 30 },
+            },
+        audio: false,
+      };
+
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+      setCameraStream(stream);
+      setVideoUrl("");
+      setFile(null);
+      setSourceMode("camera");
+      setConnectionStatus("Caméra active");
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.muted = true;
+        videoRef.current.playsInline = true;
+        await videoRef.current.play();
+      }
+    } catch (error) {
+      console.error(error);
+      setConnectionStatus("Erreur caméra. Ferme DroidCam/Iriun puis relance, ou vérifie les permissions.");
+    }
+  }
+
+  async function startIriunOrDroidCam() {
+    try {
+      await loadVideoDevices();
+
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cameras = devices.filter((device) => device.kind === "videoinput");
+
+      const virtualCamera = cameras.find((device) => {
+        const label = (device.label || "").toLowerCase();
+
+        return (
+          label.includes("iriun") ||
+          label.includes("droidcam") ||
+          label.includes("obs") ||
+          label.includes("virtual") ||
+          label.includes("webcam")
+        );
+      });
+
+      if (virtualCamera) {
+        setSelectedDeviceId(virtualCamera.deviceId);
+        setConnectionStatus(`Caméra virtuelle détectée : ${virtualCamera.label}`);
+        await startSelectedCamera(virtualCamera.deviceId);
+      } else {
+        setConnectionStatus("Aucune Iriun/DroidCam détectée. Lance Iriun/DroidCam sur téléphone + Windows puis clique Rafraîchir.");
+      }
+    } catch (error) {
+      console.error(error);
+      setConnectionStatus("Erreur détection Iriun/DroidCam.");
+    }
+  }
+
+  async function connectIpCamera() {
+    try {
+      stopAnimation();
+      stopCameraStream();
+      resetStats();
+
+      if (!ipCameraUrl.trim()) {
+        setConnectionStatus("Ajoute une URL caméra IP.");
+        return;
+      }
+
+      setSourceMode("ip");
+      setVideoUrl(ipCameraUrl.trim());
+      setFile(null);
+      setConnectionStatus("Flux IP chargé. Si rien ne s’affiche, le flux n’est pas compatible HTML5 ou CORS est bloqué.");
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+        videoRef.current.src = ipCameraUrl.trim();
+        await videoRef.current.play().catch(() => {});
+      }
+    } catch (error) {
+      console.error(error);
+      setConnectionStatus("Impossible de charger la caméra IP.");
+    }
+  }
+
+  async function initPose() {
+    if (poseRef.current) return poseRef.current;
+
+    const pose = new Pose({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`,
+    });
+
+    pose.setOptions({
+      modelComplexity: 1,
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      smoothSegmentation: false,
+      minDetectionConfidence: 0.55,
+      minTrackingConfidence: 0.55,
+    });
+
+    pose.onResults(onPoseResults);
+
+    poseRef.current = pose;
+    return pose;
+  }
+
+  function onPoseResults(results) {
+    const canvas = canvasRef.current;
+    const video = videoRef.current;
+
+    if (!canvas || !video) return;
+
+    const ctx = canvas.getContext("2d");
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(results.image, 0, 0, width, height);
+
+    if (!results.poseLandmarks) return;
+
+    drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, {
+      color: "rgba(69,231,255,0.88)",
+      lineWidth: 4,
+    });
+
+    drawLandmarks(ctx, results.poseLandmarks, {
+      color: "#7CFFB2",
+      lineWidth: 2,
+      radius: 3,
+    });
+
+    const landmarks = results.poseLandmarks;
+
+    const segments = SEGMENT_MAP.map((segment) => {
+      const [aIndex, bIndex, cIndex] = segment.points;
+
+      const angle = angle3Points(
+        landmarks[aIndex],
+        landmarks[bIndex],
+        landmarks[cIndex]
+      );
+
+      const score = scoreFromAngle(segment.type, angle);
+
+      if (angle !== null) {
+        segmentStatsRef.current[segment.name]?.angles.push(angle);
+        segmentStatsRef.current[segment.name]?.scores.push(score);
+      }
+
+      return {
+        name: segment.name,
+        angle,
+        score,
+        level: riskLabel(score),
+      };
+    });
+
+    frameCountRef.current += 1;
+
+    const globalScore = average(segments.map((s) => s.score));
+
+    setLastGlobalScore(globalScore);
+    setLiveSegments([...segments].sort((a, b) => b.score - a.score));
+
+    ctx.fillStyle = "rgba(5,7,11,0.72)";
+    ctx.fillRect(10, 10, 420, 315);
+
+    ctx.fillStyle = "#EEF5FF";
+    ctx.font = "bold 18px Inter, Arial";
+    ctx.fillText(`Score TMS live : ${globalScore}/100`, 22, 38);
+
+    segments.slice(0, 10).forEach((segment, index) => {
+      const y = 68 + index * 25;
+      ctx.fillStyle = riskColor(segment.score);
+      ctx.font = "bold 14px Inter, Arial";
+      ctx.fillText(
+        `${segment.name}: ${segment.angle ?? "--"}° · ${segment.score}/100`,
+        22,
+        y
+      );
+    });
+  }
+
+  async function processLoop() {
+    const video = videoRef.current;
+    const pose = poseRef.current;
+
+    if (!video || !pose || video.paused || video.ended) {
+      setIsRunning(false);
+      return;
+    }
+
+    await pose.send({ image: video });
+    rafRef.current = requestAnimationFrame(processLoop);
+  }
+
+  async function startMediaPipeAnalysis() {
+    const video = videoRef.current;
+    if (!video) return;
+
+    await initPose();
+
+    if (sourceMode === "file") {
+      video.currentTime = 0;
+    }
+
+    await video.play();
+
+    setIsRunning(true);
+    rafRef.current = requestAnimationFrame(processLoop);
+  }
+
+  function stopAnalysis() {
+    const video = videoRef.current;
+
+    stopAnimation();
+
+    if (sourceMode === "file" || sourceMode === "ip") {
+      video?.pause();
+    }
+
+    setIsRunning(false);
+
+    const finalReport = buildReport(
+      frameCountRef.current,
+      segmentStatsRef.current,
+      file?.name,
+      sourceMode
+    );
+
+    setReport(finalReport);
+  }
+
+  function generateReportNow() {
+    const finalReport = buildReport(
+      frameCountRef.current,
+      segmentStatsRef.current,
+      file?.name,
+      sourceMode
+    );
+
+    setReport(finalReport);
+  }
+
+  function exportJSON() {
+    const data =
+      report ||
+      buildReport(frameCountRef.current, segmentStatsRef.current, file?.name, sourceMode);
+
+    downloadBlob(
+      JSON.stringify(data, null, 2),
+      `${baseName}_mediapipe_tms.json`,
+      "application/json;charset=utf-8"
+    );
+  }
+
+  function exportExcel() {
+    const data =
+      report ||
+      buildReport(frameCountRef.current, segmentStatsRef.current, file?.name, sourceMode);
+
+    const wb = XLSX.utils.book_new();
+
+    const summary = [
+      ["Champ", "Valeur"],
+      ["Source", data.sourceMode],
+      ["Fichier / Source", data.fileName],
+      ["Date", data.generatedAt],
+      ["Frames analysées", data.frameCount],
+      ["Score global", data.globalScore],
+      ["Niveau global", data.globalLevel],
+      ["Confiance IA", `${data.confidence}%`],
+      ["Décision", data.decision],
+      ["REBA", data.methods.REBA],
+      ["RULA", data.methods.RULA],
+      ["OCRA", data.methods.OCRA],
+      ["NIOSH LI", data.methods.NIOSH_LI],
+    ];
+
+    const segments = [
+      ["Segment", "Angle moyen", "Score", "Niveau", "Détections", "Recommandation"],
+      ...data.segments.map((s) => [
+        s.segment,
+        s.angle,
+        s.score,
+        s.level,
+        s.detections,
+        s.recommendation,
+      ]),
+    ];
+
+    const wsSummary = XLSX.utils.aoa_to_sheet(summary);
+    const wsSegments = XLSX.utils.aoa_to_sheet(segments);
+
+    wsSummary["!cols"] = [{ wch: 24 }, { wch: 90 }];
+    wsSegments["!cols"] = [
+      { wch: 28 },
+      { wch: 14 },
+      { wch: 10 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 90 },
+    ];
+
+    XLSX.utils.book_append_sheet(wb, wsSummary, "Synthèse");
+    XLSX.utils.book_append_sheet(wb, wsSegments, "Segments détectés");
+
+    XLSX.writeFile(wb, `${baseName}_mediapipe_tms.xlsx`);
+  }
+
+  function exportPDF() {
+    const data =
+      report ||
+      buildReport(frameCountRef.current, segmentStatsRef.current, file?.name, sourceMode);
+
+    const doc = new jsPDF("p", "mm", "a4");
+
+    doc.setFillColor(5, 7, 11);
+    doc.rect(0, 0, 210, 28, "F");
+
+    doc.setTextColor(238, 245, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.text("Rapport MediaPipe Pose · Analyse vidéo TMS", 14, 17);
+
+    doc.setTextColor(30, 42, 62);
+    doc.setFontSize(18);
+    doc.text("Synthèse ergonomique", 14, 42);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text(`Source : ${data.sourceMode}`, 14, 52);
+    doc.text(`Fichier / source : ${data.fileName}`, 14, 58);
+    doc.text(`Frames analysées : ${data.frameCount}`, 14, 64);
+    doc.text(`Score global : ${data.globalScore}/100`, 14, 70);
+    doc.text(`Niveau : ${data.globalLevel}`, 14, 76);
+    doc.text(`Décision : ${data.decision}`, 14, 82);
+
+    autoTable(doc, {
+      startY: 92,
+      theme: "grid",
+      head: [["Méthode", "Score"]],
+      body: [
+        ["REBA", data.methods.REBA],
+        ["RULA", data.methods.RULA],
+        ["OCRA", data.methods.OCRA],
+        ["NIOSH LI", data.methods.NIOSH_LI],
+      ],
+      headStyles: { fillColor: [5, 7, 11] },
+    });
+
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 12,
+      theme: "striped",
+      head: [["Segment", "Angle moyen", "Score", "Niveau", "Détections", "Recommandation"]],
+      body: data.segments.map((s) => [
+        s.segment,
+        `${s.angle}°`,
+        `${s.score}/100`,
+        s.level,
+        s.detections,
+        s.recommendation,
+      ]),
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [23, 33, 52] },
+      columnStyles: { 5: { cellWidth: 55 } },
+    });
+
+    doc.save(`${baseName}_rapport_mediapipe_tms.pdf`);
+  }
+
+  const hasSource = Boolean(videoUrl || cameraStream);
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at top left, rgba(69,231,255,.18), transparent 32%), radial-gradient(circle at top right, rgba(168,139,255,.18), transparent 34%), #05070B",
+        color: C.text,
+        fontFamily: "Inter, system-ui, Segoe UI, sans-serif",
+        padding: 24,
+      }}
+    >
+      <div style={{ maxWidth: 1440, margin: "0 auto", display: "grid", gap: 18 }}>
+        <header
+          style={{
+            border: `1px solid ${C.line}`,
+            borderRadius: 28,
+            padding: 24,
+            background:
+              "linear-gradient(135deg, rgba(10,16,28,.96), rgba(10,20,38,.72))",
+          }}
+        >
+          <div
+            style={{
+              color: C.cyan,
+              fontWeight: 900,
+              letterSpacing: 1.2,
+              fontSize: 12,
+              textTransform: "uppercase",
+            }}
+          >
+            MediaPipe Pose · Caméra · Iriun · DroidCam · Wi-Fi/IP
+          </div>
+
+          <h1
+            style={{
+              margin: "10px 0 8px",
+              fontSize: "clamp(30px, 4vw, 58px)",
+              lineHeight: 0.95,
+              letterSpacing: -2,
+            }}
+          >
+            Analyse TMS live avec sources vidéo multiples
+          </h1>
+
+          <p style={{ margin: 0, color: C.muted, lineHeight: 1.65 }}>
+            Fichier vidéo, caméra PC, caméra USB, Iriun Webcam, DroidCam, OBS Virtual Camera
+            et flux Wi-Fi/IP compatible navigateur. Le squelette MediaPipe, les angles et les
+            scores TMS sont dessinés directement sur la vidéo.
+          </p>
+        </header>
+
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(520px, 1.15fr) minmax(360px, .85fr)",
+            gap: 18,
+          }}
+        >
+          <Card
+            title="Entrées vidéo + overlay MediaPipe"
+            subtitle="Choisis la source, connecte la caméra, puis démarre l’analyse."
+          >
+            <input
+              ref={inputRef}
+              type="file"
+              accept="video/*"
+              onChange={onPickFile}
+              style={{ display: "none" }}
+            />
+
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                gap: 10,
+                marginBottom: 14,
+              }}
+            >
+              <Button
+                active={sourceMode === "file"}
+                onClick={() => {
+                  setSourceMode("file");
+                  inputRef.current?.click();
+                }}
+              >
+                Vidéo fichier
+              </Button>
+
+              <Button
+                active={sourceMode === "camera"}
+                onClick={async () => {
+                  setSourceMode("camera");
+                  await loadVideoDevices();
+                }}
+              >
+                Caméra locale
+              </Button>
+
+              <Button onClick={startIriunOrDroidCam}>
+                Iriun / DroidCam
+              </Button>
+
+              <Button
+                active={sourceMode === "ip"}
+                onClick={() => setSourceMode("ip")}
+              >
+                Caméra Wi-Fi/IP
+              </Button>
+            </div>
+
+            {sourceMode === "camera" ? (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr auto auto",
+                  gap: 10,
+                  marginBottom: 14,
+                }}
+              >
+                <select
+                  value={selectedDeviceId}
+                  onChange={(e) => setSelectedDeviceId(e.target.value)}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 14,
+                    padding: "11px 12px",
+                    color: C.text,
+                    background: "rgba(5,7,11,.9)",
+                    outline: "none",
+                  }}
+                >
+                  {videoDevices.length ? (
+                    videoDevices.map((device, index) => (
+                      <option key={device.deviceId} value={device.deviceId}>
+                        {device.label || `Caméra ${index + 1}`}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Aucune caméra détectée</option>
+                  )}
+                </select>
+
+                <Button onClick={loadVideoDevices}>Rafraîchir</Button>
+                <Button onClick={() => startSelectedCamera()}>Connecter</Button>
+              </div>
+            ) : null}
+
+            {sourceMode === "ip" ? (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr auto",
+                  gap: 10,
+                  marginBottom: 14,
+                }}
+              >
+                <input
+                  value={ipCameraUrl}
+                  onChange={(e) => setIpCameraUrl(e.target.value)}
+                  placeholder="Exemple: http://192.168.1.20:8080/video"
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 14,
+                    padding: "11px 12px",
+                    color: C.text,
+                    background: "rgba(5,7,11,.9)",
+                    outline: "none",
+                  }}
+                />
+
+                <Button onClick={connectIpCamera}>Charger flux</Button>
+              </div>
+            ) : null}
+
+            <div
+              style={{
+                marginBottom: 14,
+                border: `1px solid ${C.line}`,
+                borderRadius: 14,
+                padding: "10px 12px",
+                background: "rgba(255,255,255,.035)",
+                color: C.muted,
+                fontSize: 13,
+              }}
+            >
+              Source active : <strong style={{ color: C.text }}>{sourceMode}</strong> ·{" "}
+              {connectionStatus}
+            </div>
+
+            <div
+              style={{
+                position: "relative",
+                borderRadius: 22,
+                overflow: "hidden",
+                border: `1px solid ${C.line}`,
+                background: "#000",
+                minHeight: 430,
+              }}
+            >
+              {hasSource ? (
+                <>
+                  <video
+                    ref={videoRef}
+                    src={sourceMode === "file" || sourceMode === "ip" ? videoUrl : undefined}
+                    muted
+                    playsInline
+                    controls
+                    style={{
+                      width: "100%",
+                      height: 430,
+                      objectFit: "contain",
+                      display: "block",
+                      background: "#000",
+                    }}
+                  />
+
+                  <canvas
+                    ref={canvasRef}
+                    style={{
+                      position: "absolute",
+                      inset: 0,
+                      width: "100%",
+                      height: "100%",
+                      pointerEvents: "none",
+                    }}
+                  />
+                </>
+              ) : (
+                <div
+                  style={{
+                    height: 430,
+                    display: "grid",
+                    placeItems: "center",
+                    color: C.muted,
+                    textAlign: "center",
+                    padding: 24,
+                  }}
+                >
+                  Choisis une vidéo, une caméra locale, Iriun/DroidCam ou une caméra IP.
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+              <Button onClick={startMediaPipeAnalysis} disabled={!hasSource || isRunning}>
+                Démarrer MediaPipe
+              </Button>
+
+              <Button onClick={stopAnalysis} disabled={!isRunning}>
+                Stop + rapport
+              </Button>
+
+              <Button onClick={generateReportNow} disabled={!hasSource}>
+                Générer rapport
+              </Button>
+
+              <Button
+                onClick={() => {
+                  stopAnimation();
+                  stopCameraStream();
+                  setIsRunning(false);
+                  setConnectionStatus("Source arrêtée");
+                }}
+                disabled={!hasSource}
+              >
+                Arrêter source
+              </Button>
+            </div>
+          </Card>
+
+          <Card
+            title="Scores live par segment"
+            subtitle="Angles articulaires et scores calculés depuis les landmarks MediaPipe."
+          >
+            <div style={{ display: "grid", gap: 12 }}>
+              <div
+                style={{
+                  border: `1px solid ${C.line}`,
+                  borderRadius: 20,
+                  padding: 16,
+                  background: "rgba(255,255,255,.04)",
+                }}
+              >
+                <div style={{ color: C.muted, fontSize: 13 }}>Score global live</div>
+
+                <div
+                  style={{
+                    fontSize: 48,
+                    fontWeight: 950,
+                    color: riskColor(lastGlobalScore),
+                    lineHeight: 1,
+                    marginTop: 8,
+                  }}
+                >
+                  {lastGlobalScore}/100
+                </div>
+
+                <div style={{ color: C.muted, marginTop: 8 }}>
+                  Frames analysées : {frameCountRef.current}
+                </div>
+              </div>
+
+              {liveSegments.slice(0, 10).map((s) => (
+                <div
+                  key={s.name}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 16,
+                    padding: 12,
+                    background: "rgba(255,255,255,.035)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                    <strong>{s.name}</strong>
+                    <strong style={{ color: riskColor(s.score) }}>{s.score}/100</strong>
+                  </div>
+
+                  <div style={{ color: C.muted, fontSize: 12, marginTop: 6 }}>
+                    Angle détecté : {s.angle ?? "--"}° · Niveau : {s.level}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
+
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(4, 1fr)",
+            gap: 12,
+          }}
+        >
+          <Button onClick={exportPDF} disabled={!hasSource}>
+            Export PDF
+          </Button>
+
+          <Button onClick={exportExcel} disabled={!hasSource}>
+            Export Excel
+          </Button>
+
+          <Button onClick={exportJSON} disabled={!hasSource}>
+            Export JSON
+          </Button>
+
+          <Button onClick={generateReportNow} disabled={!hasSource}>
+            Actualiser
+          </Button>
+        </section>
+
+        {report ? (
+          <Card
+            title="Rapport généré"
+            subtitle="Synthèse finale basée sur les frames réellement analysées."
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(4, 1fr)",
+                gap: 12,
+                marginBottom: 16,
+              }}
+            >
+              {[
+                ["Score global", `${report.globalScore}/100`],
+                ["Niveau", report.globalLevel],
+                ["Frames", report.frameCount],
+                ["Confiance", `${report.confidence}%`],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    background: "rgba(255,255,255,.035)",
+                  }}
+                >
+                  <div style={{ color: C.muted, fontSize: 12 }}>{label}</div>
+                  <strong style={{ fontSize: 22 }}>{value}</strong>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: "grid", gap: 10 }}>
+              {report.segments.map((s) => (
+                <div
+                  key={s.segment}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 16,
+                    padding: 12,
+                    background: "rgba(255,255,255,.035)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                    <strong>{s.segment}</strong>
+                    <strong style={{ color: riskColor(s.score) }}>
+                      {s.score}/100 · {s.level}
+                    </strong>
+                  </div>
+
+                  <div style={{ color: C.muted, marginTop: 6, fontSize: 13, lineHeight: 1.5 }}>
+                    Angle moyen : {s.angle}° · Détections : {s.detections}
+                  </div>
+
+                  <p style={{ margin: "8px 0 0", lineHeight: 1.5 }}>
+                    {s.recommendation}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </main>
+  );
+}

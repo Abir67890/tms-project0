@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ErgoAI TMS Desktop",
+  "version": "1.0.0",
+  "identifier": "com.ergoai.tms.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build:desktop:clean",
+    "devUrl": "http://localhost:3000",
+    "frontendDist": "../out"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "ErgoAI TMS Desktop",
+        "width": 1600,
+        "height": 1020,
+        "minWidth": 1280,
+        "minHeight": 820,
+        "resizable": true,
+        "maximizable": true,
+        "fullscreen": false,
+        "center": true
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "main-capability"
+      ]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "shortDescription": "Plateforme desktop premium de prevention TMS et ergonomie industrielle.",
+    "longDescription": "Application desktop ErgoAI TMS avec cockpit ergonomique, reporting scientifique, historiques, exports et securite locale par utilisateur.",
+    "icon": [
+      "icons/app-icon.png",
+      "icons/app-icon.ico"
+    ],
+    "windows": {
+      "wix": {
+        "language": "fr-FR"
+      }
+    }
+  }
+}

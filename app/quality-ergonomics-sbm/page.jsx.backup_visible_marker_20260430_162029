@@ -1,0 +1,45 @@
+﻿import dynamic from "next/dynamic";
+
+const QualityErgonomicsSBM = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QualityErgonomicsSBM"),
+  {
+    ssr: false,
+    loading: () => (
+      <main style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        background: "#E3DCD2",
+        color: "#100C0D",
+        fontFamily: "Inter, system-ui, Segoe UI, Arial, sans-serif"
+      }}>
+        <div style={{
+          width: "min(720px, calc(100vw - 32px))",
+          border: "1px solid rgba(16,12,13,.12)",
+          borderRadius: 28,
+          background: "rgba(255,255,255,.72)",
+          padding: 28,
+          boxShadow: "0 18px 46px rgba(16,12,13,.10)"
+        }}>
+          <p style={{
+            margin: "0 0 8px",
+            color: "#CC8B65",
+            fontWeight: 900,
+            letterSpacing: ".14em",
+            textTransform: "uppercase",
+            fontSize: 12
+          }}>
+            SBM · Quality Ergonomics Intelligence
+          </p>
+          <h1 style={{ margin: 0, fontSize: 34, letterSpacing: "-.04em" }}>
+            Chargement du module…
+          </h1>
+        </div>
+      </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return <QualityErgonomicsSBM />;
+}

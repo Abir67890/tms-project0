@@ -1,0 +1,10 @@
+﻿import dynamic from "next/dynamic";
+
+const ReportStudioA4SBM = dynamic(
+  () => import("../../src/modules/report-studio-a4-sbm/ReportStudioA4SBM"),
+  { ssr: false }
+);
+
+export default function GlobalReportingSBMPage() {
+  return <ReportStudioA4SBM />;
+}

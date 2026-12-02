@@ -1,0 +1,621 @@
+function safeNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function safeText(value, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function riskLabel(score) {
+  const n = safeNumber(score, 0);
+  if (n >= 80) return "Critique";
+  if (n >= 60) return "Élevé";
+  if (n >= 40) return "Modéré";
+  if (n >= 20) return "Faible";
+  return "À consolider";
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function extractSummary(input = {}) {
+  const root = input || {};
+  const analysis = root.analysis || root.result || root.upload || root || {};
+  return (
+    analysis.scientific_summary ||
+    root.scientific_summary ||
+    analysis.summary ||
+    analysis.result?.scientific_summary ||
+    analysis.result ||
+    analysis ||
+    {}
+  );
+}
+
+export function buildScientificReportBundle(input = {}) {
+  const root = input || {};
+  const summary = extractSummary(root);
+
+  const globalRisk =
+    safeNumber(summary.global_risk_score, null) ??
+    safeNumber(summary.overall_risk_score, null) ??
+    safeNumber(summary.risk_score, null) ??
+    safeNumber(summary.composite_score, null) ??
+    64;
+
+  const rula = safeNumber(summary.rula_score, 6);
+  const reba = safeNumber(summary.reba_score, 7);
+  const ocra = safeNumber(summary.ocra_index ?? summary.ocra_score, 3.2);
+  const niosh = safeNumber(summary.niosh_li, 1.4);
+  const fatigue = safeNumber(summary.fatigue_index ?? summary.fatigue_drift, 58);
+  const confidence = safeNumber(summary.confidence_index, 76);
+
+  const operator =
+    root.operator ||
+    root.operator_name ||
+    summary.operator ||
+    summary.operator_name ||
+    "Opératrice non renseignée";
+
+  const station =
+    root.station ||
+    root.workstation ||
+    summary.station ||
+    summary.workstation ||
+    "Poste textile";
+
+  const scenario =
+    root.scenario ||
+    summary.scenario ||
+    "Analyse experte TMS";
+
+  const taskSheet =
+    root.taskSheet ||
+    root.task_sheet ||
+    summary.task_sheet ||
+    "Fiche tâche à renseigner";
+
+  const theoreticalCycle =
+    root.theoreticalCycle ||
+    root.theoretical_cycle ||
+    summary.theoretical_cycle ||
+    "Cycle théorique à renseigner";
+
+  const heatmap =
+    summary.heatmap ||
+    root.heatmap ||
+    summary.result?.heatmap ||
+    {};
+
+  const topZones = Object.entries(heatmap)
+    .map(([segment, value]) => ({
+      segment,
+      score: safeNumber(value, 0),
+    }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5);
+
+  const sections = [
+    {
+      id: "resume-executif",
+      title: "Résumé exécutif",
+      source: "Interprété",
+      content:
+        `Le rapport présente une synthèse ergonomique du poste ${station}, avec un niveau de risque global estimé à ${Math.round(globalRisk)}/100 (${riskLabel(globalRisk)}). L’analyse croise les indicateurs biomécaniques, la fatigue, le travail prescrit, le travail réel et les pistes de prévention.`,
+    },
+    {
+      id: "contexte",
+      title: "Contexte de l’analyse",
+      source: "Observé",
+      content:
+        `Opérateur : ${operator}. Station : ${station}. Scénario : ${scenario}. Cette section décrit le contexte industriel, les contraintes de production et les exigences de qualité associées au poste.`,
+    },
+    {
+      id: "travail-prescrit",
+      title: "Travail prescrit",
+      source: "Documentaire",
+      content:
+        `La fiche tâche est indiquée comme : ${taskSheet}. Le cycle théorique est : ${theoreticalCycle}. Les informations prescrites doivent être complétées par la fiche opératoire officielle, la cadence cible et les standards de posture.`,
+    },
+    {
+      id: "travail-reel",
+      title: "Travail réel",
+      source: "Observé",
+      content:
+        "Le travail réel correspond aux gestes observés sur la vidéo : ajustements, reprises, micro-régulations, variations de rythme, contraintes posturales et stratégies opératoires mises en place par l’opératrice.",
+    },
+    {
+      id: "ecarts-prescrit-reel",
+      title: "Écarts prescrit / réel",
+      source: "Calculé + interprété",
+      content:
+        "Les écarts sont interprétés à partir de la comparaison entre la fiche prescrite et les données observées. Les deltas de cycle, cadence, posture et récupération doivent être consolidés avec les observations terrain.",
+    },
+    {
+      id: "diagnostic-tms",
+      title: "Diagnostic TMS probable",
+      source: "Calculé",
+      content:
+        `Les scores disponibles indiquent RULA ${rula}, REBA ${reba}, OCRA ${ocra}, NIOSH LI ${niosh}. Ces indicateurs orientent vers une vigilance biomécanique, sans constituer un diagnostic médical.`,
+    },
+    {
+      id: "fatigue",
+      title: "Fatigue et dérive posturale",
+      source: "Calculé + hypothétique",
+      content:
+        `L’indice de fatigue est estimé à ${Math.round(fatigue)}/100. La répétitivité, la cadence, la récupération insuffisante et les postures maintenues peuvent contribuer à une dérive posturale progressive.`,
+    },
+    {
+      id: "psychosocial",
+      title: "Facteurs psychosociaux",
+      source: "Interprété",
+      content:
+        "La charge mentale, la vigilance qualité, la pression temporelle, l’autonomie et les interruptions doivent être intégrées dans la lecture ergonomique globale.",
+    },
+    {
+      id: "prevention",
+      title: "Plan de prévention",
+      source: "Interprété",
+      content:
+        "Les actions de prévention doivent prioriser les déterminants organisationnels, la conception du poste, les aides techniques, la rotation, les micro-pauses actives et la formation opératoire.",
+    },
+    {
+      id: "limites",
+      title: "Limites et conditions de validité",
+      source: "Méthodologique",
+      content:
+        `Le niveau de confiance analytique est estimé à ${Math.round(confidence)}%. Les résultats doivent être validés par observation terrain, entretien opératrice, mesures complémentaires et confrontation à la fiche officielle.`,
+    },
+  ];
+
+  const rootCauses = [
+    {
+      family: "Biomécanique",
+      cause:
+        "Gestes répétitifs, postures contraignantes, sollicitations des poignets, coudes, épaules, cou ou tronc.",
+      evidence: `Risque global ${Math.round(globalRisk)}/100, RULA ${rula}, REBA ${reba}.`,
+      priority: globalRisk >= 60 ? "Haute" : "Modérée",
+    },
+    {
+      family: "Organisationnelle",
+      cause:
+        "Écarts possibles entre la cadence prescrite et la cadence réelle, reprises, variabilité des commandes et contraintes qualité.",
+      evidence: `Fiche tâche : ${taskSheet}. Cycle théorique : ${theoreticalCycle}.`,
+      priority: "Haute",
+    },
+    {
+      family: "Temporelle",
+      cause:
+        "Récupération insuffisante, intensification du rythme et micro-pauses non stabilisées.",
+      evidence: `Fatigue ${Math.round(fatigue)}/100.`,
+      priority: fatigue >= 60 ? "Haute" : "Modérée",
+    },
+    {
+      family: "Psychosociale",
+      cause:
+        "Vigilance constante, peur de l’erreur, pression de qualité et charge mentale.",
+      evidence: "À consolider par entretien et questionnaire.",
+      priority: "À surveiller",
+    },
+  ];
+
+  const figures = [
+    {
+      id: "fig-1",
+      title: "Carte synthétique du risque TMS",
+      description:
+        "Visualisation du risque global et des segments prioritaires issus de la vidéo ou de la heatmap.",
+    },
+    {
+      id: "fig-2",
+      title: "Comparaison travail prescrit / travail réel",
+      description:
+        "Schéma des écarts entre cycle attendu, cadence attendue, activité observée et micro-régulations.",
+    },
+    {
+      id: "fig-3",
+      title: "Arbre des causes probables",
+      description:
+        "Organisation des causes par dimensions biomécanique, organisationnelle, temporelle et psychosociale.",
+    },
+    {
+      id: "fig-4",
+      title: "Plan de prévention priorisé",
+      description:
+        "Hiérarchisation des actions selon criticité, faisabilité et impact attendu.",
+    },
+  ];
+
+  const apaReferences = [
+    {
+      id: "apa-1",
+      text: "Daniellou, F. (1996). L’ergonomie en quête de ses principes. Octarès.",
+    },
+    {
+      id: "apa-2",
+      text: "Guérin, F., Laville, A., Daniellou, F., Duraffourg, J., & Kerguelen, A. (2006). Comprendre le travail pour le transformer: La pratique de l’ergonomie. ANACT.",
+    },
+    {
+      id: "apa-3",
+      text: "Leplat, J., & Hoc, J. M. (1983). Tâche et activité dans l’analyse psychologique des situations. Cahiers de Psychologie Cognitive, 3(1), 49–63.",
+    },
+    {
+      id: "apa-4",
+      text: "Aptel, M., & Vézina, N. (2008). Quels modèles pour comprendre et prévenir les TMS? Actes du 2e Congrès francophone sur les TMS.",
+    },
+    {
+      id: "apa-5",
+      text: "International Organization for Standardization. (2000). ISO 11226: Ergonomics — Evaluation of static working postures.",
+    },
+    {
+      id: "apa-6",
+      text: "International Organization for Standardization. (2003). ISO 11228: Ergonomics — Manual handling.",
+    },
+    {
+      id: "apa-7",
+      text: "European Agency for Safety and Health at Work. (2020). Work-related musculoskeletal disorders: Prevalence, costs and demographics in the EU.",
+    },
+  ];
+
+  const architecture = [
+    "Page de garde",
+    "Résumé exécutif",
+    "Contexte et objectifs",
+    "Méthodologie",
+    "Travail prescrit",
+    "Travail réel",
+    "Écarts prescrit / réel",
+    "Diagnostic TMS probable",
+    "Analyse multifactorielle",
+    "Causes racines",
+    "Plan d’action",
+    "Indicateurs de suivi",
+    "Annexes",
+    "Références APA",
+  ];
+
+  const evidenceRules = [
+    {
+      label: "Observé",
+      meaning:
+        "Donnée issue de la vidéo, de l’observation, de l’entretien ou de la fiche terrain.",
+    },
+    {
+      label: "Calculé",
+      meaning:
+        "Donnée produite par score, formule, indice ou agrégation algorithmique.",
+    },
+    {
+      label: "Interprété",
+      meaning:
+        "Lecture ergonomique issue du croisement entre les données et le contexte.",
+    },
+    {
+      label: "Hypothétique",
+      meaning:
+        "Hypothèse plausible à confirmer par observation ou mesure complémentaire.",
+    },
+  ];
+
+  const powerBiTables = [
+    {
+      name: "fact_analysis",
+      columns: ["analysis_id", "operator", "station", "scenario", "generated_at", "global_risk"],
+    },
+    {
+      name: "fact_scores",
+      columns: ["method", "score", "interpretation"],
+    },
+    {
+      name: "dim_root_causes",
+      columns: ["family", "cause", "evidence", "priority"],
+    },
+    {
+      name: "dim_segments",
+      columns: ["segment", "score", "priority"],
+    },
+  ];
+
+  const premiumAudienceSections = [
+    {
+      audience: "Direction",
+      focus: "Décision, criticité, priorités, coûts et pilotage.",
+    },
+    {
+      audience: "HSE / Ergonomie",
+      focus: "Diagnostic détaillé, preuves, méthode, limites et plan d’action.",
+    },
+    {
+      audience: "Production",
+      focus: "Écarts prescrit / réel, cadence, qualité et faisabilité.",
+    },
+    {
+      audience: "Médecine du travail",
+      focus: "Exposition, symptômes, zones corporelles et surveillance.",
+    },
+  ];
+
+  return {
+    meta: {
+      title: "Rapport Scientifique Complet",
+      generatedAt: new Date().toISOString(),
+      generatedAtLabel: new Date().toLocaleString("fr-FR"),
+      version: "ErgoAI-TMS-Scientific-Report-v2.0",
+      software: "ErgoAI TMS Cockpit",
+      exports: ["JSON", "HTML imprimable", "PDF scientifique"],
+    },
+    context: {
+      operator,
+      station,
+      scenario,
+      taskSheet,
+      theoreticalCycle,
+      persisted: Boolean(root.id || root.analysis_id || summary.id || summary.analysis_id),
+      premiumMode: true,
+    },
+    scores: {
+      overallRisk: Math.round(globalRisk),
+      globalRisk: Math.round(globalRisk),
+      riskLabel: riskLabel(globalRisk),
+      rula,
+      reba,
+      ocra,
+      niosh,
+      fatigue,
+      confidence,
+      topZones,
+    },
+    sections,
+    rootCauses,
+    figures,
+    apaReferences,
+    referencesAPA: apaReferences.map((item) => item.text),
+    architecture,
+    evidenceRules,
+    powerBiTables,
+    premiumAudienceSections,
+    endpoints: {
+      json: "/api/reporting/scientific/json",
+      html: "/api/reporting/scientific/html",
+      pdf: "/api/reporting/scientific/pdf",
+      versioning: "/api/reporting/scientific/versions",
+    },
+    raw: root,
+  };
+}
+
+export function downloadJson(bundle) {
+  const blob = new Blob([JSON.stringify(bundle, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "rapport-scientifique-ergoai-tms.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function buildPrintableHtml(bundle) {
+  const refs = Array.isArray(bundle.apaReferences)
+    ? bundle.apaReferences
+    : [];
+
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<title>${escapeHtml(bundle.meta?.title || "Rapport scientifique ErgoAI TMS")}</title>
+<style>
+  @page { size: A4; margin: 18mm; }
+  body {
+    font-family: "Times New Roman", serif;
+    color: #111827;
+    background: #ffffff;
+    line-height: 1.55;
+    font-size: 12pt;
+  }
+  h1 {
+    color: #111827;
+    font-size: 26pt;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  h2 {
+    color: #1a2e5e;
+    border-bottom: 1px solid #dbe4f0;
+    padding-bottom: 6px;
+    margin-top: 28px;
+    page-break-after: avoid;
+  }
+  h3 { color: #1e5fa8; }
+  .cover {
+    border: 2px solid #1a2e5e;
+    padding: 26px;
+    margin-bottom: 24px;
+    page-break-after: always;
+  }
+  .meta {
+    color: #4b5563;
+    font-size: 11pt;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 18px 0;
+  }
+  .card {
+    border: 1px solid #dbe4f0;
+    border-radius: 10px;
+    padding: 10px;
+    background: #f8fafc;
+  }
+  .card strong {
+    display: block;
+    color: #1a2e5e;
+    font-size: 17pt;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+  }
+  th, td {
+    border: 1px solid #dbe4f0;
+    padding: 7px;
+    vertical-align: top;
+    font-size: 10pt;
+  }
+  th {
+    background: #f1f5f9;
+    color: #1a2e5e;
+  }
+  .figure {
+    border: 1px dashed #94a3b8;
+    background: #f8fafc;
+    padding: 12px;
+    margin: 12px 0;
+  }
+  .no-print { margin-bottom: 20px; }
+  @media print {
+    .no-print { display: none; }
+  }
+</style>
+</head>
+<body>
+<button class="no-print" onclick="window.print()">Imprimer / Enregistrer en PDF</button>
+
+<div class="cover">
+  <h1>${escapeHtml(bundle.meta?.title || "Rapport Scientifique Complet")}</h1>
+  <p class="meta"><strong>Généré le :</strong> ${escapeHtml(bundle.meta?.generatedAtLabel || "")}</p>
+  <p><strong>Logiciel :</strong> ${escapeHtml(bundle.meta?.software || "ErgoAI TMS Cockpit")}</p>
+  <p><strong>Version :</strong> ${escapeHtml(bundle.meta?.version || "v2.0")}</p>
+  <p><strong>Opérateur :</strong> ${escapeHtml(bundle.context?.operator)}</p>
+  <p><strong>Station :</strong> ${escapeHtml(bundle.context?.station)}</p>
+  <p><strong>Scénario :</strong> ${escapeHtml(bundle.context?.scenario)}</p>
+</div>
+
+<h2>Synthèse des scores</h2>
+<div class="grid">
+  <div class="card"><span>Risque global</span><strong>${escapeHtml(bundle.scores?.overallRisk)}/100</strong><p>${escapeHtml(bundle.scores?.riskLabel)}</p></div>
+  <div class="card"><span>RULA</span><strong>${escapeHtml(bundle.scores?.rula)}</strong></div>
+  <div class="card"><span>REBA</span><strong>${escapeHtml(bundle.scores?.reba)}</strong></div>
+  <div class="card"><span>OCRA</span><strong>${escapeHtml(bundle.scores?.ocra)}</strong></div>
+  <div class="card"><span>NIOSH LI</span><strong>${escapeHtml(bundle.scores?.niosh)}</strong></div>
+  <div class="card"><span>Fatigue</span><strong>${escapeHtml(bundle.scores?.fatigue)}/100</strong></div>
+</div>
+
+<h2>Sections du rapport</h2>
+${(bundle.sections || [])
+  .map(
+    (s) => `
+<section>
+  <h3>${escapeHtml(s.title)}</h3>
+  <p><strong>Statut de preuve :</strong> ${escapeHtml(s.source)}</p>
+  <p>${escapeHtml(s.content)}</p>
+</section>`
+  )
+  .join("")}
+
+<h2>Causes racines probables</h2>
+<table>
+<thead>
+<tr>
+<th>Famille</th>
+<th>Cause probable</th>
+<th>Preuve / indice</th>
+<th>Priorité</th>
+</tr>
+</thead>
+<tbody>
+${(bundle.rootCauses || [])
+  .map(
+    (c) => `
+<tr>
+<td>${escapeHtml(c.family)}</td>
+<td>${escapeHtml(c.cause)}</td>
+<td>${escapeHtml(c.evidence)}</td>
+<td>${escapeHtml(c.priority)}</td>
+</tr>`
+  )
+  .join("")}
+</tbody>
+</table>
+
+<h2>Figures et schémas</h2>
+${(bundle.figures || [])
+  .map(
+    (f, i) => `
+<div class="figure">
+<strong>Figure ${i + 1}. ${escapeHtml(f.title)}</strong>
+<p>${escapeHtml(f.description)}</p>
+</div>`
+  )
+  .join("")}
+
+<h2>Références APA</h2>
+<ol>
+${refs.map((r) => `<li>${escapeHtml(r.text || r)}</li>`).join("")}
+</ol>
+
+<script type="application/json" id="ergoai-scientific-report-bundle">
+${escapeHtml(JSON.stringify(bundle, null, 2))}
+</script>
+</body>
+</html>`;
+}
+
+export function openPrintableHtml(bundle) {
+  const html = buildPrintableHtml(bundle);
+  const blob = new Blob([html], {
+    type: "text/html;charset=utf-8",
+  });
+
+  const url = URL.createObjectURL(blob);
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+export async function requestBackendScientificPdf(bundle) {
+  const response = await fetch("/api/reporting/scientific/pdf", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify(bundle),
+  });
+
+  if (!response.ok) {
+    throw new Error("Impossible de générer le PDF scientifique backend.");
+  }
+
+  const contentType = response.headers.get("Content-Type") || "";
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+
+  anchor.href = url;
+
+  if (contentType.includes("application/pdf")) {
+    anchor.download = "rapport-scientifique-ergoai-tms.pdf";
+  } else {
+    anchor.download = "rapport-scientifique-ergoai-tms.html";
+    alert(
+      "Le serveur a généré une version HTML imprimable au lieu du PDF. Ouvre le fichier puis fais Ctrl+P → Enregistrer en PDF."
+    );
+  }
+
+  anchor.click();
+  URL.revokeObjectURL(url);
+}

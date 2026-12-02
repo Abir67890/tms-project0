@@ -1,0 +1,177 @@
+"use client";
+
+import Link from "next/link";
+import ActiveSensorsEngine from "../../src/modules/active-sensors/ActiveSensorsEngine";
+
+const C = {
+  bg: "#05070B",
+  panel: "rgba(10,18,28,.86)",
+  text: "#EEF5FF",
+  muted: "#9FB0C7",
+  line: "rgba(255,255,255,.14)",
+  accent: "#C7FF2E",
+  cyan: "#58E6FF",
+  green: "#00FF88",
+  yellow: "#FFD166",
+  red: "#FF1744"
+};
+
+function Card({ title, value, text }) {
+  return (
+    <div
+      style={{
+        border: `1px solid ${C.line}`,
+        background: "rgba(255,255,255,.045)",
+        borderRadius: 22,
+        padding: 16
+      }}
+    >
+      <div style={{ color: C.muted, fontSize: 11, fontWeight: 900, textTransform: "uppercase" }}>
+        {title}
+      </div>
+      <div style={{ marginTop: 8, color: C.accent, fontSize: 28, fontWeight: 950 }}>
+        {value}
+      </div>
+      <p style={{ margin: "8px 0 0", color: C.muted, lineHeight: 1.55, fontSize: 13 }}>
+        {text}
+      </p>
+    </div>
+  );
+}
+
+export default function TMSMultiSourceEnvironmentPage() {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 12% 8%, rgba(88,230,255,.14), transparent 28%), radial-gradient(circle at 86% 10%, rgba(199,255,46,.10), transparent 30%), linear-gradient(135deg,#05070B,#071014 55%,#020407)",
+        color: C.text,
+        fontFamily: "Inter, Segoe UI, Arial, sans-serif",
+        padding: 18
+      }}
+    >
+      <section
+        style={{
+          border: `1px solid ${C.line}`,
+          background: C.panel,
+          borderRadius: 30,
+          padding: 24,
+          boxShadow: "0 24px 90px rgba(0,0,0,.42)"
+        }}
+      >
+        <div style={{ color: C.accent, fontSize: 11, fontWeight: 950, letterSpacing: ".16em", textTransform: "uppercase" }}>
+          ErgoAI · Multi-source Environment Hub
+        </div>
+
+        <h1
+          style={{
+            margin: "12px 0 0",
+            fontSize: "clamp(32px, 5vw, 64px)",
+            lineHeight: .94,
+            letterSpacing: "-.06em"
+          }}
+        >
+          Multi-source environnement
+        </h1>
+
+        <p style={{ maxWidth: 960, color: C.muted, lineHeight: 1.7, fontSize: 15 }}>
+          Cette page sert de centre de contrôle pour les sources environnementales : capteurs actifs,
+          WBGT, air, lumière, bruit, poussières, vibration, flux vidéo et synchronisation backend.
+          Pour voir le corps, le squelette et le scan vidéo réel, ouvre le module IA caméra.
+        </p>
+
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 18 }}>
+          <Link
+            href="/env-risk-cartography"
+            style={{
+              textDecoration: "none",
+              borderRadius: 16,
+              padding: "13px 16px",
+              fontWeight: 950,
+              color: "#071014",
+              background: `linear-gradient(135deg, ${C.accent}, ${C.green})`
+            }}
+          >
+            Ouvrir IA caméra + corps réel
+          </Link>
+
+          <a
+            href="/tms-multisource-env.html"
+            target="_blank"
+            rel="noreferrer"
+            style={{
+              textDecoration: "none",
+              borderRadius: 16,
+              padding: "13px 16px",
+              fontWeight: 950,
+              color: C.text,
+              border: `1px solid ${C.line}`,
+              background: "rgba(255,255,255,.06)"
+            }}
+          >
+            Ouvrir analyseur HTML
+          </a>
+        </div>
+      </section>
+
+      <section
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) 380px",
+          gap: 16,
+          marginTop: 16
+        }}
+      >
+        <div
+          style={{
+            border: `1px solid ${C.line}`,
+            background: C.panel,
+            borderRadius: 26,
+            padding: 18
+          }}
+        >
+          <h2 style={{ margin: "0 0 12px", fontSize: 22 }}>Sources et variables à fusionner</h2>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 12 }}>
+            <Card title="Thermique" value="WBGT" text="Température air, globe noir, bulbe humide, humidité, vitesse d’air." />
+            <Card title="Vision" value="IRC/UGR" text="Lux, rendu couleur, éblouissement, contraste local et fatigue visuelle." />
+            <Card title="Acoustique" value="dB" text="Bruit machine, charge cognitive et baisse de vigilance." />
+            <Card title="Corps réel" value="Pose IA" text="Accessible dans /env-risk-cartography : squelette, reach zones, jerk, asymétrie." />
+            <Card title="Main / poignet" value="Grip" text="Textile, force de pincement, vibration, répétition, canal carpien." />
+            <Card title="Rapport" value="PDF" text="Backend FastAPI, historique, JSON Deep Ergo et rapport scientifique." />
+          </div>
+
+          <div
+            style={{
+              marginTop: 16,
+              border: `1px solid ${C.line}`,
+              borderRadius: 20,
+              padding: 16,
+              background: "rgba(0,0,0,.22)"
+            }}
+          >
+            <h3 style={{ margin: 0 }}>Différence entre les deux pages</h3>
+            <p style={{ color: C.muted, lineHeight: 1.65 }}>
+              <b style={{ color: C.cyan }}>/tms-multisource-env</b> = hub multi-source, capteurs, synthèse et accès rapide.
+              <br />
+              <b style={{ color: C.green }}>/env-risk-cartography</b> = vraie page IA vidéo/caméra avec détection corps, scan et scoring.
+            </p>
+          </div>
+        </div>
+
+        <aside
+          style={{
+            border: `1px solid ${C.line}`,
+            background: C.panel,
+            borderRadius: 26,
+            padding: 18
+          }}
+        >
+          <h2 style={{ margin: "0 0 12px", fontSize: 20 }}>Capteurs actifs</h2>
+          <ActiveSensorsEngine variant="multisource" />
+        </aside>
+      </section>
+    </main>
+  );
+}

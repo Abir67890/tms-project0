@@ -1,0 +1,909 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg: "#05070B",
+  panel: "rgba(8,12,18,0.90)",
+  card: "rgba(255,255,255,0.055)",
+  card2: "rgba(255,255,255,0.08)",
+  line: "rgba(255,255,255,0.14)",
+  text: "#EEF5FF",
+  muted: "#9FB0C7",
+  accent: "#C7FF2E",
+  cyan: "#58E6FF",
+  green: "#00FF88",
+  yellow: "#FFD166",
+  orange: "#FF8A3D",
+  red: "#FF1744",
+  violet: "#B28CFF",
+  blue: "#60A5FA"
+};
+
+const INITIAL_POSTS = [
+  {
+    id: "coupe",
+    name: "Coupe textile",
+    org: "6 tables / 12 opérateurs",
+    operators: 12,
+    cycle: 58,
+    cadence: 52,
+    trunk: 48,
+    neck: 22,
+    shoulder: 38,
+    wrist: 24,
+    force: 6,
+    repetition: 8,
+    environment: 7,
+    defects: 7,
+    rework: 6,
+    complaints: 7,
+    prescritConformity: 54
+  },
+  {
+    id: "piquage",
+    name: "Piquage / couture",
+    org: "6 machines / 6 opérateurs",
+    operators: 6,
+    cycle: 42,
+    cadence: 64,
+    trunk: 18,
+    neck: 28,
+    shoulder: 24,
+    wrist: 42,
+    force: 3,
+    repetition: 9,
+    environment: 5,
+    defects: 6,
+    rework: 5,
+    complaints: 6,
+    prescritConformity: 68
+  },
+  {
+    id: "repassage",
+    name: "Repassage",
+    org: "4 tables / 4 opérateurs",
+    operators: 4,
+    cycle: 50,
+    cadence: 48,
+    trunk: 26,
+    neck: 18,
+    shoulder: 62,
+    wrist: 34,
+    force: 5,
+    repetition: 8,
+    environment: 8,
+    defects: 6,
+    rework: 5,
+    complaints: 8,
+    prescritConformity: 60
+  },
+  {
+    id: "finition",
+    name: "Finition",
+    org: "Postes multiples / 8+ opérateurs",
+    operators: 8,
+    cycle: 44,
+    cadence: 58,
+    trunk: 20,
+    neck: 25,
+    shoulder: 30,
+    wrist: 40,
+    force: 3,
+    repetition: 8,
+    environment: 5,
+    defects: 7,
+    rework: 6,
+    complaints: 5,
+    prescritConformity: 70
+  },
+  {
+    id: "controle",
+    name: "Contrôle qualité",
+    org: "3 tables / 2 opérateurs",
+    operators: 2,
+    cycle: 36,
+    cadence: 42,
+    trunk: 15,
+    neck: 32,
+    shoulder: 18,
+    wrist: 22,
+    force: 2,
+    repetition: 6,
+    environment: 6,
+    defects: 5,
+    rework: 4,
+    complaints: 4,
+    prescritConformity: 76
+  },
+  {
+    id: "emballage",
+    name: "Emballage",
+    org: "1 machine / 1 opérateur",
+    operators: 1,
+    cycle: 40,
+    cadence: 46,
+    trunk: 34,
+    neck: 18,
+    shoulder: 28,
+    wrist: 24,
+    force: 5,
+    repetition: 7,
+    environment: 5,
+    defects: 4,
+    rework: 4,
+    complaints: 5,
+    prescritConformity: 72
+  }
+];
+
+const ACTION_LIBRARY = [
+  {
+    id: "table-reglable",
+    label: "Table réglable / hauteur adaptée",
+    target: ["trunk", "force"],
+    effect: 10,
+    cost: 3,
+    delay: "2–6 semaines"
+  },
+  {
+    id: "support-textile",
+    label: "Support textile latéral / rouleau matière",
+    target: ["trunk", "shoulder", "force"],
+    effect: 12,
+    cost: 2,
+    delay: "2–4 semaines"
+  },
+  {
+    id: "eclairage-local",
+    label: "Éclairage local orienté",
+    target: ["neck", "environment", "defects"],
+    effect: 8,
+    cost: 1,
+    delay: "1–2 semaines"
+  },
+  {
+    id: "appui-bras",
+    label: "Appui avant-bras / poignet neutre",
+    target: ["wrist", "shoulder", "complaints"],
+    effect: 9,
+    cost: 2,
+    delay: "2–3 semaines"
+  },
+  {
+    id: "tapis-antifatigue",
+    label: "Tapis antifatigue / alternance debout",
+    target: ["complaints", "environment"],
+    effect: 7,
+    cost: 1,
+    delay: "1 semaine"
+  },
+  {
+    id: "controle-distribue",
+    label: "Contrôle qualité distribué dans le flux",
+    target: ["defects", "rework", "prescritConformity"],
+    effect: 10,
+    cost: 2,
+    delay: "3–6 semaines"
+  },
+  {
+    id: "kitting",
+    label: "Kitting outils + poka-yoke visuel",
+    target: ["defects", "rework", "environment"],
+    effect: 8,
+    cost: 2,
+    delay: "2–4 semaines"
+  },
+  {
+    id: "micro-pauses",
+    label: "Micro-pauses ciblées + rotation tâches",
+    target: ["repetition", "complaints", "wrist"],
+    effect: 9,
+    cost: 1,
+    delay: "immédiat"
+  }
+];
+
+function clamp(value, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(value) || 0));
+}
+
+function scoreColor(score) {
+  if (score >= 81) return C.red;
+  if (score >= 61) return C.orange;
+  if (score >= 41) return C.yellow;
+  return C.green;
+}
+
+function riskLabel(score) {
+  if (score >= 81) return "Critique";
+  if (score >= 61) return "Élevé";
+  if (score >= 41) return "Significatif";
+  if (score >= 21) return "Modéré";
+  return "Faible";
+}
+
+function postureScore(post) {
+  return clamp(
+    post.trunk * 0.32 +
+    post.neck * 0.18 +
+    post.shoulder * 0.24 +
+    post.wrist * 0.18 +
+    post.force * 6 * 0.08
+  );
+}
+
+function exposureScore(post) {
+  return clamp(
+    post.cadence * 0.25 +
+    post.repetition * 7 * 0.28 +
+    post.cycle * 0.16 +
+    post.force * 7 * 0.18 +
+    post.complaints * 6 * 0.13
+  );
+}
+
+function qualityScore(post) {
+  return clamp(
+    post.defects * 8 * 0.35 +
+    post.rework * 8 * 0.28 +
+    (100 - post.prescritConformity) * 0.24 +
+    post.environment * 6 * 0.13
+  );
+}
+
+function environmentScore(post) {
+  return clamp(post.environment * 10);
+}
+
+function globalScore(post) {
+  return clamp(
+    Math.round(
+      postureScore(post) * 0.32 +
+      exposureScore(post) * 0.24 +
+      qualityScore(post) * 0.28 +
+      environmentScore(post) * 0.16
+    )
+  );
+}
+
+function applyActionSimulation(post, actionIds) {
+  const result = { ...post };
+
+  actionIds.forEach((id) => {
+    const action = ACTION_LIBRARY.find((a) => a.id === id);
+    if (!action) return;
+
+    action.target.forEach((key) => {
+      if (key === "prescritConformity") {
+        result[key] = clamp(result[key] + action.effect, 0, 100);
+      } else {
+        result[key] = clamp(result[key] - action.effect, 0, 100);
+      }
+    });
+  });
+
+  return result;
+}
+
+function exportJson(data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json"
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "quality_ergonomics_sbm_functional_v3.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export default function QualityErgonomicsSBMFunctionalV3() {
+  const [posts, setPosts] = useState(INITIAL_POSTS);
+  const [selectedId, setSelectedId] = useState("coupe");
+  const [tab, setTab] = useState("diagnostic");
+  const [selectedActions, setSelectedActions] = useState(["support-textile", "controle-distribue"]);
+
+  const enriched = useMemo(() => {
+    return posts.map((post) => {
+      const before = globalScore(post);
+      const simulated = applyActionSimulation(post, selectedActions);
+      const after = globalScore(simulated);
+
+      return {
+        ...post,
+        posture: Math.round(postureScore(post)),
+        exposure: Math.round(exposureScore(post)),
+        quality: Math.round(qualityScore(post)),
+        environmentScore: Math.round(environmentScore(post)),
+        score: before,
+        simulatedScore: after,
+        gain: before - after
+      };
+    });
+  }, [posts, selectedActions]);
+
+  const selected = enriched.find((p) => p.id === selectedId) || enriched[0];
+  const critical = enriched.slice().sort((a, b) => b.score - a.score)[0];
+  const avgScore = Math.round(enriched.reduce((s, p) => s + p.score, 0) / enriched.length);
+  const avgAfter = Math.round(enriched.reduce((s, p) => s + p.simulatedScore, 0) / enriched.length);
+  const totalGain = avgScore - avgAfter;
+
+  function updatePost(key, value) {
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === selectedId ? { ...p, [key]: Number(value) } : p
+      )
+    );
+  }
+
+  function toggleAction(id) {
+    setSelectedActions((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  const report = {
+    generatedAt: new Date().toISOString(),
+    avgScore,
+    avgAfter,
+    totalGain,
+    criticalPost: critical.name,
+    selectedActions,
+    posts: enriched
+  };
+
+  return (
+    <main className="shell">
+      <style>{`
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          background:
+            radial-gradient(circle at top left, rgba(199,255,46,.11), transparent 32%),
+            radial-gradient(circle at top right, rgba(88,230,255,.12), transparent 30%),
+            linear-gradient(135deg, #05070B, #0A1020 52%, #05070B);
+        }
+        .shell {
+          min-height: 100vh;
+          padding: 18px;
+          color: ${C.text};
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+        }
+        .container { max-width: 1640px; margin: 0 auto; }
+        .topbar {
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+          align-items: center;
+          padding: 16px 18px;
+          border: 1px solid ${C.line};
+          border-radius: 26px;
+          background: rgba(8,12,18,.88);
+          backdrop-filter: blur(18px);
+          box-shadow: 0 24px 80px rgba(0,0,0,.34);
+          margin-bottom: 16px;
+        }
+        .kicker {
+          color: ${C.accent};
+          font-size: 11px;
+          font-weight: 950;
+          letter-spacing: .12em;
+          text-transform: uppercase;
+        }
+        h1 {
+          margin: 5px 0 0;
+          font-size: clamp(30px, 4vw, 58px);
+          line-height: .96;
+          letter-spacing: -.055em;
+        }
+        .sub {
+          color: ${C.muted};
+          margin-top: 10px;
+          line-height: 1.6;
+          max-width: 980px;
+          font-size: 14px;
+        }
+        .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+        button {
+          border: 1px solid ${C.line};
+          border-radius: 14px;
+          background: rgba(255,255,255,.06);
+          color: ${C.text};
+          padding: 10px 13px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .btnAccent {
+          border-color: rgba(199,255,46,.44);
+          background: rgba(199,255,46,.14);
+        }
+        .grid {
+          display: grid;
+          gap: 16px;
+        }
+        .grid4 { grid-template-columns: repeat(4, 1fr); }
+        .grid3 { grid-template-columns: repeat(3, 1fr); }
+        .grid2 { grid-template-columns: 1fr 1fr; }
+        .layout {
+          display: grid;
+          grid-template-columns: 360px minmax(0,1fr);
+          gap: 16px;
+        }
+        .panel {
+          border: 1px solid ${C.line};
+          border-radius: 26px;
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+          box-shadow: 0 24px 80px rgba(0,0,0,.34);
+          padding: 16px;
+        }
+        .kpi {
+          border: 1px solid ${C.line};
+          border-radius: 20px;
+          background: ${C.card};
+          padding: 14px;
+        }
+        .kpi span {
+          display: block;
+          color: ${C.muted};
+          font-size: 10px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+          margin-bottom: 8px;
+        }
+        .kpi strong {
+          display: block;
+          font-size: 30px;
+          line-height: 1;
+        }
+        .postBtn {
+          width: 100%;
+          text-align: left;
+          padding: 12px;
+          margin-bottom: 8px;
+          border-radius: 18px;
+        }
+        .postBtn.active {
+          border-color: ${C.accent};
+          background: rgba(199,255,46,.12);
+        }
+        .tabbar {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-bottom: 16px;
+        }
+        .tab.active {
+          border-color: ${C.accent};
+          background: rgba(199,255,46,.12);
+        }
+        .field {
+          display: grid;
+          grid-template-columns: 1fr 80px;
+          gap: 10px;
+          align-items: center;
+          padding: 10px;
+          border: 1px solid ${C.line};
+          border-radius: 16px;
+          background: rgba(255,255,255,.04);
+          margin-bottom: 8px;
+        }
+        .field label {
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.3;
+        }
+        .field input {
+          width: 100%;
+          border: 1px solid ${C.line};
+          border-radius: 12px;
+          background: rgba(0,0,0,.20);
+          color: ${C.text};
+          padding: 8px;
+          font-weight: 900;
+        }
+        .bar {
+          height: 8px;
+          background: rgba(255,255,255,.10);
+          border-radius: 999px;
+          overflow: hidden;
+          margin-top: 8px;
+        }
+        .bar div { height: 100%; border-radius: 999px; }
+        .card {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.045);
+          padding: 14px;
+        }
+        .card h3 { margin: 0 0 8px; }
+        .muted {
+          color: ${C.muted};
+          font-size: 13px;
+          line-height: 1.55;
+        }
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12px;
+          overflow: hidden;
+        }
+        th {
+          text-align: left;
+          padding: 10px 8px;
+          color: ${C.accent};
+          border-bottom: 1px solid ${C.line};
+          font-size: 10px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+        td {
+          padding: 10px 8px;
+          border-bottom: 1px solid ${C.line};
+          color: ${C.muted};
+          vertical-align: top;
+          line-height: 1.4;
+        }
+        td:first-child { color: ${C.text}; font-weight: 900; }
+        .action {
+          display: grid;
+          grid-template-columns: 24px 1fr auto;
+          gap: 10px;
+          align-items: center;
+          border: 1px solid ${C.line};
+          border-radius: 18px;
+          background: rgba(255,255,255,.045);
+          padding: 12px;
+          margin-bottom: 8px;
+        }
+        .action input { width: 18px; height: 18px; }
+        .pill {
+          display: inline-flex;
+          padding: 5px 9px;
+          border: 1px solid ${C.line};
+          border-radius: 999px;
+          font-size: 10px;
+          font-weight: 950;
+        }
+        .svgbox {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.04);
+          overflow: hidden;
+        }
+        @media (max-width: 1200px) {
+          .layout, .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
+          .topbar { flex-direction: column; align-items: stretch; }
+        }
+        @media print {
+          body { background: white !important; }
+          .shell { background: white !important; color: #111827 !important; }
+          .topbar, .panel, .card, .kpi { box-shadow: none !important; }
+          button { display: none !important; }
+        }
+      `}</style>
+
+      <div className="container">
+        <header className="topbar">
+          <div>
+            <div className="kicker">SBM Tunisie · Quality × Ergonomics Functional Cockpit V3</div>
+            <h1>Analyse fonctionnelle des postes SBM</h1>
+            <div className="sub">
+              Cette version n’est pas un dashboard statistique figé. Les scores sont recalculés selon les données terrain,
+              tous les postes sont analysables, les actions d’aménagement modifient la simulation avant/après, et le poste critique
+              est déterminé automatiquement.
+            </div>
+          </div>
+          <div className="btns">
+            <button onClick={() => exportJson(report)}>Export JSON</button>
+            <button className="btnAccent" onClick={() => window.print()}>Export PDF</button>
+          </div>
+        </header>
+
+        <section className="grid grid4" style={{ marginBottom: 16 }}>
+          <Kpi label="Score moyen actuel" value={`${avgScore}/100`} color={scoreColor(avgScore)} />
+          <Kpi label="Score simulé après actions" value={`${avgAfter}/100`} color={scoreColor(avgAfter)} />
+          <Kpi label="Gain estimé" value={`-${totalGain} pts`} color={C.green} />
+          <Kpi label="Poste critique réel" value={critical.name} color={scoreColor(critical.score)} small />
+        </section>
+
+        <section className="layout">
+          <aside className="panel">
+            <div className="kicker">Postes SBM</div>
+            <h2 style={{ marginTop: 8 }}>Sélection poste</h2>
+            {enriched.map((post) => (
+              <button
+                key={post.id}
+                className={`postBtn ${post.id === selectedId ? "active" : ""}`}
+                onClick={() => setSelectedId(post.id)}
+              >
+                <strong>{post.name}</strong>
+                <div className="muted">{post.org}</div>
+                <div className="bar">
+                  <div style={{ width: `${post.score}%`, background: scoreColor(post.score) }} />
+                </div>
+                <div style={{ marginTop: 6, color: scoreColor(post.score), fontWeight: 900 }}>
+                  {post.score}/100 · {riskLabel(post.score)}
+                </div>
+              </button>
+            ))}
+          </aside>
+
+          <main>
+            <div className="panel">
+              <div className="tabbar">
+                {[
+                  ["diagnostic", "Diagnostic"],
+                  ["data", "Données terrain"],
+                  ["simulation", "Simulation actions"],
+                  ["prescrit", "Prescrit / Réel"],
+                  ["report", "Synthèse"]
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    className={`tab ${tab === id ? "active" : ""}`}
+                    onClick={() => setTab(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {tab === "diagnostic" && (
+                <DiagnosticTab selected={selected} posts={enriched} />
+              )}
+
+              {tab === "data" && (
+                <DataTab selected={selected} updatePost={updatePost} />
+              )}
+
+              {tab === "simulation" && (
+                <SimulationTab
+                  selected={selected}
+                  selectedActions={selectedActions}
+                  toggleAction={toggleAction}
+                />
+              )}
+
+              {tab === "prescrit" && (
+                <PrescritTab selected={selected} />
+              )}
+
+              {tab === "report" && (
+                <ReportTab posts={enriched} report={report} />
+              )}
+            </div>
+          </main>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Kpi({ label, value, color, small = false }) {
+  return (
+    <article className="kpi">
+      <span>{label}</span>
+      <strong style={{ color, fontSize: small ? 21 : 30 }}>{value}</strong>
+    </article>
+  );
+}
+
+function DiagnosticTab({ selected, posts }) {
+  return (
+    <div className="grid grid2">
+      <div>
+        <h2>{selected.name}</h2>
+        <p className="muted">{selected.org}</p>
+        <div className="grid grid2">
+          <Kpi label="Score global" value={`${selected.score}/100`} color={scoreColor(selected.score)} />
+          <Kpi label="Après actions" value={`${selected.simulatedScore}/100`} color={scoreColor(selected.simulatedScore)} />
+          <Kpi label="Gain potentiel" value={`-${selected.gain} pts`} color={C.green} />
+          <Kpi label="Risque" value={riskLabel(selected.score)} color={scoreColor(selected.score)} />
+        </div>
+
+        <div className="grid grid2" style={{ marginTop: 14 }}>
+          <ScoreCard title="Posture" score={selected.posture} />
+          <ScoreCard title="Exposition" score={selected.exposure} />
+          <ScoreCard title="Qualité / rework" score={selected.quality} />
+          <ScoreCard title="Ambiance" score={selected.environmentScore} />
+        </div>
+      </div>
+
+      <div className="svgbox">
+        <BarChart posts={posts} />
+      </div>
+    </div>
+  );
+}
+
+function ScoreCard({ title, score }) {
+  return (
+    <div className="card">
+      <h3>{title}</h3>
+      <strong style={{ color: scoreColor(score), fontSize: 28 }}>{score}/100</strong>
+      <div className="bar"><div style={{ width: `${score}%`, background: scoreColor(score) }} /></div>
+    </div>
+  );
+}
+
+function DataTab({ selected, updatePost }) {
+  const fields = [
+    ["cycle", "Cycle observé / complexité"],
+    ["cadence", "Cadence réelle"],
+    ["trunk", "Flexion tronc estimée"],
+    ["neck", "Flexion cou estimée"],
+    ["shoulder", "Élévation épaule"],
+    ["wrist", "Contrainte poignet"],
+    ["force", "Force / manutention 0–10"],
+    ["repetition", "Répétitivité 0–10"],
+    ["environment", "Ambiance / environnement 0–10"],
+    ["defects", "Défauts qualité 0–10"],
+    ["rework", "Rework / reprises 0–10"],
+    ["complaints", "Plaintes / fatigue 0–10"],
+    ["prescritConformity", "Conformité prescrit/réel %"]
+  ];
+
+  return (
+    <div>
+      <h2>Données terrain éditables · {selected.name}</h2>
+      <p className="muted">
+        Modifie ces valeurs : le score est recalculé automatiquement. Ce n’est plus un affichage fixe.
+      </p>
+      <div className="grid grid2">
+        {fields.map(([key, label]) => (
+          <div className="field" key={key}>
+            <label>{label}</label>
+            <input
+              type="number"
+              value={selected[key]}
+              min="0"
+              max={key === "prescritConformity" ? 100 : 100}
+              onChange={(e) => updatePost(key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SimulationTab({ selected, selectedActions, toggleAction }) {
+  return (
+    <div className="grid grid2">
+      <div>
+        <h2>Actions d’aménagement fonctionnelles</h2>
+        <p className="muted">
+          Coche/décoche les actions : le score “après actions” change réellement.
+        </p>
+        {ACTION_LIBRARY.map((action) => (
+          <label className="action" key={action.id}>
+            <input
+              type="checkbox"
+              checked={selectedActions.includes(action.id)}
+              onChange={() => toggleAction(action.id)}
+            />
+            <div>
+              <strong>{action.label}</strong>
+              <div className="muted">
+                Effet -{action.effect} · coût {action.cost}/3 · délai {action.delay}
+              </div>
+            </div>
+            <span className="pill">{action.target.join(", ")}</span>
+          </label>
+        ))}
+      </div>
+
+      <div className="card">
+        <h2>Avant / Après · {selected.name}</h2>
+        <div className="grid grid2">
+          <Kpi label="Avant" value={`${selected.score}/100`} color={scoreColor(selected.score)} />
+          <Kpi label="Après" value={`${selected.simulatedScore}/100`} color={scoreColor(selected.simulatedScore)} />
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <h3>Interprétation</h3>
+          <p className="muted">
+            Le gain estimé est de <strong style={{ color: C.green }}>{selected.gain} points</strong>.
+            Cette estimation ne remplace pas une mesure terrain, mais elle aide à prioriser les aménagements
+            avant test pilote.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PrescritTab({ selected }) {
+  const rows = [
+    ["Cycle", "Cycle standard stable", `Cycle réel ${selected.cycle}/100`, "Variabilité et ajustements"],
+    ["Cadence", "Cadence soutenable", `Cadence ${selected.cadence}/100`, "Risque fatigue et défauts"],
+    ["Posture", "Posture neutre", `Tronc ${selected.trunk}° / Cou ${selected.neck}°`, "Compensations biomécaniques"],
+    ["Qualité", "Contrôle intégré", `Défauts ${selected.defects}/10 · Rework ${selected.rework}/10`, "Détection tardive et reprises"],
+    ["Conformité", "Prescrit appliqué", `${selected.prescritConformity}%`, "Écart organisationnel"]
+  ];
+
+  return (
+    <div>
+      <h2>Écarts prescrit / réel · {selected.name}</h2>
+      <Table
+        headers={["Dimension", "Prescrit", "Réel mesuré", "Impact"]}
+        rows={rows}
+      />
+    </div>
+  );
+}
+
+function ReportTab({ posts, report }) {
+  return (
+    <div>
+      <h2>Synthèse fonctionnelle</h2>
+      <p className="muted">
+        Ce tableau résume tous les postes, pas seulement Coupe textile. Le poste critique est recalculé automatiquement.
+      </p>
+      <Table
+        headers={["Poste", "Score actuel", "Score après actions", "Gain", "Risque", "Priorité"]}
+        rows={posts.map((p) => [
+          p.name,
+          `${p.score}/100`,
+          `${p.simulatedScore}/100`,
+          `-${p.gain} pts`,
+          riskLabel(p.score),
+          p.score >= 81 ? "P1" : p.score >= 61 ? "P2" : "P3"
+        ])}
+      />
+      <div style={{ marginTop: 14 }}>
+        <button className="btnAccent" onClick={() => exportJson(report)}>
+          Exporter cette synthèse JSON
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Table({ headers, rows }) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table>
+        <thead>
+          <tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BarChart({ posts }) {
+  return (
+    <svg viewBox="0 0 820 420" width="100%" height="100%">
+      <rect x="0" y="0" width="820" height="420" fill="rgba(255,255,255,.02)" />
+      <text x="28" y="35" fill={C.text} fontSize="18" fontWeight="900">
+        Comparaison réelle de tous les postes SBM
+      </text>
+      {posts.map((p, i) => {
+        const y = 70 + i * 52;
+        return (
+          <g key={p.id}>
+            <text x="28" y={y + 18} fill={C.text} fontSize="13" fontWeight="800">{p.name}</text>
+            <rect x="210" y={y} width="430" height="18" rx="9" fill="rgba(255,255,255,.10)" />
+            <rect x="210" y={y} width={p.score * 4.3} height="18" rx="9" fill={scoreColor(p.score)} />
+            <rect x="210" y={y + 24} width="430" height="12" rx="6" fill="rgba(255,255,255,.06)" />
+            <rect x="210" y={y + 24} width={p.simulatedScore * 4.3} height="12" rx="6" fill={C.green} />
+            <text x="660" y={y + 16} fill={scoreColor(p.score)} fontSize="13" fontWeight="900">
+              {p.score}
+            </text>
+            <text x="705" y={y + 34} fill={C.green} fontSize="12" fontWeight="900">
+              après {p.simulatedScore}
+            </text>
+          </g>
+        );
+      })}
+      <text x="210" y="392" fill={C.muted} fontSize="12">Barre haute = actuel · barre basse = après actions simulées</text>
+    </svg>
+  );
+}

@@ -1,0 +1,6 @@
+﻿import AR ErgonomicsExternalDevicesHub from "../../src/modules/webar/AR ErgonomicsExternalDevicesHub";
+
+export default function AR ErgonomicsDevicesPage() {
+  return <AR ErgonomicsExternalDevicesHub />;
+}
+

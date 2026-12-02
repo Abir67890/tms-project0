@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=1600"/>
+<title>ErgoAI TMS v22.0.0 — Executive BI Cockpit</title>
+<link href="https://fonts.googleapis.com/css2?family=Crimson+Text:ital,wght@0,400;0,600;1,400;1,600&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --bg:#f0f3f9;
+  --panel:#ffffff;
+  --border:#dde3ed;
+  --border-soft:#eaecf4;
+  --navy:#1a2e5e;
+  --blue:#1e5fa8;
+  --accent:#2979d4;
+  --teal:#0d8c7a;
+  --teal-lt:#1ab89e;
+  --amber:#d97706;
+  --red:#c0392b;
+  --red-lt:#e74c3c;
+  --green:#1e7e4e;
+  --green-lt:#27ae60;
+  --purple:#6d28d9;
+  --text:#17243d;
+  --text2:#4a5878;
+  --muted:#8b97b3;
+  --surface:#f4f6fa;
+  --surface2:#eaecf3;
+  --shadow:0 2px 12px rgba(26,46,94,.07),0 1px 3px rgba(26,46,94,.04);
+  --shadow-lg:0 8px 28px rgba(26,46,94,.13),0 2px 8px rgba(26,46,94,.06);
+  --r:14px;
+  --r-sm:8px;
+  --sidebar:240px;
+  --header:58px;
+  --font-serif:'Crimson Text',Georgia,serif;
+  --font-sans:'DM Sans',system-ui,sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);font-family:var(--font-sans);color:var(--text);font-size:13px}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* ─── APP SHELL ─── */
+.app{display:flex;height:100vh;overflow:hidden}
+
+/* ─── SIDEBAR ─── */
+.sidebar{
+  width:var(--sidebar);min-width:var(--sidebar);
+  background:var(--navy);
+  display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:3px 0 20px rgba(26,46,94,.18)
+}
+.sb-logo{
+  padding:18px 16px 14px;border-bottom:1px solid rgba(255,255,255,.08);
+  flex-shrink:0
+}
+.sb-logo-mark{
+  display:flex;align-items:center;gap:9px;margin-bottom:6px
+}
+.sb-logo-icon{
+  width:34px;height:34px;border-radius:9px;
+  background:linear-gradient(135deg,#2979d4,#1ab89e);
+  display:grid;place-items:center;flex-shrink:0
+}
+.sb-title{font-family:var(--font-serif);font-style:italic;font-size:18px;font-weight:600;color:white;letter-spacing:.3px}
+.sb-title span{color:#43d4c8}
+.sb-sub{font-size:9.5px;color:rgba(255,255,255,.45);text-transform:uppercase;letter-spacing:.9px;margin-bottom:6px}
+.sb-ver{display:inline-block;font-size:9px;font-weight:700;background:rgba(41,121,212,.35);color:#7dc4ff;padding:2px 7px;border-radius:3px;letter-spacing:.5px}
+
+.sb-scroll{flex:1;overflow-y:auto;padding:12px 10px}
+.sb-scroll::-webkit-scrollbar{width:3px}
+.sb-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12)}
+
+.sb-section{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1.1px;color:rgba(255,255,255,.3);padding:14px 6px 6px}
+
+/* OPERATRICES LIST */
+.op-list{display:flex;flex-direction:column;gap:3px}
+.op-item{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r-sm);
+  cursor:pointer;transition:all .18s;border:1px solid transparent
+}
+.op-item:hover{background:rgba(255,255,255,.07)}
+.op-item.active{background:rgba(41,121,212,.22);border-color:rgba(41,121,212,.35)}
+.op-av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:700;color:white;flex-shrink:0}
+.op-info{flex:1;min-width:0}
+.op-name{font-size:11px;font-weight:600;color:rgba(255,255,255,.88);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.op-role{font-size:9.5px;color:rgba(255,255,255,.4)}
+.op-risk{font-size:8.5px;font-weight:700;padding:2px 5px;border-radius:3px}
+.rh{background:rgba(192,57,43,.3);color:#ff8a80}
+.rm{background:rgba(217,119,6,.3);color:#ffd740}
+.rl{background:rgba(30,126,78,.3);color:#69f0ae}
+
+/* SIDEBAR BTNS */
+.sb-btns{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.sb-btn{
+  width:100%;padding:8px 12px;border-radius:var(--r-sm);
+  border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);
+  color:rgba(255,255,255,.75);font-family:var(--font-sans);font-size:11.5px;font-weight:600;
+  cursor:pointer;transition:all .18s;display:flex;align-items:center;gap:7px;text-align:left
+}
+.sb-btn:hover{background:var(--accent);border-color:var(--accent);color:white}
+
+/* NAV ITEMS */
+.nav-item{
+  display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:var(--r-sm);
+  cursor:pointer;font-size:11.5px;font-weight:500;color:rgba(255,255,255,.5);
+  transition:all .18s;border:1px solid transparent
+}
+.nav-item:hover{color:rgba(255,255,255,.85);background:rgba(255,255,255,.06)}
+.nav-item.active{color:white;background:rgba(41,121,212,.22);border-color:rgba(41,121,212,.35)}
+.nav-dot{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.2);flex-shrink:0}
+.nav-item.active .nav-dot{background:#43d4c8}
+
+.sb-footer{
+  padding:12px 14px;border-top:1px solid rgba(255,255,255,.07);flex-shrink:0;
+  background:rgba(0,0,0,.15)
+}
+.sb-user{display:flex;align-items:center;gap:9px}
+.sb-user-av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--teal));display:grid;place-items:center;color:white;font-size:10px;font-weight:700;flex-shrink:0}
+.sb-user-name{font-size:11px;font-weight:600;color:rgba(255,255,255,.85)}
+.sb-user-role{font-size:9.5px;color:rgba(255,255,255,.4)}
+
+/* ─── MAIN ─── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+
+/* HEADER */
+.header{
+  height:var(--header);background:var(--panel);border-bottom:1px solid var(--border);
+  padding:0 22px;display:flex;align-items:center;justify-content:space-between;
+  flex-shrink:0;box-shadow:0 1px 8px rgba(26,46,94,.05)
+}
+.hdr-left h1{font-family:var(--font-serif);font-style:italic;font-size:20px;font-weight:600;color:var(--navy)}
+.hdr-left p{font-size:10px;color:var(--muted);margin-top:1px}
+.hdr-tabs{display:flex;gap:4px}
+.hdr-tab{
+  padding:5px 12px;border-radius:20px;font-size:11px;font-weight:600;
+  border:1px solid var(--border);background:var(--surface);color:var(--text2);cursor:pointer;transition:all .15s
+}
+.hdr-tab:hover{border-color:var(--accent);color:var(--accent)}
+.hdr-tab.active{background:var(--accent);color:white;border-color:var(--accent)}
+.hdr-right{display:flex;align-items:center;gap:7px}
+.hbtn{
+  padding:6px 13px;border-radius:var(--r-sm);border:1px solid var(--border);
+  background:var(--panel);font-family:var(--font-sans);font-size:11px;font-weight:600;
+  color:var(--text2);cursor:pointer;transition:all .18s;display:flex;align-items:center;gap:5px
+}
+.hbtn:hover{border-color:var(--accent);color:var(--accent)}
+.hbtn.primary{background:var(--accent);color:white;border-color:var(--accent)}
+.hbtn.primary:hover{background:var(--blue)}
+.notif-badge{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:16px;height:16px;border-radius:50%;background:var(--red-lt);
+  color:white;font-size:8px;font-weight:700
+}
+.hdr-clock{font-size:10.5px;color:var(--muted);text-align:right;padding-right:2px}
+.hdr-clock strong{display:block;color:var(--text2);font-weight:600}
+
+/* BODY */
+.body-wrap{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+
+/* ─── GRID ─── */
+.grid-main{display:grid;grid-template-columns:1fr 1fr 310px;gap:14px;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px}
+
+/* ─── CARD ─── */
+.card{background:var(--panel);border:1px solid var(--border-soft);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;transition:box-shadow .2s}
+.card:hover{box-shadow:var(--shadow-lg)}
+.card-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 10px;border-bottom:1px solid var(--border-soft)}
+.card-title{font-family:var(--font-serif);font-style:italic;font-size:14px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:7px}
+.card-sub{font-size:9.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.7px;margin-top:2px}
+
+/* SECTION HEADER (gradient) */
+.sec-hd{
+  background:linear-gradient(90deg,var(--navy) 0%,var(--blue) 100%);
+  padding:9px 16px;display:flex;align-items:center;justify-content:space-between
+}
+.sec-hd-title{font-family:var(--font-serif);font-style:italic;font-size:13px;font-weight:600;color:white;letter-spacing:.3px}
+.sec-hd-chip{font-size:9px;background:rgba(255,255,255,.18);color:white;padding:2px 8px;border-radius:10px;font-family:var(--font-sans);font-weight:600}
+
+/* TAGS */
+.tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.3px}
+.t-blue{background:#dceafb;color:var(--blue)}
+.t-teal{background:#d5f2ed;color:var(--teal)}
+.t-amber{background:#fef3e2;color:var(--amber)}
+.t-red{background:#fde8e7;color:var(--red)}
+.t-green{background:#e2f4ec;color:var(--green)}
+.t-gray{background:var(--surface2);color:var(--text2)}
+.t-purple{background:#ede9fe;color:var(--purple)}
+
+/* ─── QUESTIONNAIRE ─── */
+.q-item{
+  padding:11px 14px;background:var(--surface);border-radius:var(--r-sm);
+  border-left:3px solid var(--accent);margin-bottom:9px
+}
+.q-item:last-of-type{margin-bottom:0}
+.q-text{font-size:11.5px;font-weight:600;color:var(--text);margin-bottom:7px;line-height:1.4}
+.q-opts{display:flex;gap:5px;flex-wrap:wrap}
+.q-opt{
+  padding:3px 10px;border-radius:4px;border:1px solid var(--border);
+  background:white;font-size:10.5px;font-weight:500;color:var(--text2);cursor:pointer;transition:all .15s
+}
+.q-opt:hover{border-color:var(--accent);color:var(--accent)}
+.q-opt.sel{background:var(--accent);color:white;border-color:var(--accent)}
+.signal-box{
+  padding:10px 12px;background:#fde8e7;border-radius:var(--r-sm);
+  border-left:3px solid var(--red);margin-top:10px
+}
+.signal-title{font-size:10px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
+.signal-text{font-size:11px;color:#7d3030;line-height:1.5}
+
+/* ─── KARASEK ─── */
+.karasek-wrap{padding:12px 16px}
+.k-labels{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.k-dot{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--text2)}
+.k-dot-circle{width:10px;height:10px;border-radius:50%}
+
+/* ─── VIDEO PANEL ─── */
+.video-frame{
+  background:#0c1424;border-radius:var(--r-sm);position:relative;overflow:hidden;
+  aspect-ratio:16/8
+}
+.video-overlay-badges{position:absolute;top:9px;left:9px;display:flex;flex-direction:column;gap:4px}
+.v-badge{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(12,20,36,.82);backdrop-filter:blur(4px);
+  border:1px solid rgba(255,255,255,.1);
+  padding:3px 8px;border-radius:4px;font-size:9.5px;font-weight:600;color:white
+}
+.rec-dot{width:6px;height:6px;border-radius:50%;background:#e53935;animation:blink 1.1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.vid-ts{position:absolute;bottom:34px;right:10px;font-size:9px;color:rgba(255,255,255,.5)}
+.vid-controls{
+  position:absolute;bottom:0;left:0;right:0;
+  background:rgba(12,20,36,.88);backdrop-filter:blur(4px);
+  padding:6px 10px;display:flex;align-items:center;gap:8px
+}
+.vc-play{width:24px;height:24px;border-radius:50%;background:var(--accent);border:none;display:grid;place-items:center;cursor:pointer}
+.vc-bar{flex:1;height:3px;background:rgba(255,255,255,.15);border-radius:2px;cursor:pointer;position:relative}
+.vc-fill{height:100%;width:38%;background:var(--accent);border-radius:2px;position:relative}
+.vc-fill::after{content:'';position:absolute;right:-4px;top:-3.5px;width:10px;height:10px;border-radius:50%;background:white;border:2px solid var(--accent)}
+.vc-time{font-size:9.5px;color:rgba(255,255,255,.6);white-space:nowrap}
+
+/* ─── PRESCRIT VS REEL ─── */
+.pvr-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:9px}
+.pvr-box{background:var(--surface);border-radius:var(--r-sm);border:1px solid var(--border-soft);padding:11px 13px}
+.pvr-lbl{font-size:9px;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.6px;margin-bottom:4px}
+.pvr-val{font-size:22px;font-weight:700;color:var(--text);line-height:1}
+.pvr-unit{font-size:11px;color:var(--muted);font-weight:500}
+.pvr-sub{font-size:9.5px;color:var(--muted);margin-top:3px}
+.drift-box{
+  background:linear-gradient(135deg,#fde8e7,#fef3e2);
+  border:1px solid #f5c6c4;border-radius:var(--r-sm);
+  padding:11px 14px;display:flex;align-items:center;justify-content:space-between
+}
+.drift-lbl{font-size:9px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.6px;margin-bottom:2px}
+.drift-val{font-size:22px;font-weight:700;color:var(--red)}
+.drift-sub{font-size:9.5px;color:#b06060;margin-top:2px}
+
+/* STEPS TABLE */
+.stbl{width:100%;border-collapse:collapse;font-size:10.5px}
+.stbl th{padding:5px 9px;text-align:left;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);border-bottom:1px solid var(--border-soft);background:var(--surface)}
+.stbl td{padding:6px 9px;border-bottom:1px solid var(--border-soft);color:var(--text2)}
+.stbl tr:hover td{background:#f8f9fd}
+.d-over{color:var(--red);font-weight:700}
+.d-ok{color:var(--green);font-weight:600}
+
+/* ─── GAUGE ROW ─── */
+.gauge-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.gauge-box{text-align:center;padding:10px 6px;background:var(--surface);border-radius:var(--r-sm);border:1px solid var(--border-soft)}
+.gauge-canvas-wrap{position:relative;width:80px;height:80px;margin:0 auto 6px}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge-pct{font-size:17px;font-weight:700;line-height:1}
+.gauge-norm{font-size:11px;font-weight:700;color:var(--text);margin-bottom:2px}
+.gauge-status{font-size:9.5px;font-weight:600}
+
+/* ─── RULA/REBA SCORES ─── */
+.score-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:12px}
+.score-box{border-radius:var(--r-sm);padding:12px;border:1px solid}
+.kpi-4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.kpi-mini{background:var(--surface);border:1px solid var(--border-soft);border-radius:var(--r-sm);padding:9px 10px;text-align:center}
+.kpi-mini-lbl{font-size:9px;font-weight:700;text-transform:uppercase;color:var(--muted);letter-spacing:.5px;margin-bottom:3px}
+.kpi-mini-val{font-size:16px;font-weight:700;color:var(--text);line-height:1}
+.kpi-mini-unit{font-size:8.5px;color:var(--muted)}
+
+/* ─── ROI ─── */
+.roi-hero{
+  background:linear-gradient(135deg,var(--navy),var(--blue));
+  border-radius:var(--r-sm);padding:14px;text-align:center;margin-bottom:11px
+}
+.roi-hero-lbl{font-size:9.5px;color:rgba(255,255,255,.6);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px}
+.roi-hero-val{font-family:var(--font-serif);font-style:italic;font-size:38px;font-weight:600;color:white;line-height:1}
+.roi-hero-sub{font-size:10.5px;color:rgba(255,255,255,.65);margin-top:5px}
+
+.cost-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.cost-lbl{font-size:10.5px;font-weight:600;color:var(--text2);width:120px;flex-shrink:0}
+.cost-bar-wrap{flex:1;height:16px;background:var(--surface);border-radius:3px;overflow:hidden;border:1px solid var(--border-soft)}
+.cost-bar{height:100%;display:flex;align-items:center;padding-right:5px;justify-content:flex-end;border-radius:3px}
+.cost-bar span{font-size:8.5px;font-weight:700;color:white;white-space:nowrap}
+.cost-amt{font-size:10.5px;font-weight:700;color:var(--text);width:38px;text-align:right;flex-shrink:0}
+.divider{height:1px;background:var(--border-soft);margin:9px 0}
+
+/* ─── ROADMAP ─── */
+.rm-item{
+  padding:11px 13px;border-radius:var(--r-sm);border:1px solid var(--border-soft);
+  background:var(--surface);margin-bottom:8px;position:relative;overflow:hidden
+}
+.rm-item:last-child{margin-bottom:0}
+.rm-item::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px}
+.rm-q::before{background:var(--green)}
+.rm-s::before{background:var(--accent)}
+.rm-m::before{background:var(--amber)}
+.rm-l::before{background:var(--teal)}
+.rm-phase{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;margin-bottom:3px}
+.rm-q .rm-phase{color:var(--green)}
+.rm-s .rm-phase{color:var(--accent)}
+.rm-m .rm-phase{color:var(--amber)}
+.rm-l .rm-phase{color:var(--teal)}
+.rm-title{font-size:11.5px;font-weight:600;color:var(--text);margin-bottom:3px}
+.rm-detail{font-size:9.5px;color:var(--muted);margin-bottom:7px;line-height:1.5}
+.rm-progress{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:7px}
+.rm-fill{height:100%;border-radius:2px}
+.ba-pair{display:flex;gap:5px}
+.ba-box{flex:1;padding:5px 7px;border-radius:4px;border:1px solid var(--border-soft);text-align:center;background:white}
+.ba-after{background:#e8f4fc;border-color:#b3d4f0}
+.ba-lbl{font-size:8.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.ba-val{font-size:11px;font-weight:700;color:var(--text)}
+.ba-after .ba-val{color:var(--blue)}
+
+/* ─── FATIGUE / LONGITUDINAL ─── */
+.chart-wrap{position:relative}
+
+/* ─── COMPLIANCE PROGRESS ─── */
+.prog-item{margin-bottom:9px}
+.prog-item:last-child{margin-bottom:0}
+.prog-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.prog-name{font-size:11px;font-style:italic;font-family:var(--font-serif);color:var(--text)}
+.prog-pct{font-size:11px;font-weight:700}
+.prog-track{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.prog-fill{height:100%;border-radius:3px;transition:width .7s}
+
+/* ─── AI BUBBLE ─── */
+.ai-bubble{
+  margin:0 16px 12px;padding:11px 13px;border-radius:var(--r-sm);
+  background:linear-gradient(135deg,#e8f0fc,#f0f4ff);
+  border-left:3px solid var(--accent);font-size:11px;line-height:1.65;
+  font-style:italic;font-family:var(--font-serif);color:var(--text)
+}
+.ai-conf{display:flex;align-items:center;gap:8px;padding:7px 16px;border-top:1px solid var(--border-soft)}
+.ai-conf-lbl{font-size:10px;color:var(--muted)}
+.ai-conf-bar{flex:1;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.ai-conf-fill{height:100%;background:linear-gradient(90deg,var(--teal),var(--accent));border-radius:3px}
+.ai-conf-val{font-size:11px;font-weight:700;color:var(--accent)}
+
+/* ─── BODY HEATMAP ─── */
+.joint-row{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.joint-row:last-child{margin-bottom:0}
+.j-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.j-name{font-size:10px;color:var(--muted);width:58px;font-style:italic;font-family:var(--font-serif)}
+.j-track{flex:1;height:5px;background:var(--surface2);border-radius:3px;overflow:hidden}
+.j-fill{height:100%;border-radius:3px}
+.j-val{font-size:10px;font-weight:700;min-width:24px;text-align:right}
+
+/* ─── MODALS ─── */
+.modal-overlay{position:fixed;inset:0;background:rgba(17,24,39,.55);backdrop-filter:blur(3px);z-index:1000;display:none;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal-box{background:white;border-radius:var(--r);box-shadow:0 20px 60px rgba(0,0,0,.25);width:500px;max-width:95vw;max-height:85vh;overflow-y:auto;animation:modal-in .2s ease}
+@keyframes modal-in{from{transform:scale(.95);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-hd{padding:18px 22px 14px;border-bottom:1px solid var(--border-soft);display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-family:var(--font-serif);font-size:17px;font-style:italic;font-weight:600;color:var(--navy)}
+.modal-close{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:13px;color:var(--muted);display:grid;place-items:center;transition:all .15s}
+.modal-close:hover{background:var(--red);color:white;border-color:var(--red)}
+.modal-body{padding:18px 22px}
+.form-group{margin-bottom:12px}
+.form-label{display:block;font-size:10.5px;font-weight:700;color:var(--text2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px}
+.form-input{width:100%;padding:7px 11px;border:1px solid var(--border);border-radius:var(--r-sm);font-family:var(--font-sans);font-size:12.5px;color:var(--text);background:var(--surface);outline:none;transition:all .15s}
+.form-input:focus{border-color:var(--accent);background:white;box-shadow:0 0 0 3px rgba(41,121,212,.1)}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.modal-footer{padding:12px 22px 18px;display:flex;justify-content:flex-end;gap:7px}
+.btn{padding:7px 16px;border-radius:var(--r-sm);font-family:var(--font-sans);font-size:11.5px;font-weight:600;cursor:pointer;transition:all .18s;border:1px solid var(--border)}
+.btn-ghost{background:var(--surface);color:var(--text2)}
+.btn-ghost:hover{background:var(--border)}
+.btn-primary{background:var(--accent);color:white;border-color:var(--accent)}
+.btn-primary:hover{background:var(--blue)}
+.upload-zone{border:2px dashed var(--border);border-radius:var(--r-sm);padding:22px;text-align:center;background:var(--surface);cursor:pointer;transition:all .18s}
+.upload-zone:hover{border-color:var(--accent);background:#f0f6ff}
+.upload-txt{font-size:12px;font-weight:600;color:var(--text2);margin:7px 0 3px}
+.upload-sub{font-size:10px;color:var(--muted)}
+
+/* TABS */
+.tabs{display:flex;border-bottom:1px solid var(--border-soft);padding:0 16px}
+.tab-btn{padding:10px 14px;background:none;border:none;border-bottom:2px solid transparent;font-family:var(--font-sans);font-size:11.5px;font-weight:600;color:var(--muted);cursor:pointer;transition:all .18s;margin-bottom:-1px}
+.tab-btn:hover{color:var(--blue)}
+.tab-btn.active{color:var(--blue);border-bottom-color:var(--accent)}
+.tab-pane{display:none}
+.tab-pane.active{display:block}
+
+.mt8{margin-top:8px}
+.mt12{margin-top:12px}
+.p14{padding:14px 16px}
+.p12{padding:12px 16px}
+.p8{padding:8px 16px}
+.flex-between{display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ══════════════════════════════════════════════════
+     SIDEBAR — Zone 1 : Gestion Operatrices + Nav
+══════════════════════════════════════════════════ -->
+<aside class="sidebar">
+  <div class="sb-logo">
+    <div class="sb-logo-mark">
+      <div class="sb-logo-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+      </div>
+      <div>
+        <div class="sb-title">Ergo<span>AI</span> TMS</div>
+      </div>
+    </div>
+    <div class="sb-sub">Plateforme MSK d'Evaluation</div>
+    <span class="sb-ver">v22.0.0</span>
+  </div>
+
+  <div class="sb-scroll">
+    <!-- OPERATRICES -->
+    <div class="sb-section">Identifiants Operatrices</div>
+    <div class="op-list">
+      <div class="op-item active" onclick="selectOp(this,'Sophie Dubois','Couture')">
+        <div class="op-av" style="background:linear-gradient(135deg,#1e5fa8,#2979d4)">SD</div>
+        <div class="op-info"><div class="op-name">Sophie Dubois</div><div class="op-role">Couture — P12</div></div>
+        <span class="op-risk rh">HAUT</span>
+      </div>
+      <div class="op-item" onclick="selectOp(this,'Fatima Ben Ali','Decoupe')">
+        <div class="op-av" style="background:linear-gradient(135deg,#0d8c7a,#1ab89e)">FB</div>
+        <div class="op-info"><div class="op-name">Fatima Ben Ali</div><div class="op-role">Decoupe — P07</div></div>
+        <span class="op-risk rm">MOYEN</span>
+      </div>
+      <div class="op-item" onclick="selectOp(this,'Nadia Karoui','Repassage')">
+        <div class="op-av" style="background:linear-gradient(135deg,#d97706,#f59e0b)">NK</div>
+        <div class="op-info"><div class="op-name">Nadia Karoui</div><div class="op-role">Repassage — P03</div></div>
+        <span class="op-risk rm">MOYEN</span>
+      </div>
+      <div class="op-item" onclick="selectOp(this,'Leila Khouja','Finition')">
+        <div class="op-av" style="background:linear-gradient(135deg,#1e7e4e,#27ae60)">LK</div>
+        <div class="op-info"><div class="op-name">Leila Khouja</div><div class="op-role">Finition — P09</div></div>
+        <span class="op-risk rl">BAS</span>
+      </div>
+      <div class="op-item" onclick="selectOp(this,'Mona Guesmi','Couture')">
+        <div class="op-av" style="background:linear-gradient(135deg,#6d28d9,#8b5cf6)">MG</div>
+        <div class="op-info"><div class="op-name">Mona Guesmi</div><div class="op-role">Couture — P15</div></div>
+        <span class="op-risk rh">HAUT</span>
+      </div>
+    </div>
+
+    <!-- FICHE OPERATEUR -->
+    <div class="sb-section">Fiche Operateur</div>
+    <div class="sb-btns">
+      <button class="sb-btn" onclick="openModal('modalImport')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Importer Fiche
+      </button>
+      <button class="sb-btn" onclick="openModal('modalManual')">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        Saisir Manuellement
+      </button>
+    </div>
+
+    <!-- NAVIGATION -->
+    <div class="sb-section">Navigation</div>
+    <div class="nav-item active" onclick="setNav(this)"><span class="nav-dot"></span>Dashboard Principal</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Questionnaires</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Analyse Video IA</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Bibliotheques Ergo</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Rapports Hub</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Suivi Longitudinal</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>AI Agent Center</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Integrations</div>
+    <div class="nav-item" onclick="setNav(this)"><span class="nav-dot"></span>Administration</div>
+    <div style="height:14px"></div>
+  </div>
+
+  <div class="sb-footer">
+    <div class="sb-user">
+      <div class="sb-user-av">LG</div>
+      <div>
+        <div class="sb-user-name">Dr. Laurence Garel</div>
+        <div class="sb-user-role">Lead Ergonomiste — SBM</div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- ══════════════════════════════════════════════════
+     MAIN CONTENT
+══════════════════════════════════════════════════ -->
+<div class="main">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="hdr-left">
+      <h1>Executive BI Cockpit — ErgoAI TMS</h1>
+      <p>Plateforme d'Audit et Pilotage Strategique de la Prevention — SBM Tunisie</p>
+    </div>
+    <div class="hdr-tabs">
+      <span class="hdr-tab active">Vue Globale</span>
+      <span class="hdr-tab" onclick="setTab(this)">Couture</span>
+      <span class="hdr-tab" onclick="setTab(this)">Decoupe</span>
+      <span class="hdr-tab" onclick="setTab(this)">Repassage</span>
+    </div>
+    <div class="hdr-right">
+      <div class="hdr-clock"><strong id="hdr-op-name">Sophie Dubois</strong>Lundi 13 Avr. 2026</div>
+      <button class="hbtn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+        <span class="notif-badge">3</span>
+      </button>
+      <button class="hbtn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Exporter
+      </button>
+      <button class="hbtn primary">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg>
+        Agent IA Actif
+      </button>
+    </div>
+  </header>
+
+  <!-- BODY -->
+  <div class="body-wrap">
+  <div class="grid-main">
+
+  <!-- ══════════════════════════════════════════════
+       COLONNE 1 — Questionnaire + Psychosocial + Video IA
+  ══════════════════════════════════════════════ -->
+  <div class="col">
+
+    <!-- ZONE CENTRALE HAUT : Questionnaire + Analyse Psychosociale -->
+    <div class="card">
+      <div class="sec-hd">
+        <span class="sec-hd-title">Zone Centrale Haut — Auto-evaluation &amp; Psychosocial</span>
+        <span class="sec-hd-chip">Karasek JDC</span>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab(event,'qt1')">Questionnaire Operatrice</button>
+        <button class="tab-btn" onclick="switchTab(event,'qt2')">Analyse Psychosociale</button>
+      </div>
+
+      <!-- QUESTIONNAIRE -->
+      <div id="qt1" class="tab-pane active p14">
+        <div style="font-size:10px;color:var(--muted);margin-bottom:11px">
+          Operatrice : <strong id="q-op-display">Sophie Dubois</strong> &mdash; Poste Couture &mdash; Shift Matin &mdash; 13/04/2026
+        </div>
+
+        <div class="q-item">
+          <div class="q-text">Douleurs au niveau du poignet en fin de poste ?</div>
+          <div class="q-opts">
+            <button class="q-opt" onclick="selQ(this)">Aucune</button>
+            <button class="q-opt sel" onclick="selQ(this)">Legere</button>
+            <button class="q-opt" onclick="selQ(this)">Moderee</button>
+            <button class="q-opt" onclick="selQ(this)">Intense</button>
+          </div>
+        </div>
+        <div class="q-item">
+          <div class="q-text">Fatigue et tension aux epaules durant le travail ?</div>
+          <div class="q-opts">
+            <button class="q-opt" onclick="selQ(this)">Faible</button>
+            <button class="q-opt sel" onclick="selQ(this)">Moderee</button>
+            <button class="q-opt" onclick="selQ(this)">Elevee</button>
+            <button class="q-opt" onclick="selQ(this)">Tres elevee</button>
+          </div>
+        </div>
+        <div class="q-item" style="border-left-color:var(--red)">
+          <div class="q-text">Peur de l'erreur ou vigilance constante ?</div>
+          <div class="q-opts">
+            <button class="q-opt" onclick="selQ(this)">Non</button>
+            <button class="q-opt sel" onclick="selQ(this)">Parfois</button>
+            <button class="q-opt" onclick="selQ(this)">Souvent</button>
+            <button class="q-opt" onclick="selQ(this)">Toujours</button>
+          </div>
+        </div>
+        <div class="q-item">
+          <div class="q-text">Fatigue generale ressentie en fin de journee ?</div>
+          <div class="q-opts">
+            <button class="q-opt" onclick="selQ(this)">Legere</button>
+            <button class="q-opt sel" onclick="selQ(this)">Moderee</button>
+            <button class="q-opt" onclick="selQ(this)">Importante</button>
+          </div>
+        </div>
+        <div class="q-item" style="border-left-color:var(--amber)">
+          <div class="q-text">Pression temporelle liee aux delais de production ?</div>
+          <div class="q-opts">
+            <button class="q-opt" onclick="selQ(this)">Rare</button>
+            <button class="q-opt" onclick="selQ(this)">Occasionnelle</button>
+            <button class="q-opt sel" onclick="selQ(this)">Frequente</button>
+            <button class="q-opt" onclick="selQ(this)">Permanente</button>
+          </div>
+        </div>
+
+        <div class="signal-box">
+          <div class="signal-title">Signal Faible Detecte — IA Ergonomia</div>
+          <div class="signal-text">Crispation musculaire liee a la vigilance constante. Pattern repetitif detecte. Soutien social percu insuffisant. Zone Strain identifiee sur Karasek.</div>
+        </div>
+
+        <button class="btn btn-primary mt12" style="font-size:11px">Analyser Reponses avec IA</button>
+      </div>
+
+      <!-- PSYCHOSOCIAL / KARASEK -->
+      <div id="qt2" class="tab-pane">
+        <div class="karasek-wrap">
+          <div style="font-size:11px;font-weight:600;color:var(--text2);margin-bottom:8px">
+            Diagramme de Karasek — Demande / Controle — Objectivation Signaux Faibles
+          </div>
+          <div class="k-labels">
+            <div class="k-dot"><div class="k-dot-circle" style="background:var(--blue)"></div>Sophie Dubois (Zone Strain)</div>
+            <div class="k-dot"><div class="k-dot-circle" style="background:var(--muted)"></div>Moyenne Equipe</div>
+            <div class="k-dot"><div class="k-dot-circle" style="background:var(--teal)"></div>Fatima Ben Ali</div>
+          </div>
+          <div class="chart-wrap" style="height:240px">
+            <canvas id="karasekChart"></canvas>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px">
+            <div style="background:#fde8e7;border-radius:6px;padding:8px 10px;border-left:3px solid var(--red)">
+              <div style="font-size:9px;font-weight:700;color:var(--red);text-transform:uppercase;margin-bottom:3px">Zone TENDU (Strain)</div>
+              <div style="font-size:10.5px;color:#7d3030">Sophie : Forte demande / Faible latitude — Risque TMS eleve</div>
+            </div>
+            <div style="background:#d5f2ed;border-radius:6px;padding:8px 10px;border-left:3px solid var(--teal)">
+              <div style="font-size:9px;font-weight:700;color:var(--teal);text-transform:uppercase;margin-bottom:3px">Zone ACTIF</div>
+              <div style="font-size:10.5px;color:#0d5c50">Fatima : Demande elevee / Controle fort — Engagement</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ZONE CENTRALE BAS : Analyse Video IA -->
+    <div class="card">
+      <div class="sec-hd">
+        <span class="sec-hd-title">Zone Centrale Bas — Analyse Video IA</span>
+        <span class="sec-hd-chip">Skeleton Overlay</span>
+      </div>
+      <div class="p14" style="padding-bottom:0">
+        <!-- Video Frame -->
+        <div class="video-frame">
+          <!-- Skeleton SVG animated -->
+          <svg viewBox="0 0 320 160" width="100%" height="100%" style="opacity:.22;position:absolute;inset:0">
+            <ellipse cx="160" cy="28" rx="14" ry="15" fill="none" stroke="#2979d4" stroke-width="2"/>
+            <line x1="160" y1="43" x2="160" y2="88" stroke="#2979d4" stroke-width="2.5"/>
+            <line x1="160" y1="54" x2="124" y2="72" stroke="#e74c3c" stroke-width="2.5"/>
+            <line x1="124" y1="72" x2="106" y2="96" stroke="#e74c3c" stroke-width="2"/>
+            <line x1="106" y1="96" x2="96" y2="116" stroke="#e74c3c" stroke-width="2.5"/>
+            <line x1="160" y1="54" x2="196" y2="70" stroke="#2979d4" stroke-width="2.5"/>
+            <line x1="196" y1="70" x2="214" y2="94" stroke="#2979d4" stroke-width="2"/>
+            <line x1="214" y1="94" x2="224" y2="114" stroke="#fb8c00" stroke-width="2"/>
+            <line x1="160" y1="88" x2="144" y2="128" stroke="#2979d4" stroke-width="2"/>
+            <line x1="144" y1="128" x2="140" y2="152" stroke="#2979d4" stroke-width="2"/>
+            <line x1="160" y1="88" x2="176" y2="128" stroke="#2979d4" stroke-width="2"/>
+            <line x1="176" y1="128" x2="180" y2="152" stroke="#2979d4" stroke-width="2"/>
+            <circle cx="124" cy="72" r="5" fill="#fb8c00"/>
+            <circle cx="196" cy="70" r="5" fill="#fb8c00"/>
+            <circle cx="96" cy="116" r="6" fill="#e74c3c"/>
+            <circle cx="224" cy="114" r="4" fill="#2979d4"/>
+            <circle cx="160" cy="88" r="5" fill="#ffeb3b"/>
+          </svg>
+          <div class="video-overlay-badges">
+            <div class="v-badge"><span class="rec-dot"></span>ENREGISTREMENT LIVE</div>
+            <div class="v-badge">
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#43d4c8" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+              OCRA Index : 3.5
+            </div>
+            <div class="v-badge">
+              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fb8c00" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>
+              Poignet Droit Critique
+            </div>
+          </div>
+          <div class="vid-ts">Poste : Couture P-12 — Op. Sophie Dubois</div>
+          <div class="vid-controls">
+            <button class="vc-play"><svg width="9" height="9" viewBox="0 0 24 24" fill="white"><polygon points="5 3 19 12 5 21"/></svg></button>
+            <div class="vc-bar"><div class="vc-fill"></div></div>
+            <div class="vc-time">02:53 / 07:38</div>
+            <span class="tag t-blue" style="font-size:8.5px">1x</span>
+          </div>
+        </div>
+
+        <!-- PRESCRIT vs REEL -->
+        <div style="padding:12px 0 0">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;color:var(--muted);margin-bottom:8px">Travail Prescrit vs. Reel Mesure par IA</div>
+          <div class="pvr-grid">
+            <div class="pvr-box">
+              <div class="pvr-lbl">Temps Standard Prescrit</div>
+              <div class="pvr-val">42<span class="pvr-unit"> s</span></div>
+              <div class="pvr-sub">8 etapes theoriques</div>
+            </div>
+            <div class="pvr-box" style="border-color:#f5c6c4;background:#fdf4f4">
+              <div class="pvr-lbl" style="color:var(--red)">Temps Reel Mesure (IA)</div>
+              <div class="pvr-val" style="color:var(--red)">51<span class="pvr-unit" style="color:var(--red)"> s</span></div>
+              <div class="pvr-sub">+9s variabilite tissu + qualite</div>
+            </div>
+          </div>
+          <div class="drift-box">
+            <div>
+              <div class="drift-lbl">Derive Temporelle Fin de Poste</div>
+              <div class="drift-val">+21.4 %</div>
+              <div class="drift-sub">Indicateur de fatigue progressive detectee par IA</div>
+            </div>
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#c0392b" stroke-width="1.5" opacity=".35"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8 ETAPES TABLE -->
+      <div style="padding:10px 16px 14px">
+        <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:7px">Detail des 8 Micro-Etapes</div>
+        <table class="stbl">
+          <thead><tr><th>Etape</th><th>Prescrit</th><th>Reel (IA)</th><th>Delta</th></tr></thead>
+          <tbody>
+            <tr><td>1. Saisie tissu</td><td>4.2s</td><td>5.1s</td><td class="d-over">+0.9s</td></tr>
+            <tr><td>2. Positionnement</td><td>6.0s</td><td>7.4s</td><td class="d-over">+1.4s</td></tr>
+            <tr><td>3. Couture principale</td><td>18.0s</td><td>20.2s</td><td class="d-over">+2.2s</td></tr>
+            <tr><td>4. Verification qualite</td><td>4.0s</td><td>6.8s</td><td class="d-over">+2.8s</td></tr>
+            <tr><td>5. Repositionnement</td><td>3.0s</td><td>4.1s</td><td class="d-over">+1.1s</td></tr>
+            <tr><td>6. Correction defaut</td><td>2.5s</td><td>2.4s</td><td class="d-ok">-0.1s</td></tr>
+            <tr><td>7. Fixation fil</td><td>2.8s</td><td>3.2s</td><td class="d-over">+0.4s</td></tr>
+            <tr><td>8. Depot piece</td><td>1.5s</td><td>1.8s</td><td class="d-over">+0.3s</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       COLONNE 2 — Evaluations Ergo + Fatigue + Heatmap
+  ══════════════════════════════════════════════ -->
+  <div class="col">
+
+    <!-- MOTEURS D'EVALUATION : RULA + REBA + NIOSH + OCRA -->
+    <div class="card">
+      <div class="sec-hd">
+        <span class="sec-hd-title">Moteurs d'Evaluation Ergonomique</span>
+        <span class="sec-hd-chip">RULA · REBA · NIOSH · OCRA</span>
+      </div>
+      <div class="p14" style="padding-bottom:0">
+        <!-- RULA + REBA Big Scores -->
+        <div class="score-grid">
+          <div class="score-box" style="background:linear-gradient(135deg,#e8f0fc,#dceafb);border-color:#b3ccf5">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:var(--blue);letter-spacing:.6px;margin-bottom:5px">RULA — Membre Superieur</div>
+            <div style="font-size:30px;font-weight:700;color:var(--navy);line-height:1">6.4<span style="font-size:12px;color:var(--muted);font-weight:500"> /9</span></div>
+            <div style="font-size:10px;color:var(--amber);font-weight:600;margin-top:4px">Action Niveau 3 — Urgent</div>
+            <div style="margin-top:8px;display:flex;gap:5px;flex-direction:column">
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Cou</span>
+                <div style="flex:1;height:5px;background:#f0f2f7;border-radius:3px;overflow:hidden"><div style="width:72%;height:100%;background:var(--amber);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--amber);min-width:24px;text-align:right">7.2</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Tronc</span>
+                <div style="flex:1;height:5px;background:#f0f2f7;border-radius:3px;overflow:hidden"><div style="width:64%;height:100%;background:var(--red-lt);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--red);min-width:24px;text-align:right">6.4</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Poignet</span>
+                <div style="flex:1;height:5px;background:#f0f2f7;border-radius:3px;overflow:hidden"><div style="width:55%;height:100%;background:var(--amber);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--amber);min-width:24px;text-align:right">5.5</span>
+              </div>
+            </div>
+          </div>
+          <div class="score-box" style="background:linear-gradient(135deg,#d5f2ed,#b8ede5);border-color:#8cd8ce">
+            <div style="font-size:9px;font-weight:700;text-transform:uppercase;color:var(--teal);letter-spacing:.6px;margin-bottom:5px">REBA — Corps Entier</div>
+            <div style="font-size:30px;font-weight:700;color:var(--teal);line-height:1">7.8<span style="font-size:12px;color:var(--muted);font-weight:500"> /10</span></div>
+            <div style="font-size:10px;color:var(--red);font-weight:600;margin-top:4px">Risque Eleve — Intervention Immediate</div>
+            <div style="margin-top:8px;display:flex;gap:5px;flex-direction:column">
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Lombaire</span>
+                <div style="flex:1;height:5px;background:rgba(255,255,255,.4);border-radius:3px;overflow:hidden"><div style="width:88%;height:100%;background:var(--red-lt);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--red);min-width:24px;text-align:right">8.8</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Jambes</span>
+                <div style="flex:1;height:5px;background:rgba(255,255,255,.4);border-radius:3px;overflow:hidden"><div style="width:60%;height:100%;background:var(--amber);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--amber);min-width:24px;text-align:right">6.0</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:7px">
+                <span style="font-size:9.5px;color:var(--muted);width:48px;font-style:italic;font-family:var(--font-serif)">Force</span>
+                <div style="flex:1;height:5px;background:rgba(255,255,255,.4);border-radius:3px;overflow:hidden"><div style="width:40%;height:100%;background:var(--green-lt);border-radius:3px"></div></div>
+                <span style="font-size:9.5px;font-weight:700;color:var(--green);min-width:24px;text-align:right">+2</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- NIOSH + OCRA KPI Row -->
+        <div class="kpi-4" style="margin-bottom:12px">
+          <div class="kpi-mini"><div class="kpi-mini-lbl">NIOSH LI</div><div class="kpi-mini-val" style="color:var(--green-lt)">0.91<span class="kpi-mini-unit">/3</span></div></div>
+          <div class="kpi-mini"><div class="kpi-mini-lbl">OCRA</div><div class="kpi-mini-val" style="color:var(--amber)">3.5<span class="kpi-mini-unit">/9</span></div></div>
+          <div class="kpi-mini"><div class="kpi-mini-lbl">ISO 11226</div><div class="kpi-mini-val" style="color:var(--green)">OK</div></div>
+          <div class="kpi-mini"><div class="kpi-mini-lbl">OWAS Cat.</div><div class="kpi-mini-val" style="color:var(--red)">3</div></div>
+        </div>
+
+        <!-- Radar Chart -->
+        <div class="chart-wrap" style="height:195px">
+          <canvas id="radarChart"></canvas>
+        </div>
+      </div>
+
+      <!-- AI AGENT BUBBLE -->
+      <div style="padding:10px 0 0">
+        <div class="ai-bubble">
+          "Poste P-12 Couture : REBA 7.8 depasse le seuil critique. Flexion tronc superieure a 60 deg combinee a rotation axiale — risque lombaire eleve. Recommande : reglage hauteur table (+12cm) + formation geste securise. REBA projete a 4.2 sous 3 semaines post-intervention."
+        </div>
+        <div class="ai-conf">
+          <span class="ai-conf-lbl">Confiance IA</span>
+          <div class="ai-conf-bar"><div class="ai-conf-fill" style="width:91%"></div></div>
+          <span class="ai-conf-val">91%</span>
+        </div>
+        <div style="display:flex;gap:5px;flex-wrap:wrap;padding:7px 16px 12px">
+          <span class="tag t-blue">REBA Ref. §4.3</span>
+          <span class="tag t-teal">ISO 9241</span>
+          <span class="tag t-amber">NF EN 1005-4</span>
+          <span class="tag t-green">NIOSH §3.2</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BODY HEATMAP + FATIGUE -->
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+
+      <!-- BODY HEATMAP -->
+      <div class="card">
+        <div class="card-hd">
+          <div><div class="card-title">Heatmap Corporelle</div><div class="card-sub">Zones a risque</div></div>
+          <span class="tag t-red">Critique</span>
+        </div>
+        <div style="display:flex;gap:10px;padding:12px 16px">
+          <div style="flex-shrink:0">
+            <svg width="72" height="150" viewBox="0 0 72 150">
+              <ellipse cx="36" cy="14" rx="12" ry="13" fill="#ffcdd2" stroke="#e53935" stroke-width="1.5"/>
+              <rect x="30" y="26" width="12" height="8" rx="3" fill="#ef9a9a"/>
+              <rect x="16" y="34" width="40" height="42" rx="8" fill="#ef5350"/>
+              <rect x="4" y="38" width="13" height="28" rx="7" fill="#ffab91"/>
+              <rect x="55" y="38" width="13" height="28" rx="7" fill="#ffcdd2"/>
+              <rect x="18" y="74" width="36" height="14" rx="5" fill="#ef9a9a"/>
+              <rect x="16" y="86" width="16" height="40" rx="7" fill="#ffcdd2"/>
+              <rect x="40" y="86" width="16" height="40" rx="7" fill="#fff3e0"/>
+              <rect x="16" y="124" width="16" height="18" rx="4" fill="#ffebee"/>
+              <rect x="40" y="124" width="16" height="18" rx="4" fill="#f5f5f5"/>
+              <circle cx="36" cy="40" r="4" fill="#e53935" opacity=".9"/>
+              <circle cx="36" cy="54" r="6" fill="#b71c1c" opacity=".85"/>
+              <circle cx="10" cy="52" r="3.5" fill="#fb8c00" opacity=".8"/>
+            </svg>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px">
+            <div class="joint-row"><div class="j-dot" style="background:#b71c1c"></div><span class="j-name">Lombaire</span><div class="j-track"><div class="j-fill" style="width:88%;background:#b71c1c"></div></div><span class="j-val" style="color:#b71c1c">8.8</span></div>
+            <div class="joint-row"><div class="j-dot" style="background:#e53935"></div><span class="j-name">Cervical</span><div class="j-track"><div class="j-fill" style="width:72%;background:#e53935"></div></div><span class="j-val" style="color:#e53935">7.2</span></div>
+            <div class="joint-row"><div class="j-dot" style="background:#fb8c00"></div><span class="j-name">Epaule G.</span><div class="j-track"><div class="j-fill" style="width:65%;background:#fb8c00"></div></div><span class="j-val" style="color:#fb8c00">6.5</span></div>
+            <div class="joint-row"><div class="j-dot" style="background:#fb8c00"></div><span class="j-name">Poignet D.</span><div class="j-track"><div class="j-fill" style="width:58%;background:#fb8c00"></div></div><span class="j-val" style="color:#fb8c00">5.8</span></div>
+            <div class="joint-row"><div class="j-dot" style="background:var(--green)"></div><span class="j-name">Genou G.</span><div class="j-track"><div class="j-fill" style="width:34%;background:var(--green)"></div></div><span class="j-val" style="color:var(--green)">3.4</span></div>
+            <div class="joint-row"><div class="j-dot" style="background:var(--green)"></div><span class="j-name">Cheville</span><div class="j-track"><div class="j-fill" style="width:22%;background:var(--green)"></div></div><span class="j-val" style="color:var(--green)">2.2</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FATIGUE XIAO-FREY -->
+      <div class="card">
+        <div class="card-hd">
+          <div><div class="card-title">Fatigue Musculaire</div><div class="card-sub">Modele Xia-Frey ODE</div></div>
+          <span class="tag t-amber">+14%</span>
+        </div>
+        <div class="p12">
+          <div class="chart-wrap" style="height:120px">
+            <canvas id="fatigueChart"></canvas>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">
+            <div style="display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted)"><div style="width:8px;height:8px;background:#e53935;border-radius:2px"></div>Fatigue</div>
+            <div style="display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted)"><div style="width:8px;height:8px;background:var(--blue);border-radius:2px"></div>Recuperation</div>
+            <div style="display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted)"><div style="width:8px;height:8px;background:var(--purple);border-radius:2px"></div>Seuil</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;margin-top:8px">
+            <div class="kpi-mini"><div class="kpi-mini-lbl">Drift</div><div class="kpi-mini-val" style="color:var(--amber);font-size:14px">+14%</div></div>
+            <div class="kpi-mini"><div class="kpi-mini-lbl">Pauses</div><div class="kpi-mini-val" style="font-size:14px">3/h</div></div>
+            <div class="kpi-mini"><div class="kpi-mini-lbl">MVC</div><div class="kpi-mini-val" style="color:var(--green);font-size:14px">76%</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORIQUE + LONGITUDINAL -->
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Suivi Longitudinal — 12 Mois</div><div class="card-sub">Cou · Lombaire · Mental</div></div>
+        <div style="display:flex;gap:5px">
+          <span class="tag t-blue">Op-12 Camille</span>
+          <span class="tag t-teal">Op-07 Marc</span>
+        </div>
+      </div>
+      <div class="p12">
+        <div class="chart-wrap" style="height:140px">
+          <canvas id="longChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       COLONNE 3 — Zone Droite : ROI + Conformite + Roadmap
+  ══════════════════════════════════════════════ -->
+  <div class="col">
+
+    <!-- ROI PREVENTION -->
+    <div class="card">
+      <div class="sec-hd">
+        <span class="sec-hd-title">Pilotage Strategique — ROI</span>
+        <span class="sec-hd-chip">Cout Inaction</span>
+      </div>
+      <div class="p14">
+        <div class="roi-hero">
+          <div class="roi-hero-lbl">Retour sur Investissement Prevention</div>
+          <div class="roi-hero-val">3.1x</div>
+          <div class="roi-hero-sub">Break-even : 4 mois &nbsp;|&nbsp; Economies An 1 : 124 000 EUR</div>
+        </div>
+
+        <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:8px">Cout de l'Inaction vs Aménagements</div>
+
+        <div class="cost-row">
+          <div class="cost-lbl">Arrets de travail</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:68%;background:linear-gradient(90deg,#c0392b,#e74c3c)"><span>85K</span></div></div>
+          <div class="cost-amt">85K</div>
+        </div>
+        <div class="cost-row">
+          <div class="cost-lbl">Non-qualite</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:28%;background:linear-gradient(90deg,#e67e22,#f39c12)"><span>35K</span></div></div>
+          <div class="cost-amt">35K</div>
+        </div>
+        <div class="cost-row">
+          <div class="cost-lbl">Turnover</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:20%;background:linear-gradient(90deg,#d97706,#f59e0b)"><span>25K</span></div></div>
+          <div class="cost-amt">25K</div>
+        </div>
+        <div class="cost-row">
+          <div class="cost-lbl">Reprises qualite</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:11%;background:linear-gradient(90deg,#7d6608,#a58a0a)"><span>14K</span></div></div>
+          <div class="cost-amt">14K</div>
+        </div>
+        <div class="divider"></div>
+        <div class="cost-row">
+          <div class="cost-lbl">Investissement ergo</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:32%;background:linear-gradient(90deg,#1e5fa8,#2979d4)"><span>40K</span></div></div>
+          <div class="cost-amt">40K</div>
+        </div>
+        <div class="cost-row">
+          <div class="cost-lbl" style="color:var(--green);font-weight:700">Economies An 1</div>
+          <div class="cost-bar-wrap"><div class="cost-bar" style="width:100%;background:linear-gradient(90deg,#1e7e4e,#27ae60)"><span>124 000 EUR</span></div></div>
+          <div class="cost-amt" style="color:var(--green)">124K</div>
+        </div>
+
+        <div class="chart-wrap mt8" style="height:100px">
+          <canvas id="roiChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFORMITE ISO/EN/OHSAS -->
+    <div class="card">
+      <div class="card-hd">
+        <div><div class="card-title">Conformite Normative</div><div class="card-sub">ISO 11228 · EN 1005-3 · OHSAS</div></div>
+        <span class="tag t-green">Audit 2026</span>
+      </div>
+      <div class="p12">
+        <div class="gauge-row" style="margin-bottom:10px">
+          <div class="gauge-box">
+            <div class="gauge-canvas-wrap"><canvas id="gauge1" width="80" height="80"></canvas><div class="gauge-center"><div class="gauge-pct" style="color:var(--green)">92%</div></div></div>
+            <div class="gauge-norm">ISO 11228</div>
+            <div class="gauge-status" style="color:var(--green)">Conforme</div>
+          </div>
+          <div class="gauge-box">
+            <div class="gauge-canvas-wrap"><canvas id="gauge2" width="80" height="80"></canvas><div class="gauge-center"><div class="gauge-pct" style="color:var(--amber)">78%</div></div></div>
+            <div class="gauge-norm">EN 1005-3</div>
+            <div class="gauge-status" style="color:var(--amber)">Surveiller</div>
+          </div>
+          <div class="gauge-box">
+            <div class="gauge-canvas-wrap"><canvas id="gauge3" width="80" height="80"></canvas><div class="gauge-center"><div class="gauge-pct" style="color:var(--blue)">85%</div></div></div>
+            <div class="gauge-norm">OHSAS</div>
+            <div class="gauge-status" style="color:var(--blue)">En cours</div>
+          </div>
+        </div>
+
+        <div style="font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:8px">Avancement Prevention</div>
+
+        <div class="prog-item">
+          <div class="prog-top"><span class="prog-name">Reglage postes hauteur</span><span class="prog-pct" style="color:var(--blue)">75%</span></div>
+          <div class="prog-track"><div class="prog-fill" style="width:75%;background:var(--blue)"></div></div>
+        </div>
+        <div class="prog-item">
+          <div class="prog-top"><span class="prog-name">Formation gestes securises</span><span class="prog-pct" style="color:var(--amber)">40%</span></div>
+          <div class="prog-track"><div class="prog-fill" style="width:40%;background:var(--amber)"></div></div>
+        </div>
+        <div class="prog-item">
+          <div class="prog-top"><span class="prog-name">Outils ergonomiques</span><span class="prog-pct" style="color:var(--green)">90%</span></div>
+          <div class="prog-track"><div class="prog-fill" style="width:90%;background:var(--green)"></div></div>
+        </div>
+        <div class="prog-item">
+          <div class="prog-top"><span class="prog-name">Rotation des taches</span><span class="prog-pct" style="color:var(--red)">25%</span></div>
+          <div class="prog-track"><div class="prog-fill" style="width:25%;background:var(--red-lt)"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROADMAP PREVENTION HIERACHISEE -->
+    <div class="card">
+      <div class="sec-hd">
+        <span class="sec-hd-title">Roadmap de Prevention</span>
+        <span class="sec-hd-chip">Avant / Apres</span>
+      </div>
+      <div class="p14">
+
+        <div class="rm-item rm-q">
+          <div class="rm-phase">Quick Win — Semaine 1</div>
+          <div class="rm-title">Gants ergonomiques de support poignet</div>
+          <div class="rm-detail">Reduction extension poignet de 12 deg. Cout : 600 EUR. Impact : -1.5 pts RULA.</div>
+          <div class="rm-progress"><div class="rm-fill" style="width:100%;background:var(--green)"></div></div>
+          <div class="ba-pair">
+            <div class="ba-box"><div class="ba-lbl">Avant</div><div class="ba-val">4.0/7</div></div>
+            <div class="ba-box ba-after"><div class="ba-lbl">Apres</div><div class="ba-val">2.5/7</div></div>
+          </div>
+        </div>
+
+        <div class="rm-item rm-s">
+          <div class="rm-phase">Court Terme — Mois 1</div>
+          <div class="rm-title">Ajustement hauteur plan de travail</div>
+          <div class="rm-detail">Rehausser table de 8cm. Cout : 1 200 EUR. Impact : -1.2 pts REBA lombaire.</div>
+          <div class="rm-progress"><div class="rm-fill" style="width:75%;background:var(--accent)"></div></div>
+          <div class="ba-pair">
+            <div class="ba-box"><div class="ba-lbl">Avant REBA</div><div class="ba-val">7.8/10</div></div>
+            <div class="ba-box ba-after"><div class="ba-lbl">Apres REBA</div><div class="ba-val">4.2/10</div></div>
+          </div>
+        </div>
+
+        <div class="rm-item rm-m">
+          <div class="rm-phase">Moyen Terme — T2 2026</div>
+          <div class="rm-title">Rotation poste Couture / Decoupe</div>
+          <div class="rm-detail">Rotation toutes les 2h. Cout : 3 200 EUR. Impact : -0.8 OCRA, -15% TMS.</div>
+          <div class="rm-progress"><div class="rm-fill" style="width:50%;background:var(--amber)"></div></div>
+          <div class="ba-pair">
+            <div class="ba-box"><div class="ba-lbl">OCRA Avant</div><div class="ba-val">3.5</div></div>
+            <div class="ba-box ba-after"><div class="ba-lbl">OCRA Apres</div><div class="ba-val">2.7</div></div>
+          </div>
+        </div>
+
+        <div class="rm-item rm-l">
+          <div class="rm-phase">Long Terme — H2 2026</div>
+          <div class="rm-title">Table semi-auto + Chaises ergo ajustables</div>
+          <div class="rm-detail">Automatisation partielle. Cout : 12 000 EUR. Impact : -40% risque TMS global.</div>
+          <div class="rm-progress"><div class="rm-fill" style="width:25%;background:var(--teal)"></div></div>
+          <div class="ba-pair">
+            <div class="ba-box"><div class="ba-lbl">Risque Avant</div><div class="ba-val">15.2 cumul</div></div>
+            <div class="ba-box ba-after"><div class="ba-lbl">Risque Apres</div><div class="ba-val">9.1 cumul</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  </div><!-- /grid-main -->
+  </div><!-- /body-wrap -->
+</div><!-- /main -->
+</div><!-- /app -->
+
+<!-- ══════════════ MODAL IMPORT ══════════════ -->
+<div class="modal-overlay" id="modalImport">
+  <div class="modal-box">
+    <div class="modal-hd">
+      <div class="modal-title">Importer Fiche Operatrice</div>
+      <button class="modal-close" onclick="closeModal('modalImport')">x</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <div class="form-label">Format accepte (PDF, Excel)</div>
+        <div class="upload-zone" onclick="document.getElementById('fi').click()">
+          <div style="margin-bottom:7px">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#8b97b3" stroke-width="1.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="upload-txt">Glisser-deposer ou cliquer pour selectionner</div>
+          <div class="upload-sub">PDF, .xlsx, .xls &mdash; Max 10 MB</div>
+          <input type="file" id="fi" accept=".pdf,.xlsx,.xls" style="display:none">
+        </div>
+      </div>
+      <div style="font-size:10.5px;color:var(--muted);padding:9px 11px;background:var(--surface);border-radius:6px;line-height:1.8">
+        <strong style="color:var(--text2)">Champs attendus :</strong><br>
+        Nom &bull; Age &bull; Anciennete &bull; Historique medical &bull; Restrictions physiques &bull; Formation SST &bull; Competences poste &bull; fact_health
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modalImport')">Annuler</button>
+      <button class="btn btn-primary">Importer et Analyser</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════ MODAL SAISIE ══════════════ -->
+<div class="modal-overlay" id="modalManual">
+  <div class="modal-box">
+    <div class="modal-hd">
+      <div class="modal-title">Saisie Manuelle — Fiche Operatrice</div>
+      <button class="modal-close" onclick="closeModal('modalManual')">x</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Nom complet</label><input class="form-input" type="text" value="Sophie Dubois"></div>
+        <div class="form-group"><label class="form-label">Poste</label><select class="form-input"><option>Couture</option><option>Decoupe</option><option>Repassage</option><option>Finition</option></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Age</label><input class="form-input" type="number" value="34"></div>
+        <div class="form-group"><label class="form-label">Anciennete (annees)</label><input class="form-input" type="number" value="8"></div>
+      </div>
+      <div class="form-group"><label class="form-label">Restrictions medicales</label><textarea class="form-input" rows="2" style="resize:vertical">Tendinite poignet droit (2023) en remission</textarea></div>
+      <div class="form-row">
+        <div class="form-group"><label class="form-label">Derniere formation SST</label><input class="form-input" type="date" value="2025-06-15"></div>
+        <div class="form-group"><label class="form-label">Niveau de risque</label><select class="form-input"><option>HAUT</option><option>MOYEN</option><option>BAS</option></select></div>
+      </div>
+      <div class="form-group"><label class="form-label">Observations (fact_health)</label><textarea class="form-input" rows="2" style="resize:vertical">Crispation musculaire notee. Vigilance elevee. Pression delais frequente.</textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('modalManual')">Annuler</button>
+      <button class="btn btn-primary">Enregistrer dans fact_health</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── INTERACTIONS ───────────────────────────────────
+function selectOp(el,name,role){
+  document.querySelectorAll('.op-item').forEach(e=>e.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('hdr-op-name').textContent=name;
+  document.getElementById('q-op-display').textContent=name;
+}
+function setNav(el){
+  document.querySelectorAll('.nav-item').forEach(e=>e.classList.remove('active'));
+  el.classList.add('active');
+}
+function setTab(el){
+  document.querySelectorAll('.hdr-tab').forEach(e=>e.classList.remove('active'));
+  el.classList.add('active');
+}
+function openModal(id){document.getElementById(id).classList.add('open')}
+function closeModal(id){document.getElementById(id).classList.remove('open')}
+document.querySelectorAll('.modal-overlay').forEach(m=>{
+  m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open')})
+});
+function switchTab(e,id){
+  const card=e.target.closest('.card');
+  card.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  card.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById(id).classList.add('active');
+}
+function selQ(el){
+  el.closest('.q-opts').querySelectorAll('.q-opt').forEach(o=>o.classList.remove('sel'));
+  el.classList.add('sel');
+}
+
+// ─── CHARTS ────────────────────────────────────────
+// 1. KARASEK SCATTER
+new Chart(document.getElementById('karasekChart'),{
+  type:'scatter',
+  data:{
+    datasets:[
+      {label:'Sophie Dubois',data:[{x:8.1,y:3.2}],pointBackgroundColor:'#1e5fa8',pointBorderColor:'white',pointBorderWidth:2.5,pointRadius:13,pointHoverRadius:15},
+      {label:'Moyenne Equipe',data:[{x:5.4,y:5.0}],pointBackgroundColor:'#8b97b3',pointBorderColor:'white',pointBorderWidth:2,pointRadius:9},
+      {label:'Fatima Ben Ali',data:[{x:6.1,y:6.4}],pointBackgroundColor:'#0d8c7a',pointBorderColor:'white',pointBorderWidth:2,pointRadius:9},
+      {label:'Nadia Karoui',data:[{x:4.2,y:4.5}],pointBackgroundColor:'#d97706',pointBorderColor:'white',pointBorderWidth:2,pointRadius:7},
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{
+      legend:{display:true,position:'bottom',labels:{font:{size:10},boxWidth:10,padding:10}},
+      annotation:{
+        annotations:{
+          hLine:{type:'line',xMin:0,xMax:10,yMin:5,yMax:5,borderColor:'rgba(0,0,0,.12)',borderWidth:1,borderDash:[5,4]},
+          vLine:{type:'line',xMin:5,xMax:5,yMin:0,yMax:10,borderColor:'rgba(0,0,0,.12)',borderWidth:1,borderDash:[5,4]}
+        }
+      }
+    },
+    scales:{
+      x:{min:0,max:10,title:{display:true,text:'Demande Psychologique',font:{size:10}},grid:{color:'rgba(0,0,0,.04)'},ticks:{font:{size:10}}},
+      y:{min:0,max:10,title:{display:true,text:'Latitude Decisionnelle',font:{size:10}},grid:{color:'rgba(0,0,0,.04)'},ticks:{font:{size:10}}}
+    }
+  }
+});
+
+// 2. RADAR RULA/REBA
+new Chart(document.getElementById('radarChart'),{
+  type:'radar',
+  data:{
+    labels:['Cou','Tronc','Poignet','Bras D.','Bras G.','Jambes'],
+    datasets:[
+      {label:'RULA',data:[7.2,6.4,5.5,4.8,3.2,2.5],fill:true,backgroundColor:'rgba(41,121,212,.12)',borderColor:'#2979d4',borderWidth:2,pointBackgroundColor:'#2979d4',pointRadius:4},
+      {label:'REBA',data:[5.8,7.8,4.2,3.9,3.1,4.5],fill:true,backgroundColor:'rgba(13,140,122,.1)',borderColor:'#0d8c7a',borderWidth:2,pointBackgroundColor:'#0d8c7a',pointRadius:4}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:true,position:'bottom',labels:{font:{size:10},boxWidth:10,padding:8}}},
+    scales:{r:{min:0,max:10,ticks:{font:{size:9},stepSize:2,display:false},grid:{color:'rgba(0,0,0,.06)'},pointLabels:{font:{size:10,family:"'DM Sans',sans-serif"}}}}
+  }
+});
+
+// 3. FATIGUE XIA-FREY
+new Chart(document.getElementById('fatigueChart'),{
+  type:'line',
+  data:{
+    labels:['8h','9h','10h','11h','12h','13h','14h','15h','16h','17h','18h'],
+    datasets:[
+      {label:'Fatigue',data:[10,22,35,42,52,45,60,68,72,78,82],borderColor:'#e53935',backgroundColor:'rgba(229,57,53,.07)',tension:.5,pointRadius:0,borderWidth:2.5,fill:true},
+      {label:'Recuperation',data:[90,82,70,65,55,62,48,40,34,28,22],borderColor:var_blue,backgroundColor:'rgba(41,121,212,.05)',tension:.5,pointRadius:0,borderWidth:2,fill:true},
+      {label:'Seuil',data:[70,70,70,70,70,70,70,70,70,70,70],borderColor:'#6d28d9',borderWidth:1.5,borderDash:[5,4],pointRadius:0,fill:false}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{color:'#f5f5f5'},ticks:{font:{size:9},color:'#9e9e9e'}},
+      y:{grid:{color:'#f5f5f5'},ticks:{font:{size:9},color:'#9e9e9e'},min:0,max:100}
+    }
+  }
+});
+
+// 4. LONGITUDINAL
+new Chart(document.getElementById('longChart'),{
+  type:'line',
+  data:{
+    labels:['Jan','Fev','Mar','Avr','Mai','Jun','Jul','Aou','Sep','Oct','Nov','Dec'],
+    datasets:[
+      {label:'Cervical',data:[6.2,6.5,6.8,6.4,5.7,4.2,3.8,3.5,3.2,2.8,2.5,2.3],borderColor:'#2979d4',backgroundColor:'rgba(41,121,212,.06)',borderWidth:2,pointRadius:2.5,tension:.4,fill:true},
+      {label:'Lombaire',data:[4.1,4.3,7.8,7.5,6.4,5.1,4.8,4.5,4.0,3.5,3.1,2.8],borderColor:'#0d8c7a',backgroundColor:'rgba(13,140,122,.06)',borderWidth:2,pointRadius:2.5,tension:.4,fill:true},
+      {label:'Mental',data:[6.8,7.1,7.3,7.1,6.1,4.9,4.2,3.8,3.5,3.1,2.8,2.5],borderColor:'#d97706',backgroundColor:'rgba(217,119,6,.05)',borderWidth:2,pointRadius:2.5,tension:.4,fill:true}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:true,position:'bottom',labels:{font:{size:10},boxWidth:10,padding:8}}},
+    scales:{
+      x:{grid:{display:false},ticks:{font:{size:9},color:'#9e9e9e'}},
+      y:{min:0,max:10,grid:{color:'rgba(0,0,0,.04)'},ticks:{font:{size:9},color:'#9e9e9e'}}
+    }
+  }
+});
+
+// 5. ROI CHART
+new Chart(document.getElementById('roiChart'),{
+  type:'bar',
+  data:{
+    labels:['T1','T2','T3','T4','T5','T6'],
+    datasets:[
+      {label:'Cout TMS',data:[159,148,135,122,111,100],backgroundColor:'rgba(41,121,212,.65)',borderRadius:3},
+      {label:'Economies',data:[0,22,46,72,98,124],backgroundColor:'rgba(30,126,78,.65)',borderRadius:3},
+      {type:'line',label:'ROI x',data:[0,0.15,0.56,1.2,1.9,3.1],borderColor:'#d97706',borderWidth:2.5,pointRadius:3,tension:.4,fill:false,yAxisID:'y2'}
+    ]
+  },
+  options:{
+    responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{
+      x:{grid:{display:false},ticks:{font:{size:9},color:'#9e9e9e'}},
+      y:{grid:{color:'rgba(0,0,0,.04)'},ticks:{font:{size:9},color:'#9e9e9e'}},
+      y2:{display:false,min:0,max:4}
+    }
+  }
+});
+
+// 6. GAUGES conformite (canvas semi-arc)
+function drawGauge(id,pct,color){
+  const c=document.getElementById(id);
+  if(!c)return;
+  const ctx=c.getContext('2d');
+  const cx=40,cy=40,r=30;
+  const end=-Math.PI+(Math.PI*(pct/100));
+  ctx.clearRect(0,0,80,80);
+  ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI,0);ctx.strokeStyle='#eaecf3';ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,r,-Math.PI,end);ctx.strokeStyle=color;ctx.lineWidth=9;ctx.lineCap='round';ctx.stroke();
+}
+drawGauge('gauge1',92,'#1e7e4e');
+drawGauge('gauge2',78,'#d97706');
+drawGauge('gauge3',85,'#1e5fa8');
+
+// Fix JS variable reference
+var var_blue = '#1e5fa8';
+</script>
+
+</body>
+</html>

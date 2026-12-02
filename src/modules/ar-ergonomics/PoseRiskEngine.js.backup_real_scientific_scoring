@@ -1,0 +1,80 @@
+﻿export function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+export function getRiskColor(score) {
+  if (score >= 75) return "#ff3b6b";
+  if (score >= 50) return "#ffb020";
+  if (score >= 25) return "#d7ff36";
+  return "#36f5a2";
+}
+
+export function getRiskLabel(score) {
+  if (score >= 75) return "Risque élevé";
+  if (score >= 50) return "Risque modéré";
+  if (score >= 25) return "Risque faible";
+  return "Posture stable";
+}
+
+export function computePostureRisk(metrics) {
+  const back = clamp(metrics.backAngle || 0, 0, 90);
+  const neck = clamp(metrics.neckAngle || 0, 0, 70);
+  const arms = clamp(metrics.armElevation || 0, 0, 120);
+  const wrist = clamp(metrics.wristDeviation || 0, 0, 60);
+
+  const backRisk = clamp((back / 60) * 100, 0, 100);
+  const neckRisk = clamp((neck / 45) * 100, 0, 100);
+  const armsRisk = clamp((arms / 90) * 100, 0, 100);
+  const wristRisk = clamp((wrist / 40) * 100, 0, 100);
+
+  const globalScore = Math.round(
+    backRisk * 0.35 +
+      neckRisk * 0.25 +
+      armsRisk * 0.25 +
+      wristRisk * 0.15
+  );
+
+  const corrections = [];
+
+  if (backRisk > 55) {
+    corrections.push("Redresser le dos et rapprocher la charge du corps.");
+  }
+
+  if (neckRisk > 55) {
+    corrections.push("Réduire la flexion du cou et relever légèrement le plan de travail.");
+  }
+
+  if (armsRisk > 55) {
+    corrections.push("Abaisser les bras et rapprocher l'activité de la zone confortable.");
+  }
+
+  if (wristRisk > 55) {
+    corrections.push("Maintenir le poignet en position neutre.");
+  }
+
+  if (!corrections.length) {
+    corrections.push("Posture acceptable. Continuer la surveillance dynamique.");
+  }
+
+  return {
+    globalScore,
+    label: getRiskLabel(globalScore),
+    color: getRiskColor(globalScore),
+    segments: [
+      { name: "Dos", value: Math.round(backRisk), angle: Math.round(back) },
+      { name: "Cou", value: Math.round(neckRisk), angle: Math.round(neck) },
+      { name: "Bras", value: Math.round(armsRisk), angle: Math.round(arms) },
+      { name: "Poignet", value: Math.round(wristRisk), angle: Math.round(wrist) },
+    ],
+    corrections,
+  };
+}
+
+export function generateDemoMetrics(t) {
+  return {
+    backAngle: 18 + Math.sin(t / 1300) * 22 + Math.sin(t / 4500) * 12,
+    neckAngle: 12 + Math.sin(t / 1000) * 15,
+    armElevation: 32 + Math.sin(t / 1600) * 38,
+    wristDeviation: 10 + Math.sin(t / 900) * 18,
+  };
+}

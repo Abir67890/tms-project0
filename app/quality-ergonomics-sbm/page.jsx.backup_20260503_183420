@@ -1,0 +1,22 @@
+"use client";
+
+import QualityErgoReportIntelligence from "./QualityErgoReportIntelligence";
+import dynamic from "next/dynamic";
+
+const QEIUltraGuardMode = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QEIUltraGuardMode"),
+  {
+    ssr: false,
+    loading: () => (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#F6F8FC", color: "#111827", fontFamily: "Inter, system-ui, Segoe UI, Arial, sans-serif" }}>
+        Chargement QEI Ultra Guard Mode...
+      
+      <QualityErgoReportIntelligence />
+    </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return <QEIUltraGuardMode />;
+}

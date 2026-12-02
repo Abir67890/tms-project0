@@ -1,0 +1,912 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg: "#F3F6FA",
+  panel: "#FFFFFF",
+  ink: "#111827",
+  muted: "#64748B",
+  line: "rgba(15,23,42,.12)",
+  navy: "#0F172A",
+  blue: "#2563EB",
+  cyan: "#0891B2",
+  green: "#059669",
+  amber: "#F59E0B",
+  red: "#E11D48",
+  violet: "#7C3AED",
+};
+
+const DEFECTS = [
+  {
+    id: "dimension",
+    nc: "NC-QE-001",
+    defect: "Dimension incorrecte",
+    station: "Coupe textile",
+    family: "Coupe",
+    frequency: 28,
+    severity: 92,
+    detectability: 2,
+    segment: "Dos · Épaules · Cou",
+    cause: "Flexion du tronc, fatigue visuelle, repérage instable et ajustements répétés.",
+    action: "Table réglable, gabarit dimensionnel, double contrôle visuel.",
+    proof: "Mesure dimensionnelle + photo poste",
+    model: "SIPOC + 5M + PDCA",
+    owner: "Qualité + Méthodes",
+    delay: "J+7",
+    qualityImpact: 94,
+    ergoImpact: 90,
+    costImpact: 88,
+    strategicLink: "Strategic Planning · Operational Agility · Supply Chain Resilience",
+  },
+  {
+    id: "couture",
+    nc: "NC-QE-002",
+    defect: "Couture irrégulière",
+    station: "Assemblage",
+    family: "Assemblage",
+    frequency: 22,
+    severity: 86,
+    detectability: 3,
+    segment: "Poignet · Doigts · Cou",
+    cause: "Fatigue poignet, cadence élevée, guidage tissu instable et manque de micro-pauses.",
+    action: "Support avant-bras, rotation courte, standard de guidage tissu.",
+    proof: "Vidéo main-poignet + contrôle couture",
+    model: "DMAIC + observation geste",
+    owner: "Production + HSE",
+    delay: "J+14",
+    qualityImpact: 88,
+    ergoImpact: 84,
+    costImpact: 76,
+    strategicLink: "Digital Transformation · Employee Engagement · Quality Execution",
+  },
+  {
+    id: "plis",
+    nc: "NC-QE-003",
+    defect: "Plis mal formés",
+    station: "Finition",
+    family: "Finition",
+    frequency: 18,
+    severity: 78,
+    detectability: 3,
+    segment: "Main · Épaule · Cou",
+    cause: "Gestes fins répétitifs, fatigue attentionnelle, repères visuels insuffisants.",
+    action: "Standard visuel, formation geste, contrôle court en ligne.",
+    proof: "Photo défaut + observation séquence",
+    model: "PDCA + standard visuel",
+    owner: "Qualité + Formation",
+    delay: "J+30",
+    qualityImpact: 82,
+    ergoImpact: 76,
+    costImpact: 64,
+    strategicLink: "Customer Satisfaction · Brand Equity · Quality Reliability",
+  },
+  {
+    id: "salissure",
+    nc: "NC-QE-004",
+    defect: "Tache / salissure",
+    station: "Repassage",
+    family: "Repassage",
+    frequency: 13,
+    severity: 70,
+    detectability: 4,
+    segment: "Épaules · Dos",
+    cause: "Manipulations excessives, chariot encombré, flux propre-sale non séparé.",
+    action: "Flux propre-sale, chariot adapté, zone de dépôt contrôlée.",
+    proof: "Photo flux + audit 5S",
+    model: "5S + 5M",
+    owner: "Production",
+    delay: "J+10",
+    qualityImpact: 74,
+    ergoImpact: 68,
+    costImpact: 56,
+    strategicLink: "Supply Chain Resilience · Process Reliability",
+  },
+  {
+    id: "emballage",
+    nc: "NC-QE-005",
+    defect: "Mauvais emballage",
+    station: "Emballage",
+    family: "Emballage",
+    frequency: 11,
+    severity: 66,
+    detectability: 3,
+    segment: "Dos · Genoux · Épaules",
+    cause: "Hauteur table, espace réduit, flexion et organisation poste insuffisante.",
+    action: "Réorganisation poste, hauteur adaptée, standard emballage.",
+    proof: "Photo poste + check dimension colis",
+    model: "Lean 5S",
+    owner: "Méthodes + Production",
+    delay: "J+15",
+    qualityImpact: 70,
+    ergoImpact: 66,
+    costImpact: 52,
+    strategicLink: "Operational Excellence · Market Reliability",
+  },
+  {
+    id: "retouche",
+    nc: "NC-QE-006",
+    defect: "Retouche répétée",
+    station: "Tous postes",
+    family: "Transversal",
+    frequency: 8,
+    severity: 95,
+    detectability: 4,
+    segment: "Fatigue globale",
+    cause: "Défaut amont, surcharge, pression cadence et traitement tardif des signaux faibles.",
+    action: "QRQC quotidien, DMAIC transversal, standardisation des preuves.",
+    proof: "Historique retouches + QRQC",
+    model: "QRQC + DMAIC",
+    owner: "Manager ligne + Qualité",
+    delay: "J+30",
+    qualityImpact: 96,
+    ergoImpact: 88,
+    costImpact: 91,
+    strategicLink: "Organizational Agility · KPI Alignment · Continuous Improvement",
+  },
+];
+
+const STRATEGY_KPI_LIBRARY = [
+  {
+    id: "planning",
+    title: "Strategic Planning KPIs",
+    purpose: "Aligner objectifs, ressources, exécution et adaptation terrain.",
+    kpis: [
+      "Strategic Goal Achievement Rate",
+      "Alignment of Strategies with Market Trends",
+      "Organizational Agility",
+      "Financial Forecast Accuracy",
+      "Market Share Growth",
+      "Customer Lifetime Value",
+      "Innovation Pipeline Strength",
+      "Employee Engagement Level",
+      "Scenario Planning Coverage",
+      "Supply Chain Resilience",
+    ],
+    qeiUse: "Transformer le module Qualité-Ergonomie en pilotage stratégique : objectifs, preuves, délais, responsables, scénarios.",
+  },
+  {
+    id: "growth",
+    title: "Growth Strategy KPIs",
+    purpose: "Relier performance opérationnelle, qualité, coût et croissance durable.",
+    kpis: [
+      "Revenue Growth Rate",
+      "Gross Profit Margin",
+      "Customer Acquisition Cost",
+      "Customer Retention Rate",
+      "EBITDA Margin",
+      "Net Promoter Score",
+      "Market Share",
+      "Capital Investment Efficiency",
+      "Sales Qualified Leads",
+      "Return on Equity",
+    ],
+    qeiUse: "Montrer comment la réduction des défauts et reprises soutient marge, productivité, satisfaction client et croissance.",
+  },
+  {
+    id: "customer",
+    title: "Customer Segmentation & Analysis KPIs",
+    purpose: "Comprendre les segments clients, leurs exigences qualité et leur valeur.",
+    kpis: [
+      "CLV Growth by Segment",
+      "CAC Payback Period by Segment",
+      "Customer Churn Rate by Segment",
+      "Customer Satisfaction Index by Segment",
+      "NPS Change by Segment",
+      "Average Order Value by Segment",
+      "Customer Retention Cost by Segment",
+      "Segment Contribution to Total Sales",
+      "Customer Insight Penetration",
+      "Segment-Specific Brand Equity",
+    ],
+    qeiUse: "Connecter défaut qualité, exigence client, type commande textile et niveau de risque économique.",
+  },
+  {
+    id: "benchmark",
+    title: "Competitive Benchmarking KPIs",
+    purpose: "Comparer performance qualité, satisfaction et ROI face au marché.",
+    kpis: [
+      "Market Share Growth",
+      "Competitive Sales Growth Rate",
+      "Benchmarked Profit Margins",
+      "Customer Satisfaction Benchmark",
+      "ROI Benchmarking",
+      "Customer Retention Rate",
+      "Brand Equity Index",
+      "EBIT Margin Comparison",
+      "CapEx Efficiency",
+      "Market Position Rank",
+    ],
+    qeiUse: "Créer une logique benchmark : défauts, retouches, temps cycle, satisfaction, image qualité et positionnement.",
+  },
+  {
+    id: "market",
+    title: "Market Analysis KPIs",
+    purpose: "Lire les signaux marché, demande, pénétration et perception qualité.",
+    kpis: [
+      "Market Penetration Rate",
+      "Market Share Growth",
+      "Customer Acquisition Cost",
+      "Customer Lifetime Value",
+      "Brand Equity",
+      "Customer Retention Rate",
+      "Annual Sales Growth",
+      "Churn Rate",
+      "Sales Revenue per Employee",
+      "Brand Awareness Reach",
+    ],
+    qeiUse: "Traduire l’excellence qualité en avantage marché : moins de défauts, plus de fiabilité, meilleure perception client.",
+  },
+  {
+    id: "ma",
+    title: "M&A Strategy KPIs",
+    purpose: "Évaluer intégration, synergies, culture et valeur post-transformation.",
+    kpis: [
+      "Deal Closure Time",
+      "Acquisition Premium Paid",
+      "Cost Synergies Realized",
+      "Revenue Synergies Realized",
+      "Cultural Integration Effectiveness",
+      "Post-Merger Integration Success Rate",
+      "EBITDA Growth Post-M&A",
+      "Customer Retention Rate Post-M&A",
+      "Integration Cost Variance",
+      "Internal Rate of Return for M&A",
+    ],
+    qeiUse: "Réutilisable pour intégration d’un nouvel atelier, nouveau process, nouveau fournisseur ou nouvelle ligne.",
+  },
+  {
+    id: "diversification",
+    title: "Revenue Diversification KPIs",
+    purpose: "Réduire dépendance, stabiliser revenus et tester nouveaux canaux.",
+    kpis: [
+      "ARR Diversity",
+      "Geographic Revenue Dispersion",
+      "Customer Base Diversification",
+      "Percentage of Revenue by Segment",
+      "Revenue Growth from Diversification Initiatives",
+      "License and Royalty Revenue Share",
+      "Revenue from Digital Channels",
+      "Revenue from Partnerships and Alliances",
+      "Revenue Concentration Risk",
+      "Revenue Volatility Index",
+    ],
+    qeiUse: "Analyser si la qualité atelier permet d’ouvrir plus de segments, marchés, commandes ou canaux digitaux.",
+  },
+  {
+    id: "digital",
+    title: "Digital Transformation KPIs",
+    purpose: "Suivre adoption digitale, data, cybersécurité et delivery agile.",
+    kpis: [
+      "Digital Adoption Rate",
+      "Digital Revenue Contribution",
+      "Customer Digital Engagement Index",
+      "Digital Transformation ROI",
+      "Agile Practice Adoption Rate",
+      "Digital Skills Proficiency",
+      "Cloud Migration Status",
+      "Data Utilization Index",
+      "Digital Project Delivery Time",
+      "Cyber Security Incident Frequency",
+    ],
+    qeiUse: "Transformer la section en cockpit data : preuves numériques, exports, historique, dashboard, analyse et décision rapide.",
+  },
+];
+
+function clamp(v, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(v) || 0));
+}
+
+function rpn(row) {
+  return Math.round((clamp(row.frequency) * clamp(row.severity) * clamp(row.detectability, 0, 10)) / 100);
+}
+
+function composite(row) {
+  return Math.round(
+    row.severity * 0.26 +
+      row.qualityImpact * 0.26 +
+      row.ergoImpact * 0.24 +
+      row.costImpact * 0.14 +
+      row.frequency * 0.1
+  );
+}
+
+function riskColor(v) {
+  if (v >= 85) return C.red;
+  if (v >= 70) return C.amber;
+  if (v >= 55) return C.blue;
+  return C.green;
+}
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  }[c]));
+}
+
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function Card({ children, tone = "default", style }) {
+  const border =
+    tone === "danger" ? C.red :
+    tone === "green" ? C.green :
+    tone === "amber" ? C.amber :
+    tone === "violet" ? C.violet :
+    C.blue;
+
+  return (
+    <section
+      style={{
+        border: `1px solid ${C.line}`,
+        borderTop: `5px solid ${border}`,
+        borderRadius: 26,
+        background: C.panel,
+        boxShadow: "0 22px 60px rgba(15,23,42,.10)",
+        padding: 18,
+        color: C.ink,
+        ...style,
+      }}
+    >
+      {children}
+    </section>
+  );
+}
+
+function Button({ children, active, onClick, tone = "default" }) {
+  const bg = active
+    ? `linear-gradient(135deg, ${C.navy}, ${C.blue})`
+    : tone === "dark"
+      ? `linear-gradient(135deg, ${C.navy}, #1F2937)`
+      : tone === "green"
+        ? `linear-gradient(135deg, ${C.green}, #0F766E)`
+        : "#FFFFFF";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        border: active || tone !== "default" ? "1px solid transparent" : `1px solid ${C.line}`,
+        background: bg,
+        color: active || tone !== "default" ? "#fff" : C.ink,
+        borderRadius: 999,
+        minHeight: 40,
+        padding: "0 14px",
+        fontWeight: 900,
+        cursor: "pointer",
+        boxShadow: "0 12px 26px rgba(15,23,42,.08)",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Kpi({ label, value, hint, tone }) {
+  return (
+    <Card tone={tone}>
+      <div style={{ fontSize: 10, color: C.muted, fontWeight: 950, letterSpacing: ".12em", textTransform: "uppercase" }}>
+        {label}
+      </div>
+      <div style={{ marginTop: 8, fontSize: 32, fontWeight: 1000, color: tone === "danger" ? C.red : tone === "green" ? C.green : tone === "amber" ? C.amber : C.blue }}>
+        {value}
+      </div>
+      <p style={{ margin: "8px 0 0", color: C.muted, fontSize: 12.5, lineHeight: 1.45 }}>{hint}</p>
+    </Card>
+  );
+}
+
+function Badge({ children, tone = "blue" }) {
+  const bg =
+    tone === "red" ? "#FFE4E6" :
+    tone === "green" ? "#D1FAE5" :
+    tone === "amber" ? "#FEF3C7" :
+    tone === "violet" ? "#EDE9FE" :
+    "#DBEAFE";
+
+  const color =
+    tone === "red" ? "#9F1239" :
+    tone === "green" ? "#065F46" :
+    tone === "amber" ? "#92400E" :
+    tone === "violet" ? "#5B21B6" :
+    "#1E3A8A";
+
+  return (
+    <span style={{ display: "inline-flex", borderRadius: 999, background: bg, color, padding: "6px 10px", fontSize: 10, fontWeight: 950, textTransform: "uppercase", letterSpacing: ".08em" }}>
+      {children}
+    </span>
+  );
+}
+
+function Bar({ value }) {
+  return (
+    <div style={{ height: 9, borderRadius: 999, background: "#E5E7EB", overflow: "hidden", marginTop: 6 }}>
+      <div style={{ width: `${clamp(value)}%`, height: "100%", borderRadius: 999, background: riskColor(value) }} />
+    </div>
+  );
+}
+
+function BodyMap({ rows }) {
+  const parts = [
+    ["Cou", "Cou"],
+    ["Épaules", "Épaules"],
+    ["Dos", "Dos"],
+    ["Poignet / main", "Poignet"],
+    ["Genoux", "Genoux"],
+    ["Fatigue", "Fatigue"],
+  ].map(([label, token]) => {
+    const related = rows.filter((r) => r.segment.toLowerCase().includes(token.toLowerCase()));
+    const value = related.length ? Math.round(related.reduce((s, r) => s + r.ergoImpact, 0) / related.length) : 35;
+    return [label, value];
+  });
+
+  return (
+    <svg viewBox="0 0 760 300" style={{ width: "100%", display: "block" }}>
+      <rect x="20" y="20" width="720" height="260" rx="26" fill="#F8FAFC" stroke="#CBD5E1" />
+      <circle cx="170" cy="70" r="28" fill="#CBD5E1" stroke="#0F172A" strokeWidth="2" />
+      <path d="M142 110 C126 150 128 210 146 245 H194 C212 210 214 150 198 110 Z" fill="#BFDBFE" stroke="#0F172A" strokeWidth="2" />
+      <path d="M143 124 C104 145 88 180 78 235" stroke="#CBD5E1" strokeWidth="16" strokeLinecap="round" />
+      <path d="M197 124 C236 145 252 180 262 235" stroke="#CBD5E1" strokeWidth="16" strokeLinecap="round" />
+      <ellipse cx="170" cy="148" rx="62" ry="52" fill={riskColor(parts[2][1])} opacity=".28" />
+      <ellipse cx="125" cy="125" rx="42" ry="30" fill={riskColor(parts[1][1])} opacity=".32" />
+      <ellipse cx="215" cy="125" rx="42" ry="30" fill={riskColor(parts[1][1])} opacity=".32" />
+      <ellipse cx="76" cy="235" rx="24" ry="18" fill={riskColor(parts[3][1])} opacity=".38" />
+      <ellipse cx="264" cy="235" rx="24" ry="18" fill={riskColor(parts[3][1])} opacity=".38" />
+
+      {parts.map(([label, value], i) => {
+        const y = 58 + i * 34;
+        return (
+          <g key={label}>
+            <text x="385" y={y + 10} fill="#111827" fontSize="12" fontWeight="900">{label}</text>
+            <rect x="510" y={y} width="150" height="12" rx="6" fill="#E5E7EB" />
+            <rect x="510" y={y} width={Math.min(150, value * 1.5)} height="12" rx="6" fill={riskColor(value)} />
+            <text x="675" y={y + 10} fill={riskColor(value)} fontSize="12" fontWeight="900">{value}/100</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function Matrix({ rows }) {
+  return (
+    <svg viewBox="0 0 760 300" style={{ width: "100%", display: "block" }}>
+      <rect x="20" y="20" width="720" height="260" rx="26" fill="#F8FAFC" stroke="#CBD5E1" />
+      <rect x="80" y="50" width="580" height="190" rx="20" fill="#EFF6FF" stroke="#94A3B8" />
+      <text x="86" y="268" fill="#111827" fontSize="12" fontWeight="900">Fréquence faible</text>
+      <text x="520" y="268" fill="#111827" fontSize="12" fontWeight="900">Fréquence forte</text>
+      {rows.map((row) => {
+        const x = 80 + row.frequency * 5.8;
+        const y = 240 - row.severity * 1.9;
+        const v = composite(row);
+        return (
+          <g key={row.id}>
+            <circle cx={x} cy={y} r="11" fill={riskColor(v)} stroke="#fff" strokeWidth="3" />
+            <text x={x + 14} y={y - 6} fill="#111827" fontSize="9.5" fontWeight="800">{row.defect}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function buildReportHtml(rows, metrics, top, selectedDomain) {
+  const defectRows = rows.map((r) => `
+    <tr>
+      <td>${esc(r.nc)}</td>
+      <td>${esc(r.defect)}</td>
+      <td>${esc(r.station)}</td>
+      <td>${r.frequency}%</td>
+      <td>${r.severity}/100</td>
+      <td>${rpn(r)}</td>
+      <td>${composite(r)}/100</td>
+      <td>${esc(r.action)}</td>
+    </tr>
+  `).join("");
+
+  const kpiRows = selectedDomain.kpis.map((kpi) => `
+    <tr>
+      <td>${esc(selectedDomain.title)}</td>
+      <td>${esc(kpi)}</td>
+      <td>${esc(selectedDomain.qeiUse)}</td>
+    </tr>
+  `).join("");
+
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>SBM QEI Strategic KPI Report</title>
+<style>
+@page{size:A4;margin:10mm}
+body{font-family:Segoe UI,Arial,sans-serif;color:#111827;background:white}
+h1{font-size:36px}
+h2{border-bottom:4px solid #2563EB;padding-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:9px;table-layout:fixed}
+td,th{border:1px solid #CBD5E1;padding:7px;vertical-align:top}
+th{background:#0F172A;color:white}
+.box{border:1px solid #CBD5E1;border-radius:16px;padding:12px;margin:12px 0}
+</style>
+</head>
+<body>
+<h1>SBM · Rapport Qualité · Ergonomie · KPIs Stratégiques</h1>
+<div class="box">
+  <b>Priorité :</b> ${esc(top.defect)} · ${esc(top.station)} · ${esc(top.segment)}<br/>
+  <b>Action :</b> ${esc(top.action)}<br/>
+  <b>Risque global :</b> ${metrics.globalRisk}/100 · <b>RPN moyen :</b> ${metrics.avgRpn}
+</div>
+
+<h2>1. Analyse défauts / TMS / actions</h2>
+<table>
+<thead><tr><th>NC</th><th>Défaut</th><th>Poste</th><th>Fréq.</th><th>Gravité</th><th>RPN</th><th>Composite</th><th>Action</th></tr></thead>
+<tbody>${defectRows}</tbody>
+</table>
+
+<h2>2. KPIs stratégiques intégrés</h2>
+<table>
+<thead><tr><th>Domaine</th><th>KPI</th><th>Usage QEI</th></tr></thead>
+<tbody>${kpiRows}</tbody>
+</table>
+
+<h2>3. Recommandation</h2>
+<div class="box">
+Le cockpit évite les doublons : une seule navigation, un seul hub d’exports, une seule base KPI, une seule logique de diagnostic.
+La priorité est de relier chaque non-conformité à une preuve terrain, une cause ergonomique, une action CAPA et un KPI stratégique.
+</div>
+<script>window.onload=()=>setTimeout(()=>window.print(),300)</script>
+</body>
+</html>`;
+}
+
+export default function QualityErgonomicsUnifiedStrategicCockpit() {
+  const [mode, setMode] = useState("executive");
+  const [activeId, setActiveId] = useState(DEFECTS[0].id);
+  const [domainId, setDomainId] = useState("planning");
+
+  const active = DEFECTS.find((d) => d.id === activeId) || DEFECTS[0];
+  const domain = STRATEGY_KPI_LIBRARY.find((d) => d.id === domainId) || STRATEGY_KPI_LIBRARY[0];
+
+  const metrics = useMemo(() => {
+    const globalRisk = Math.round(DEFECTS.reduce((s, d) => s + composite(d), 0) / DEFECTS.length);
+    const avgRpn = Math.round(DEFECTS.reduce((s, d) => s + rpn(d), 0) / DEFECTS.length);
+    const proofCoverage = Math.round((DEFECTS.filter((d) => d.proof).length / DEFECTS.length) * 100);
+    const strategicCoverage = STRATEGY_KPI_LIBRARY.reduce((s, d) => s + d.kpis.length, 0);
+    const roi = Math.round(DEFECTS.reduce((s, d) => s + d.frequency * d.severity, 0) / 3.5);
+    return { globalRisk, avgRpn, proofCoverage, strategicCoverage, roi };
+  }, []);
+
+  function exportJson() {
+    downloadFile(
+      "sbm-qei-strategic-kpi-data.json",
+      JSON.stringify({ defects: DEFECTS, strategyKpis: STRATEGY_KPI_LIBRARY, generatedAt: new Date().toISOString() }, null, 2),
+      "application/json;charset=utf-8"
+    );
+  }
+
+  function exportCsv() {
+    const headers = ["nc", "defect", "station", "family", "frequency", "severity", "rpn", "composite", "segment", "action", "proof", "strategicLink"];
+    const csv = [
+      headers.join(","),
+      ...DEFECTS.map((d) =>
+        headers.map((h) => `"${String(h === "rpn" ? rpn(d) : h === "composite" ? composite(d) : d[h] ?? "").replace(/"/g, '""')}"`).join(",")
+      ),
+    ].join("\n");
+    downloadFile("sbm-qei-strategic-kpi-data.csv", csv, "text/csv;charset=utf-8");
+  }
+
+  function exportExcel() {
+    const html = buildReportHtml(DEFECTS, metrics, active, domain);
+    downloadFile("sbm-qei-strategic-kpi-report.xls", html, "application/vnd.ms-excel;charset=utf-8");
+  }
+
+  function exportWord() {
+    const html = buildReportHtml(DEFECTS, metrics, active, domain);
+    downloadFile("sbm-qei-strategic-kpi-report.doc", html, "application/msword;charset=utf-8");
+  }
+
+  function openPdf() {
+    const html = buildReportHtml(DEFECTS, metrics, active, domain);
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 10% 0%, rgba(37,99,235,.18), transparent 30%), radial-gradient(circle at 88% 4%, rgba(5,150,105,.14), transparent 28%), linear-gradient(135deg, #F3F6FA 0%, #E8EEF7 48%, #F8FAFC 100%)",
+        color: C.ink,
+        fontFamily: "Inter, Segoe UI, system-ui, Arial, sans-serif",
+        padding: 22,
+      }}
+    >
+      <section style={{ width: "min(1720px, 100%)", margin: "0 auto", display: "grid", gap: 16 }}>
+        <header
+          style={{
+            borderRadius: 34,
+            padding: 24,
+            background: "linear-gradient(135deg, #0F172A 0%, #1E3A8A 54%, #0F766E 100%)",
+            color: "#fff",
+            boxShadow: "0 28px 90px rgba(15,23,42,.25)",
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            gap: 16,
+            alignItems: "center",
+          }}
+        >
+          <div>
+            <p style={{ margin: 0, color: "#BAE6FD", fontSize: 11, letterSpacing: ".16em", textTransform: "uppercase", fontWeight: 950 }}>
+              SBM Tunisie · Qualité produit · Ergonomie intégrée · Strategy KPIs
+            </p>
+            <h1 style={{ margin: "6px 0 0", fontSize: "clamp(34px, 5vw, 70px)", lineHeight: .92, letterSpacing: "-.07em" }}>
+              QEI Strategic Cockpit
+            </h1>
+            <p style={{ maxWidth: 1050, margin: "12px 0 0", color: "#DBEAFE", lineHeight: 1.7, fontWeight: 700 }}>
+              Une seule section sans doublons : diagnostic qualité-ergonomie, KPIs stratégiques du document, modèles d’analyse, actions CAPA et exports finaux.
+            </p>
+          </div>
+
+          <div style={{ display: "grid", gap: 8, justifyItems: "end" }}>
+            <Badge tone="green">80 KPIs intégrés</Badge>
+            <Badge tone="blue">1 hub export unique</Badge>
+          </div>
+        </header>
+
+        <section style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 12 }}>
+          <Kpi label="Risque global QEI" value={`${metrics.globalRisk}/100`} hint="Composite qualité + TMS + coût" tone="danger" />
+          <Kpi label="RPN moyen" value={metrics.avgRpn} hint="Fréquence × gravité × détectabilité" tone="amber" />
+          <Kpi label="Preuves terrain" value={`${metrics.proofCoverage}%`} hint="Mesures, photos, QRQC" tone="green" />
+          <Kpi label="KPIs stratégie" value={metrics.strategicCoverage} hint="Bibliothèque issue du document" tone="violet" />
+          <Kpi label="ROI estimé" value={`${metrics.roi} u`} hint="Potentiel prévention-performance" tone="blue" />
+        </section>
+
+        <nav style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {[
+            ["executive", "Vue exécutive"],
+            ["kpis", "Bibliothèque KPIs"],
+            ["diagnostic", "Diagnostic QEI"],
+            ["models", "Modèles"],
+            ["actions", "CAPA"],
+            ["report", "Rapport / exports"],
+          ].map(([id, label]) => (
+            <Button key={id} active={mode === id} onClick={() => setMode(id)}>{label}</Button>
+          ))}
+        </nav>
+
+        {mode === "executive" && (
+          <section style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 14 }}>
+            <Card>
+              <h2 style={h2}>Signaux qualité</h2>
+              <p style={p}>Une seule liste de sélection. Les exports et rapports sont centralisés dans l’onglet Rapport.</p>
+              <div style={{ display: "grid", gap: 8 }}>
+                {DEFECTS.map((d, i) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setActiveId(d.id)}
+                    style={{
+                      textAlign: "left",
+                      border: `1px solid ${active.id === d.id ? C.blue : C.line}`,
+                      background: active.id === d.id ? "#EFF6FF" : "#fff",
+                      borderRadius: 18,
+                      padding: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <b style={{ color: C.ink }}>#{i + 1} · {d.defect}</b>
+                    <span style={{ display: "block", color: C.muted, marginTop: 4 }}>{d.station} · {d.family}</span>
+                    <Bar value={composite(d)} />
+                  </button>
+                ))}
+              </div>
+            </Card>
+
+            <div style={{ display: "grid", gap: 14 }}>
+              <Card tone="danger">
+                <Badge tone="red">Diagnostic actif</Badge>
+                <h2 style={h2}>{active.defect}</h2>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10 }}>
+                  <Mini label="Poste" value={active.station} />
+                  <Mini label="Fréquence" value={`${active.frequency}%`} />
+                  <Mini label="Gravité" value={`${active.severity}/100`} />
+                  <Mini label="Composite" value={`${composite(active)}/100`} />
+                </div>
+                <p style={p}><b>Cause ergonomique :</b> {active.cause}</p>
+                <p style={p}><b>Action :</b> {active.action}</p>
+                <p style={p}><b>Preuve :</b> {active.proof}</p>
+              </Card>
+
+              <Card tone="green">
+                <Badge tone="green">Lien stratégique</Badge>
+                <h2 style={h2}>Pourquoi ce signal compte ?</h2>
+                <p style={p}>{active.strategicLink}</p>
+                <p style={p}>
+                  La non-conformité n’est pas traitée seulement comme défaut produit : elle devient un signal stratégique
+                  relié à la performance, à la satisfaction client, à la résilience opérationnelle et au ROI prévention.
+                </p>
+              </Card>
+            </div>
+          </section>
+        )}
+
+        {mode === "kpis" && (
+          <section style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 14 }}>
+            <Card>
+              <h2 style={h2}>Domaines du document</h2>
+              <div style={{ display: "grid", gap: 8 }}>
+                {STRATEGY_KPI_LIBRARY.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setDomainId(d.id)}
+                    style={{
+                      textAlign: "left",
+                      border: `1px solid ${domain.id === d.id ? C.blue : C.line}`,
+                      background: domain.id === d.id ? "#EFF6FF" : "#fff",
+                      borderRadius: 18,
+                      padding: 12,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <b>{d.title}</b>
+                    <span style={{ display: "block", color: C.muted, marginTop: 4 }}>{d.kpis.length} KPIs</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+
+            <Card tone="blue">
+              <Badge tone="blue">KPI Library intégrée</Badge>
+              <h2 style={h2}>{domain.title}</h2>
+              <p style={p}>{domain.purpose}</p>
+              <p style={p}><b>Usage dans ton projet :</b> {domain.qeiUse}</p>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10, marginTop: 12 }}>
+                {domain.kpis.map((kpi, i) => (
+                  <div key={kpi} style={{ border: `1px solid ${C.line}`, borderRadius: 18, padding: 12, background: "#F8FAFC" }}>
+                    <Badge tone={i < 3 ? "green" : "blue"}>KPI {i + 1}</Badge>
+                    <h3 style={{ margin: "10px 0 4px", fontSize: 16 }}>{kpi}</h3>
+                    <p style={{ ...p, margin: 0 }}>
+                      À connecter à la qualité, aux preuves terrain, aux actions correctives et au reporting décisionnel.
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
+
+        {mode === "diagnostic" && (
+          <Card>
+            <h2 style={h2}>Table unique diagnostic · défauts · TMS · actions</h2>
+            <div style={{ overflowX: "auto" }}>
+              <table style={table}>
+                <thead>
+                  <tr>
+                    {["NC", "Défaut", "Poste", "Fréq.", "Gravité", "RPN", "Composite", "Segment", "Cause", "Action", "Preuve"].map((x) => (
+                      <th key={x} style={th}>{x}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {DEFECTS.map((d) => (
+                    <tr key={d.id} onClick={() => setActiveId(d.id)} style={{ cursor: "pointer", background: d.id === active.id ? "#EFF6FF" : "#fff" }}>
+                      <td style={td}>{d.nc}</td>
+                      <td style={td}><b>{d.defect}</b><br/><span style={{ color: C.muted }}>{d.model}</span></td>
+                      <td style={td}>{d.station}</td>
+                      <td style={td}>{d.frequency}%</td>
+                      <td style={td}>{d.severity}/100</td>
+                      <td style={td}>{rpn(d)}</td>
+                      <td style={{ ...td, color: riskColor(composite(d)), fontWeight: 900 }}>{composite(d)}/100</td>
+                      <td style={td}>{d.segment}</td>
+                      <td style={td}>{d.cause}</td>
+                      <td style={td}>{d.action}</td>
+                      <td style={td}>{d.proof}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+
+        {mode === "models" && (
+          <section style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <Card>
+              <h2 style={h2}>Body map réaliste</h2>
+              <BodyMap rows={DEFECTS} />
+            </Card>
+            <Card>
+              <h2 style={h2}>Matrice criticité</h2>
+              <Matrix rows={DEFECTS} />
+            </Card>
+            <Card tone="violet" style={{ gridColumn: "1 / -1" }}>
+              <h2 style={h2}>Chaîne logique unifiée</h2>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 10 }}>
+                {[
+                  ["Défaut", active.defect],
+                  ["Geste réel", active.cause],
+                  ["Risque TMS", active.segment],
+                  ["Action CAPA", active.action],
+                  ["KPI stratégie", domain.title],
+                ].map(([a, b]) => (
+                  <div key={a} style={{ border: `1px solid ${C.line}`, background: "#F8FAFC", borderRadius: 18, padding: 12 }}>
+                    <Badge>{a}</Badge>
+                    <p style={p}>{b}</p>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </section>
+        )}
+
+        {mode === "actions" && (
+          <Card tone="green">
+            <h2 style={h2}>Plan CAPA sans doublons</h2>
+            <p style={p}>Une seule liste d’actions, classée par criticité composite.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 12 }}>
+              {[...DEFECTS].sort((a, b) => composite(b) - composite(a)).map((d, i) => (
+                <Card key={d.id} tone={i === 0 ? "danger" : i === 1 ? "amber" : "green"} style={{ boxShadow: "none" }}>
+                  <Badge tone={i === 0 ? "red" : i === 1 ? "amber" : "green"}>Priorité {i + 1}</Badge>
+                  <h3 style={{ margin: "10px 0 6px" }}>{d.action}</h3>
+                  <p style={p}><b>Cible :</b> {d.defect} · {d.segment}</p>
+                  <p style={p}><b>Responsable :</b> {d.owner} · <b>Délai :</b> {d.delay}</p>
+                  <p style={p}><b>Preuve :</b> {d.proof}</p>
+                </Card>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {mode === "report" && (
+          <Card tone="green">
+            <Badge tone="green">Hub export unique</Badge>
+            <h2 style={h2}>Rapport final généré depuis l’analyse</h2>
+            <p style={p}>
+              Ici seulement se trouvent les exports. Cela évite les doublons JSON / Excel / Word / PDF répétés dans plusieurs zones.
+            </p>
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+              <Button tone="dark" onClick={openPdf}>Ouvrir PDF</Button>
+              <Button tone="dark" onClick={exportWord}>Word</Button>
+              <Button tone="green" onClick={exportExcel}>Excel</Button>
+              <Button tone="dark" onClick={exportCsv}>CSV</Button>
+              <Button tone="dark" onClick={exportJson}>JSON</Button>
+            </div>
+          </Card>
+        )}
+      </section>
+    </main>
+  );
+}
+
+function Mini({ label, value }) {
+  return (
+    <div style={{ border: `1px solid ${C.line}`, background: "#F8FAFC", borderRadius: 16, padding: 12 }}>
+      <div style={{ color: C.muted, fontSize: 10, fontWeight: 900, textTransform: "uppercase" }}>{label}</div>
+      <div style={{ marginTop: 4, fontWeight: 1000, color: C.ink }}>{value}</div>
+    </div>
+  );
+}
+
+const h2 = { margin: "8px 0 12px", color: C.ink, fontSize: 25, letterSpacing: "-.04em" };
+const p = { color: "#334155", lineHeight: 1.6, fontSize: 14 };
+const table = { width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 1180, fontSize: 12 };
+const th = { background: "linear-gradient(135deg,#0F172A,#1D4ED8)", color: "#fff", padding: 10, textAlign: "left" };
+const td = { border: `1px solid ${C.line}`, padding: 10, verticalAlign: "top", color: "#1F2937", wordBreak: "break-word" };

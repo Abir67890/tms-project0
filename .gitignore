@@ -1,0 +1,9 @@
+﻿node_modules/
+.next/
+venv*/
+env*/
+src-tauri/target/
+.env*.local
+*.rlib
+*.rmeta
+*.dll

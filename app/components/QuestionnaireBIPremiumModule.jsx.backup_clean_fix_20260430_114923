@@ -1,0 +1,1490 @@
+﻿"use client";
+
+import EnhancedQuestionnaireTheoryPanel from "./EnhancedQuestionnaireTheoryPanel";
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg0: "#020617",
+  bg1: "#07111f",
+  panel: "rgba(15, 23, 42, 0.74)",
+  panel2: "rgba(2, 6, 23, 0.72)",
+  glass: "rgba(255,255,255,0.055)",
+  border: "rgba(148,163,184,0.22)",
+  text: "#f8fafc",
+  muted: "#94a3b8",
+  cyan: "#38bdf8",
+  blue: "#6366f1",
+  violet: "#a855f7",
+  green: "#22c55e",
+  amber: "#f59e0b",
+  red: "#ef4444",
+  pink: "#ec4899",
+  teal: "#14b8a6",
+  lime: "#84cc16",
+};
+
+const DIM_COLORS = {
+  "Symptomes TMS": "#38bdf8",
+  "Exposition biomecanique": "#a855f7",
+  "Prescrit/Reel": "#6366f1",
+  Organisation: "#22c55e",
+  "RPS Karasek": "#f59e0b",
+  "Stress percu": "#fb7185",
+  "Burnout": "#ef4444",
+  Motivation: "#84cc16",
+  Satisfaction: "#14b8a6",
+  "Perception du risque": "#f97316",
+  "Perception du danger": "#ec4899",
+  "Culture securite": "#06b6d4",
+  "Ambiances physiques": "#2dd4bf",
+  Fatigue: "#e11d48",
+  Prevention: "#a3e635",
+  "<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes": "#c084fc",
+};
+
+const DIM_META = {
+  "Symptomes TMS": {
+    family: "Santé",
+    model: "Questionnaire nordique / symptômes musculosquelettiques",
+    interpretation: "Douleurs ou symptômes déclarés sur zones corporelles.",
+  },
+  "Exposition biomecanique": {
+    family: "Ergonomie physique",
+    model: "RULA · REBA · OCRA · ISO 11226",
+    interpretation: "Contraintes posturales, répétitivité et manutention.",
+  },
+  "Prescrit/Reel": {
+    family: "Analyse du travail",
+    model: "Écart activité prescrite / activité réelle",
+    interpretation: "Différence entre fiche d’opération et régulations réelles.",
+  },
+  Organisation: {
+    family: "Organisation du travail",
+    model: "Charge, autonomie, rotation, ressources",
+    interpretation: "Conditions organisationnelles qui modulent la charge.",
+  },
+  "RPS Karasek": {
+    family: "Psychosocial",
+    model: "Karasek Job Demand-Control-Support",
+    interpretation: "Demande psychologique, latitude décisionnelle, soutien social.",
+  },
+  "Stress percu": {
+    family: "Psychosocial",
+    model: "Stress perçu / tension psychophysiologique",
+    interpretation: "Perception de débordement, pression et manque de contrôle.",
+  },
+  Burnout: {
+    family: "Psychosocial",
+    model: "Épuisement émotionnel · cynisme · efficacité réduite",
+    interpretation: "Signaux d’épuisement chronique et désengagement.",
+  },
+  Motivation: {
+    family: "Psychologie du travail",
+    model: "Motivation intrinsèque / extrinsèque",
+    interpretation: "Énergie, sens du travail et envie de s’investir.",
+  },
+  Satisfaction: {
+    family: "Psychologie du travail",
+    model: "Satisfaction au travail",
+    interpretation: "Appréciation des conditions, reconnaissance et équilibre.",
+  },
+  "Perception du risque": {
+    family: "Prévention",
+    model: "Perception subjective du risque",
+    interpretation: "Conscience du risque TMS, qualité, sécurité et fatigue.",
+  },
+  "Perception du danger": {
+    family: "Sécurité",
+    model: "Danger immédiat / gravité perçue",
+    interpretation: "Identification des situations dangereuses ou critiques.",
+  },
+  "Culture securite": {
+    family: "HSE",
+    model: "Culture sécurité / remontée terrain",
+    interpretation: "Capacité collective à signaler, discuter et corriger.",
+  },
+  "Ambiances physiques": {
+    family: "Environnement",
+    model: "Éclairage · température · bruit · poussières textiles",
+    interpretation: "Facteurs physiques qui influencent posture, fatigue et qualité.",
+  },
+  Fatigue: {
+    family: "Physiologie du travail",
+    model: "Fatigue aiguë / cumulative / dérive posturale",
+    interpretation: "Dégradation de vigilance, précision et posture dans le temps.",
+  },
+  Prevention: {
+    family: "Action",
+    model: "Hiérarchie de prévention",
+    interpretation: "Pistes d’amélioration technique, organisationnelle et humaine.",
+  },
+  "<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes": {
+    family: "Qualitatif",
+    model: "Entretien ergonomique / verbalisation",
+    interpretation: "Compréhension fine de l’activité réelle et des régulations.",
+  },
+};
+
+const INITIAL_QUESTIONS = [
+  ["Symptomes TMS", "Douleurs cervicales au cours des 7 derniers jours", "operateur"],
+  ["Symptomes TMS", "Douleurs epaules au cours des 7 derniers jours", "operateur"],
+  ["Symptomes TMS", "Douleurs coudes ou avant-bras", "operateur"],
+  ["Symptomes TMS", "Douleurs poignets ou mains", "operateur"],
+  ["Symptomes TMS", "Fourmillements, engourdissements ou perte de force dans la main", "operateur"],
+  ["Symptomes TMS", "Douleurs dorsales ou lombaires au cours des 7 derniers jours", "operateur"],
+  ["Symptomes TMS", "Douleurs genoux, jambes ou pieds en fin de poste", "operateur"],
+  ["Symptomes TMS", "Douleurs qui perturbent le sommeil ou la recuperation", "operateur"],
+  ["Symptomes TMS", "Prise de medicaments ou automedication liee aux douleurs", "operateur"],
+
+  ["Exposition biomecanique", "Tronc souvent penche vers l'avant pendant le travail", "observation"],
+  ["Exposition biomecanique", "Cou souvent flechi ou tourne pour controler la precision", "observation"],
+  ["Exposition biomecanique", "Epaules souvent elevees ou bras eloignes du corps", "observation"],
+  ["Exposition biomecanique", "Poignets souvent plies, devies ou en torsion", "observation"],
+  ["Exposition biomecanique", "Gestes repetitifs avec mains ou doigts", "observation"],
+  ["Exposition biomecanique", "Efforts de pincement ou de prehension fine prolonges", "observation"],
+  ["Exposition biomecanique", "Manipulation frequente de tissus lourds ou volumineux", "observation"],
+  ["Exposition biomecanique", "Tirer, pousser ou reajuster de grandes pieces textiles", "observation"],
+  ["Exposition biomecanique", "Hauteur du plan de travail inadaptee a la taille", "observation"],
+  ["Exposition biomecanique", "Distance d'atteinte excessive pour tissus, outils ou accessoires", "observation"],
+  ["Exposition biomecanique", "Posture statique prolongee sans variation", "observation"],
+  ["Exposition biomecanique", "Pauses insuffisantes pour recuperer physiquement", "observation"],
+
+  ["Prescrit/Reel", "Le travail reel correspond a la fiche d'operation prescrite", "fiche operation"],
+  ["Prescrit/Reel", "Les temps prescrits sont realistes par rapport au travail reel", "fiche operation"],
+  ["Prescrit/Reel", "Ajustements non prevus frequents", "observation"],
+  ["Prescrit/Reel", "Dimensions variables modifiant fortement la methode de travail", "observation"],
+  ["Prescrit/Reel", "Poids ou rigidite du tissu modifiant la posture", "observation"],
+  ["Prescrit/Reel", "Cadence reelle superieure a la cadence prescrite", "video"],
+  ["Prescrit/Reel", "Micro-pauses reelles inferieures aux pauses prevues", "video"],
+  ["Prescrit/Reel", "Retouches non prevues augmentant la duree et la charge gestuelle", "observation"],
+
+  ["Organisation", "Volume de production compatible avec le temps disponible", "operateur"],
+  ["Organisation", "Cadence variable selon les commandes", "observation"],
+  ["Organisation", "Autonomie suffisante pour organiser la tache", "operateur"],
+  ["Organisation", "Rotations de poste suffisantes", "operateur"],
+  ["Organisation", "Espace insuffisant pour manipuler les grandes pieces textiles", "observation"],
+  ["Organisation", "Interruptions frequentes perturbant la concentration", "operateur"],
+  ["Organisation", "Manque d'information claire sur les priorites de production", "operateur"],
+  ["Organisation", "Objectifs de qualite et de cadence parfois contradictoires", "operateur"],
+
+  ["RPS Karasek", "Devoir travailler tres vite", "operateur"],
+  ["RPS Karasek", "Travailler intensement pendant de longues periodes", "operateur"],
+  ["RPS Karasek", "Temps suffisant pour terminer correctement le travail", "operateur"],
+  ["RPS Karasek", "Demandes contradictoires", "operateur"],
+  ["RPS Karasek", "Possibilite de decider comment organiser son travail", "operateur"],
+  ["RPS Karasek", "Possibilite d'utiliser et developper ses competences", "operateur"],
+  ["RPS Karasek", "Aide suffisante des collegues", "operateur"],
+  ["RPS Karasek", "Soutien suffisant du responsable", "operateur"],
+
+  ["Stress percu", "Sentiment d'etre deborde par la charge de travail", "operateur"],
+  ["Stress percu", "Difficulte a recuperer mentalement apres le travail", "operateur"],
+  ["Stress percu", "Tension ou nervosite pendant les pics de production", "operateur"],
+  ["Stress percu", "Inquietude de faire une erreur qualite ou de provoquer une retouche", "operateur"],
+  ["Stress percu", "Pression temporelle ressentie comme excessive", "operateur"],
+  ["Stress percu", "Stress poussant a adopter de mauvaises postures", "operateur"],
+  ["Stress percu", "Difficulte a rester concentre en fin de poste", "operateur"],
+
+  ["Burnout", "Se sentir vide ou epuise emotionnellement en fin de journee", "operateur"],
+  ["Burnout", "Avoir l'impression de ne plus avoir assez d'energie pour continuer", "operateur"],
+  ["Burnout", "Se detacher mentalement du travail pour se proteger", "operateur"],
+  ["Burnout", "Se sentir moins efficace qu'avant dans son travail", "operateur"],
+  ["Burnout", "Perdre l'envie de faire un travail de qualite", "operateur"],
+  ["Burnout", "Sentiment d'usure progressive liee a la repetition des contraintes", "operateur"],
+
+  ["Motivation", "Comprendre le sens et l'utilite de son travail", "operateur"],
+  ["Motivation", "Avoir envie de bien faire meme lorsque la cadence augmente", "operateur"],
+  ["Motivation", "Se sentir reconnu pour les efforts fournis", "operateur"],
+  ["Motivation", "Pouvoir apprendre ou progresser dans le poste", "operateur"],
+  ["Motivation", "Sentir que les idees d'amelioration sont ecoutees", "operateur"],
+  ["Motivation", "Avoir confiance dans les actions de prevention proposees", "operateur"],
+
+  ["Satisfaction", "Satisfaction globale vis-a-vis des conditions de travail", "operateur"],
+  ["Satisfaction", "Satisfaction vis-a-vis de l'organisation des pauses", "operateur"],
+  ["Satisfaction", "Satisfaction vis-a-vis des outils et equipements disponibles", "operateur"],
+  ["Satisfaction", "Satisfaction vis-a-vis de la communication avec l'encadrement", "operateur"],
+  ["Satisfaction", "Satisfaction vis-a-vis de l'equilibre entre qualite et cadence", "operateur"],
+  ["Satisfaction", "Satisfaction vis-a-vis de la securite et de la prevention", "operateur"],
+
+  ["Perception du risque", "Percevoir clairement le risque TMS lie a son poste", "operateur"],
+  ["Perception du risque", "Identifier les gestes qui augmentent le risque de douleur", "operateur"],
+  ["Perception du risque", "Savoir quand une posture devient dangereuse", "operateur"],
+  ["Perception du risque", "Comprendre le lien entre fatigue, erreur qualite et TMS", "operateur"],
+  ["Perception du risque", "Penser que les risques TMS sont suffisamment pris au serieux", "operateur"],
+  ["Perception du risque", "Se sentir capable de signaler un risque sans crainte", "operateur"],
+  ["Perception du risque", "Percevoir les grandes pieces textiles comme facteur de risque", "operateur"],
+
+  ["Perception du danger", "Situation ou le tissu lourd peut provoquer un effort brusque", "observation"],
+  ["Perception du danger", "Risque de coincement, coupure, brulure ou contact machine", "observation"],
+  ["Perception du danger", "Risque de chute ou glissade pendant deplacement avec textile", "observation"],
+  ["Perception du danger", "Danger lie a une zone encombrée ou mal organisee", "observation"],
+  ["Perception du danger", "Danger lie a une fatigue intense ou baisse de vigilance", "operateur"],
+  ["Perception du danger", "Danger lie a des consignes insuffisamment visibles", "observation"],
+
+  ["Culture securite", "Les risques sont discutes ouvertement dans l'equipe", "operateur"],
+  ["Culture securite", "Les presque-accidents ou douleurs sont remontes rapidement", "operateur"],
+  ["Culture securite", "Les responsables reagissent rapidement aux alertes terrain", "operateur"],
+  ["Culture securite", "Les actions correctives sont suivies jusqu'a verification", "observation"],
+  ["Culture securite", "Les nouveaux gestes ou standards sont expliques clairement", "operateur"],
+  ["Culture securite", "La qualite, la securite et la sante sont traitees ensemble", "operateur"],
+
+  ["Ambiances physiques", "Eclairage suffisant pour les taches de precision", "mesure environnementale"],
+  ["Ambiances physiques", "Zones d'ombre genantes sur le plan de travail", "observation"],
+  ["Ambiances physiques", "Temperature inconfortable pendant le travail", "mesure environnementale"],
+  ["Ambiances physiques", "Froid augmentant raideur mains ou poignets", "operateur"],
+  ["Ambiances physiques", "Chaleur augmentant la fatigue en fin de poste", "operateur"],
+  ["Ambiances physiques", "Bruit genant la concentration ou la communication", "mesure environnementale"],
+  ["Ambiances physiques", "Poussiere textile ou fibres provoquant gene respiratoire", "operateur"],
+  ["Ambiances physiques", "Ventilation insuffisante ou sensation d'air charge", "operateur"],
+
+  ["Fatigue", "Posture se degradant en fin de poste", "observation"],
+  ["Fatigue", "Perte de precision en fin de poste", "operateur"],
+  ["Fatigue", "Fatigue augmentant les gestes compensatoires", "observation"],
+  ["Fatigue", "Pauses permettant une recuperation musculaire reelle", "operateur"],
+  ["Fatigue", "Fatigue augmentant risque d'erreur ou de retouche", "operateur"],
+  ["Fatigue", "Sensation de lourdeur dans les bras ou les jambes", "operateur"],
+  ["Fatigue", "Baisse de vigilance apres plusieurs heures de travail repetitif", "operateur"],
+
+  ["Prevention", "Adaptation de la hauteur du poste reduirait les douleurs", "interpretation ergonomique"],
+  ["Prevention", "Aide a la manipulation des grandes pieces serait utile", "interpretation ergonomique"],
+  ["Prevention", "Meilleure organisation des pauses serait utile", "interpretation ergonomique"],
+  ["Prevention", "Rotation de poste mieux concue reduirait la fatigue", "interpretation ergonomique"],
+  ["Prevention", "Outils plus adaptes reduiraient contraintes poignets/mains", "interpretation ergonomique"],
+  ["Prevention", "Formation gestuelle basee sur le travail reel serait utile", "interpretation ergonomique"],
+  ["Prevention", "Standard visuel au poste reduirait erreurs et retouches", "interpretation ergonomique"],
+
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quelle tache semble la plus penible physiquement et pourquoi ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "A quel moment de la journee ressentez-vous le plus de fatigue ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quel geste ou posture semble le plus a risque ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quelle difference voyez-vous entre fiche d'operation et travail reel ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quelle situation vous stresse le plus pendant la production ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Qu'est-ce qui vous motive le plus dans votre travail ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Qu'est-ce qui diminue votre motivation ou votre satisfaction ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quel danger vous semble sous-estime dans l'atelier ?", "operateur"],
+  ["<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes", "Quelle amelioration simple pourrait reduire douleurs, fatigue ou erreurs ?", "operateur"],
+].map((q, index) => ({
+  id: `Q${String(index + 1).padStart(3, "0")}`,
+  dimension: q[0],
+  question: q[1],
+  source: q[2],
+  score: 0,
+  gravity: 0,
+  exposure: 0,
+  comment: "",
+}));
+
+const POWER_BI_TABLES = [
+  {
+    table: "Karasek · stress au travail",
+    granularity: "1 reponse questionnaire",
+    keys: "response_id, operator_id, station_id, site_id, datetime_id",
+    desc: "Reponses scorees, commentaires, source de donnee, dimension ergonomique, gravite et exposition.",
+  },
+  {
+    table: "fact_psychosocial_risk",
+    granularity: "1 score RPS / questionnaire",
+    keys: "rps_id, operator_id, station_id, date_id",
+    desc: "Stress, burnout, motivation, satisfaction, demande, controle, soutien et culture securite.",
+  },
+  {
+    table: "fact_risk_perception",
+    granularity: "1 perception risque/danger",
+    keys: "risk_id, operator_id, station_id, hazard_id",
+    desc: "Risque percu, danger percu, gravite, exposition, capacite de signalement et priorite.",
+  },
+  {
+    table: "Siegrist · effort / récompense",
+    granularity: "1 analyse video / observation",
+    keys: "analysis_id, operator_id, station_id, site_id, datetime_id",
+    desc: "Scores TMS, postures, angles, fatigue drift, retouches et indicateurs globaux.",
+  },
+  {
+    table: "Analyse prescrit / réel",
+    granularity: "1 sous-tache mesuree",
+    keys: "task_id, analysis_id, operator_id, station_id",
+    desc: "Comparaison temps prescrit, temps reel, performance, ecart et causes probables.",
+  },
+  {
+    table: "Questionnaire Nordique · symptômes TMS",
+    granularity: "1 operateur / operatrice",
+    keys: "operator_id",
+    desc: "Profil operateur, anciennete, polyvalence, symptomes et segmentation BI.",
+  },
+  {
+    table: "RULA / REBA · charge posturale",
+    granularity: "1 station / poste",
+    keys: "station_id",
+    desc: "Referentiel stations, ateliers, familles de postes, dangers et contraintes dominantes.",
+  },
+  {
+    table: "dim_hazard",
+    granularity: "1 danger / situation dangereuse",
+    keys: "hazard_id",
+    desc: "Typologie danger : TMS, coupure, brulure, chute, fatigue, stress, retouche.",
+  },
+];
+
+function clamp(n, min = 0, max = 5) {
+  return Math.max(min, Math.min(max, Number(n) || 0));
+}
+
+function riskLabel(avg) {
+  if (avg >= 4) return "Critique";
+  if (avg >= 3) return "Eleve";
+  if (avg >= 2) return "Modere";
+  if (avg > 0) return "Faible";
+  return "Non cote";
+}
+
+function riskColor(avg) {
+  if (avg >= 4) return C.red;
+  if (avg >= 3) return C.amber;
+  if (avg >= 2) return C.cyan;
+  if (avg > 0) return C.green;
+  return C.muted;
+}
+
+function scientificIndex(score, gravity, exposure) {
+  const s = Number(score || 0);
+  const g = Number(gravity || 0);
+  const e = Number(exposure || 0);
+  return Math.round(((s * 0.45 + g * 0.3 + e * 0.25) / 5) * 100);
+}
+
+function downloadFile(filename, content, mime = "text/plain;charset=utf-8") {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function toCsv(rows) {
+  const headers = ["id", "dimension", "question", "source", "score", "gravity", "exposure", "index", "risk", "comment"];
+  const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  return [
+    headers.join(","),
+    ...rows.map((r) =>
+      headers
+        .map((h) => {
+          if (h === "risk") return esc(riskLabel(r.score));
+          if (h === "index") return esc(scientificIndex(r.score, r.gravity, r.exposure));
+          return esc(r[h]);
+        })
+        .join(",")
+    ),
+  ].join("\n");
+}
+
+function Shell({ children }) {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 12% 8%, rgba(56,189,248,.22), transparent 30%), radial-gradient(circle at 90% 5%, rgba(168,85,247,.18), transparent 35%), radial-gradient(circle at 50% 100%, rgba(34,197,94,.10), transparent 35%), #020617",
+        color: C.text,
+        fontFamily:
+          "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+        padding: 22,
+      }}
+    >
+      <style>{`
+        * { box-sizing: border-box; }
+        button, input, select, textarea { font: inherit; }
+        .qe-card {
+          border: 1px solid ${C.border};
+          background: linear-gradient(135deg, rgba(15,23,42,.78), rgba(2,6,23,.62));
+          border-radius: 28px;
+          box-shadow: 0 24px 80px rgba(0,0,0,.30);
+          backdrop-filter: blur(18px);
+        }
+        .qe-btn {
+          border: 1px solid rgba(148,163,184,.24);
+          color: ${C.text};
+          background: rgba(255,255,255,.055);
+          border-radius: 16px;
+          padding: 11px 14px;
+          cursor: pointer;
+          font-weight: 850;
+          transition: transform .18s ease, border-color .18s ease, background .18s ease;
+        }
+        .qe-btn:hover {
+          transform: translateY(-1px);
+          border-color: rgba(56,189,248,.55);
+          background: rgba(56,189,248,.11);
+        }
+        .qe-input {
+          width: 100%;
+          border: 1px solid rgba(148,163,184,.22);
+          background: rgba(2,6,23,.56);
+          color: ${C.text};
+          border-radius: 16px;
+          padding: 12px 14px;
+          outline: none;
+        }
+        .qe-input:focus { border-color: rgba(56,189,248,.66); box-shadow: 0 0 0 4px rgba(56,189,248,.08); }
+        .qe-table { width: 100%; border-collapse: separate; border-spacing: 0 10px; }
+        .qe-table th { color: ${C.muted}; text-align: left; font-size: 12px; padding: 0 12px; white-space: nowrap; }
+        .qe-table td { padding: 14px 12px; background: rgba(2,6,23,.42); border-top: 1px solid rgba(148,163,184,.14); border-bottom: 1px solid rgba(148,163,184,.14); vertical-align: top; }
+        .qe-table td:first-child { border-left: 1px solid rgba(148,163,184,.14); border-radius: 18px 0 0 18px; }
+        .qe-table td:last-child { border-right: 1px solid rgba(148,163,184,.14); border-radius: 0 18px 18px 0; }
+        input[type="range"] { width: 100%; accent-color: ${C.cyan}; }
+        @media (max-width: 1100px) {
+          .responsive-two, .responsive-three, .responsive-four { grid-template-columns: 1fr !important; }
+        }
+        @media print {
+          main { background: white !important; color: black !important; }
+          .qe-btn { display: none !important; }
+        }
+      `}</style>
+      {children}
+    </main>
+  );
+}
+
+function MiniStat({ label, value, tone = C.cyan }) {
+  return (
+    <div
+      style={{
+        border: `1px solid ${C.border}`,
+        background: "rgba(255,255,255,.04)",
+        borderRadius: 18,
+        padding: 12,
+      }}
+    >
+      <div style={{ color: C.muted, fontSize: 12 }}>{label}</div>
+      <div style={{ color: tone, fontSize: 22, fontWeight: 950 }}>{value}</div>
+    </div>
+  );
+}
+
+function Hero({ stats, activeTab, setActiveTab, exportBundle }) {
+  const tabs = [
+    "Overview",
+    "Questionnaire",
+    "Psychosocial",
+    "Risk Perception",
+    "Schemas",
+    "Analytics",
+    "Cadre théorique",
+    "Exports",
+  ];
+
+  return (
+    <section className="qe-card" style={{ padding: 24, overflow: "hidden", position: "relative" }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: "-160px -160px auto auto",
+          width: 390,
+          height: 390,
+          borderRadius: "50%",
+          background: "radial-gradient(circle, rgba(56,189,248,.26), transparent 62%)",
+          pointerEvents: "none",
+        }}
+      />
+
+      <div className="responsive-two" style={{ display: "grid", gridTemplateColumns: "minmax(0,1.3fr) 440px", gap: 22 }}>
+        <div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+            <span
+              style={{
+                border: "1px solid rgba(56,189,248,.48)",
+                color: C.cyan,
+                borderRadius: 999,
+                padding: "7px 11px",
+                fontSize: 12,
+                fontWeight: 950,
+                letterSpacing: ".12em",
+              }}
+            >
+              SCIENTIFIC TMS · RPS · BURNOUT · RISK PERCEPTION
+            </span>
+            <span style={{ color: C.muted, fontSize: 13 }}>FR · AR · TN · SBM Tunisie</span>
+          </div>
+
+          <h1 style={{ margin: "16px 0 10px", fontSize: "clamp(34px, 5vw, 66px)", lineHeight: .96 }}>
+            Scientific Psycho-Ergo BI Cockpit
+          </h1>
+
+          <p style={{ color: C.muted, maxWidth: 930, lineHeight: 1.75, fontSize: 16 }}>
+            Questionnaire enrichi pour croiser symptômes TMS, exposition biomécanique,
+            écarts prescrit/réel, stress, burnout, motivation, satisfaction, perception du risque,
+            perception du danger, culture sécurité et prévention.
+          </p>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 18 }}>
+            {tabs.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setActiveTab(tab)}
+                className="qe-btn"
+                style={{
+                  background:
+                    activeTab === tab
+                      ? "linear-gradient(135deg, rgba(56,189,248,.24), rgba(99,102,241,.18))"
+                      : "rgba(255,255,255,.045)",
+                  borderColor: activeTab === tab ? "rgba(56,189,248,.66)" : "rgba(148,163,184,.22)",
+                }}
+              >
+                {tab}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div
+          style={{
+            border: `1px solid ${C.border}`,
+            borderRadius: 26,
+            padding: 18,
+            background: "rgba(2,6,23,.46)",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center" }}>
+            <div>
+              <div style={{ color: C.muted, fontSize: 12 }}>Indice scientifique global</div>
+              <div style={{ fontSize: 46, fontWeight: 950, lineHeight: 1 }}>
+                {stats.index}
+                <span style={{ fontSize: 18, color: C.muted }}>/100</span>
+              </div>
+              <div style={{ color: riskColor(stats.avg), fontWeight: 900, marginTop: 6 }}>
+                {riskLabel(stats.avg)}
+              </div>
+            </div>
+
+            <svg width="136" height="136" viewBox="0 0 136 136">
+              <circle cx="68" cy="68" r="53" fill="none" stroke="rgba(148,163,184,.18)" strokeWidth="12" />
+              <circle
+                cx="68"
+                cy="68"
+                r="53"
+                fill="none"
+                stroke={riskColor(stats.avg)}
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray={`${2 * Math.PI * 53}`}
+                strokeDashoffset={`${2 * Math.PI * 53 * (1 - stats.index / 100)}`}
+                transform="rotate(-90 68 68)"
+              />
+              <text x="68" y="73" textAnchor="middle" fill={C.text} fontSize="24" fontWeight="950">
+                {stats.index}%
+              </text>
+            </svg>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 16 }}>
+            <MiniStat label="<EnhancedQuestionnaireTheoryPanel />
+
+      Questions" value={stats.total} />
+            <MiniStat label="Répondues" value={stats.answered} />
+            <MiniStat label="Critiques" value={stats.critical} tone={C.red} />
+            <MiniStat label="1 = très faible" value={stats.roi} tone={C.green} />
+          </div>
+
+          <button
+            type="button"
+            onClick={exportBundle}
+            className="qe-btn"
+            style={{
+              marginTop: 12,
+              width: "100%",
+              background: "linear-gradient(135deg,#38bdf8,#6366f1)",
+              border: "0",
+            }}
+          >
+            Export bundle scientifique
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Overview({ stats, dimensionStats }) {
+  const top = [...dimensionStats].sort((a, b) => b.avg - a.avg).slice(0, 8);
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <div className="responsive-three" style={{ display: "grid", gridTemplateColumns: "1.2fr .8fr .8fr", gap: 18 }}>
+        <div className="qe-card" style={{ padding: 22 }}>
+          <h2 style={{ margin: 0 }}>Lecture scientifique intégrée</h2>
+          <p style={{ color: C.muted, lineHeight: 1.7 }}>
+            Le cockpit relie les facteurs physiques, organisationnels et psychosociaux :
+            TMS, charge biomécanique, stress, burnout, motivation, satisfaction, perception du risque et culture sécurité.
+          </p>
+
+          <div style={{ display: "grid", gap: 12, marginTop: 16 }}>
+            {top.map((d) => (
+              <div key={d.dimension}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 7 }}>
+                  <strong>{d.dimension}</strong>
+                  <span style={{ color: riskColor(d.avg), fontWeight: 900 }}>{d.avg.toFixed(2)}/5</span>
+                </div>
+                <div style={{ height: 10, borderRadius: 999, background: "rgba(148,163,184,.16)", overflow: "hidden" }}>
+                  <div
+                    style={{
+                      width: `${(d.avg / 5) * 100}%`,
+                      height: "100%",
+                      borderRadius: 999,
+                      background: DIM_COLORS[d.dimension] || C.cyan,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="qe-card" style={{ padding: 22 }}>
+          <h2 style={{ margin: 0 }}>Indices calculés</h2>
+          {[
+            ["Composite TMS", stats.tmsIndex],
+            ["Stress / RPS", stats.rpsIndex],
+            ["Burnout", stats.burnoutIndex],
+            ["Motivation", stats.motivationIndex],
+            ["Danger perçu", stats.dangerIndex],
+            ["Prévention", stats.preventionIndex],
+          ].map(([label, value]) => (
+            <div key={label} style={{ padding: "12px 0", borderBottom: `1px solid ${C.border}` }}>
+              <div style={{ display: "flex", justifyContent: "space-between" }}>
+                <strong>{label}</strong>
+                <span style={{ color: value >= 70 ? C.red : value >= 45 ? C.amber : C.green, fontWeight: 950 }}>
+                  {value}/100
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="qe-card" style={{ padding: 22 }}>
+          <h2 style={{ margin: 0 }}>Priorité décisionnelle</h2>
+          <div style={{ marginTop: 16, fontSize: 40, fontWeight: 950, color: riskColor(stats.avg) }}>
+            {riskLabel(stats.avg)}
+          </div>
+          <p style={{ color: C.muted, lineHeight: 1.65 }}>
+            Prioriser les dimensions avec score élevé, gravité forte, exposition fréquente et impact direct sur qualité, santé et sécurité.
+          </p>
+          <div
+            style={{
+              borderRadius: 18,
+              padding: 14,
+              background: "rgba(56,189,248,.10)",
+              border: "1px solid rgba(56,189,248,.22)",
+              color: C.cyan,
+              fontWeight: 900,
+            }}
+          >
+            Approche : biopsychosociale + ergonomie de l’activité
+          </div>
+        </div>
+      </div>
+
+      <ConceptualModelSvg />
+    </div>
+  );
+}
+
+function ConceptualModelSvg() {
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Modèle scientifique causal</h2>
+      <p style={{ color: C.muted }}>
+        Lecture systémique : contraintes réelles → charge physique et psychosociale → fatigue → TMS / défaut qualité / incident.
+      </p>
+
+      <svg viewBox="0 0 980 330" style={{ width: "100%", height: 340 }}>
+        <defs>
+          <linearGradient id="g1" x1="0" x2="1">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#6366f1" />
+          </linearGradient>
+          <linearGradient id="g2" x1="0" x2="1">
+            <stop offset="0%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#ef4444" />
+          </linearGradient>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill="#94a3b8" />
+          </marker>
+        </defs>
+
+        {[
+          ["Travail réel", 40, 55, "#38bdf8", "gestes · cadence · régulations"],
+          ["Contraintes", 250, 55, "#a855f7", "posture · effort · répétition"],
+          ["RPS / stress", 460, 55, "#f59e0b", "demande · contrôle · soutien"],
+          ["Fatigue", 670, 55, "#fb7185", "vigilance · récupération"],
+          ["Effets", 805, 175, "#ef4444", "TMS · défaut · incident"],
+        ].map(([title, x, y, color, sub]) => (
+          <g key={title}>
+            <rect x={x} y={y} width="150" height="82" rx="22" fill="rgba(2,6,23,.68)" stroke={color} strokeWidth="2" />
+            <circle cx={x + 22} cy={y + 28} r="8" fill={color} />
+            <text x={x + 44} y={y + 32} fill="#f8fafc" fontWeight="950" fontSize="14">{title}</text>
+            <text x={x + 20} y={y + 58} fill="#94a3b8" fontSize="11">{sub}</text>
+          </g>
+        ))}
+
+        {[
+          [190, 96, 250, 96],
+          [400, 96, 460, 96],
+          [610, 96, 670, 96],
+          [745, 128, 835, 175],
+        ].map(([x1, y1, x2, y2], i) => (
+          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#94a3b8" strokeWidth="2" markerEnd="url(#arrow)" />
+        ))}
+
+        <path d="M115 145 C160 260, 520 285, 845 242" fill="none" stroke="url(#g1)" strokeWidth="3" strokeDasharray="9 8" />
+        <text x="265" y="265" fill="#38bdf8" fontWeight="900" fontSize="13">boucle de feedback : retouches, apprentissage, prévention</text>
+
+        <path d="M535 145 C585 220, 680 230, 820 210" fill="none" stroke="url(#g2)" strokeWidth="3" />
+        <text x="580" y="225" fill="#f59e0b" fontWeight="900" fontSize="13">stress amplifie fatigue et erreurs</text>
+      </svg>
+    </div>
+  );
+}
+
+function DataMartSvg() {
+  const nodes = [
+    ["Questionnaire Nordique · symptômes TMS", 70, 38, C.cyan],
+    ["RULA / REBA · charge posturale", 405, 38, C.violet],
+    ["dim_hazard", 70, 245, C.red],
+    ["Échelle 0–5 · niveau de risque", 420, 245, C.amber],
+  ];
+
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Schéma Cadre théorique psycho-ergo</h2>
+      <svg viewBox="0 0 660 360" style={{ width: "100%", height: 360 }}>
+        <defs>
+          <linearGradient id="factGrad2" x1="0" x2="1">
+            <stop offset="0%" stopColor="#38bdf8" />
+            <stop offset="50%" stopColor="#6366f1" />
+            <stop offset="100%" stopColor="#a855f7" />
+          </linearGradient>
+        </defs>
+
+        {nodes.map(([name, x, y, color]) => (
+          <g key={name}>
+            <line x1={x + 78} y1={y + 33} x2="330" y2="180" stroke="rgba(148,163,184,.32)" strokeWidth="2" strokeDasharray="7 7" />
+            <rect x={x} y={y} width="165" height="66" rx="18" fill="rgba(2,6,23,.78)" stroke={color} strokeWidth="1.5" />
+            <circle cx={x + 22} cy={y + 33} r="8" fill={color} />
+            <text x={x + 42} y={y + 38} fill="#f8fafc" fontWeight="900" fontSize="13">{name}</text>
+          </g>
+        ))}
+
+        <rect x="220" y="122" width="220" height="118" rx="26" fill="url(#factGrad2)" opacity=".93" />
+        <text x="330" y="160" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="950">Karasek · stress au travail</text>
+        <text x="330" y="184" textAnchor="middle" fill="rgba(255,255,255,.84)" fontSize="12">score · gravité · exposition</text>
+        <text x="330" y="205" textAnchor="middle" fill="rgba(255,255,255,.78)" fontSize="11">TMS · RPS · burnout · danger</text>
+      </svg>
+    </div>
+  );
+}
+
+function BowTieSvg() {
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Bow-Tie Risk Model</h2>
+      <p style={{ color: C.muted }}>De la situation dangereuse vers l’événement central puis les conséquences.</p>
+      <svg viewBox="0 0 940 360" style={{ width: "100%", height: 360 }}>
+        <defs>
+          <marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill="#94a3b8" />
+          </marker>
+        </defs>
+
+        <ellipse cx="470" cy="180" rx="92" ry="54" fill="rgba(239,68,68,.20)" stroke="#ef4444" strokeWidth="2" />
+        <text x="470" y="176" fill="#f8fafc" fontWeight="950" fontSize="15" textAnchor="middle">Événement</text>
+        <text x="470" y="196" fill="#f8fafc" fontWeight="950" fontSize="15" textAnchor="middle">central</text>
+
+        {[
+          ["Posture contrainte", 70, 70],
+          ["Cadence élevée", 70, 145],
+          ["Stress / pression", 70, 220],
+          ["Tissu lourd", 70, 295],
+        ].map(([t, x, y]) => (
+          <g key={t}>
+            <rect x={x} y={y} width="190" height="42" rx="14" fill="rgba(2,6,23,.65)" stroke="#38bdf8" />
+            <text x={x + 95} y={y + 27} textAnchor="middle" fill="#f8fafc" fontWeight="850" fontSize="13">{t}</text>
+            <line x1={x + 190} y1={y + 21} x2="378" y2="180" stroke="#94a3b8" strokeWidth="2" markerEnd="url(#arrow2)" />
+          </g>
+        ))}
+
+        {[
+          ["Douleurs / TMS", 690, 70],
+          ["Erreur qualité", 690, 145],
+          ["Retouche / rebut", 690, 220],
+          ["Incident / arrêt", 690, 295],
+        ].map(([t, x, y]) => (
+          <g key={t}>
+            <line x1="562" y1="180" x2={x} y2={y + 21} stroke="#94a3b8" strokeWidth="2" markerEnd="url(#arrow2)" />
+            <rect x={x} y={y} width="190" height="42" rx="14" fill="rgba(2,6,23,.65)" stroke="#f59e0b" />
+            <text x={x + 95} y={y + 27} textAnchor="middle" fill="#f8fafc" fontWeight="850" fontSize="13">{t}</text>
+          </g>
+        ))}
+
+        <rect x="310" y="24" width="100" height="50" rx="14" fill="rgba(34,197,94,.13)" stroke="#22c55e" />
+        <text x="360" y="45" textAnchor="middle" fill="#22c55e" fontWeight="900" fontSize="12">Barrières</text>
+        <text x="360" y="62" textAnchor="middle" fill="#22c55e" fontWeight="900" fontSize="12">préventives</text>
+
+        <rect x="585" y="24" width="100" height="50" rx="14" fill="rgba(34,197,94,.13)" stroke="#22c55e" />
+        <text x="635" y="45" textAnchor="middle" fill="#22c55e" fontWeight="900" fontSize="12">Barrières</text>
+        <text x="635" y="62" textAnchor="middle" fill="#22c55e" fontWeight="900" fontSize="12">correctives</text>
+      </svg>
+    </div>
+  );
+}
+
+function MaslachSvg() {
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Burnout · modèle tridimensionnel</h2>
+      <svg viewBox="0 0 620 310" style={{ width: "100%", height: 310 }}>
+        <defs>
+          <linearGradient id="burn" x1="0" x2="1">
+            <stop offset="0%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#ef4444" />
+          </linearGradient>
+        </defs>
+        <circle cx="310" cy="155" r="82" fill="rgba(239,68,68,.14)" stroke="url(#burn)" strokeWidth="3" />
+        <text x="310" y="150" textAnchor="middle" fill="#f8fafc" fontWeight="950" fontSize="18">Burnout</text>
+        <text x="310" y="174" textAnchor="middle" fill="#94a3b8" fontSize="12">épuisement chronique</text>
+
+        {[
+          ["Épuisement", 100, 58, "#ef4444"],
+          ["Cynisme", 430, 58, "#f59e0b"],
+          ["Efficacité réduite", 245, 245, "#a855f7"],
+        ].map(([t, x, y, color]) => (
+          <g key={t}>
+            <rect x={x} y={y} width="150" height="54" rx="18" fill="rgba(2,6,23,.70)" stroke={color} />
+            <text x={x + 75} y={y + 34} textAnchor="middle" fill="#f8fafc" fontWeight="900">{t}</text>
+            <line x1={x + 75} y1={y + 54} x2="310" y2="155" stroke="rgba(148,163,184,.32)" strokeWidth="2" />
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function Schemas() {
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <ConceptualModelSvg />
+      <div className="responsive-two" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+        <BowTieSvg />
+        <MaslachSvg />
+      </div>
+      <DataMartSvg />
+    </div>
+  );
+}
+
+function DimensionCards({ dimensionStats }) {
+  return (
+    <div className="responsive-four" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12 }}>
+      {dimensionStats.map((d) => (
+        <div key={d.dimension} className="qe-card" style={{ padding: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+            <strong>{d.dimension}</strong>
+            <span style={{ color: riskColor(d.avg), fontWeight: 950 }}>{d.avg.toFixed(2)}</span>
+          </div>
+          <div style={{ color: C.muted, fontSize: 12, marginTop: 5 }}>
+            {DIM_META[d.dimension]?.family || "Dimension"} · {d.count} questions · {d.critical} critiques
+          </div>
+          <div style={{ marginTop: 10, height: 8, borderRadius: 999, background: "rgba(148,163,184,.16)" }}>
+            <div
+              style={{
+                width: `${(d.avg / 5) * 100}%`,
+                height: "100%",
+                borderRadius: 999,
+                background: DIM_COLORS[d.dimension] || C.cyan,
+              }}
+            />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Questionnaire({ rows, setRows, filters, setFilters, dimensionStats, focusDimensions = null }) {
+  const dimensions = ["Toutes les dimensions", ...Object.keys(DIM_COLORS)];
+  const sources = ["Toutes les sources", ...Array.from(new Set(rows.map((r) => r.source)))];
+
+  const filtered = rows.filter((r) => {
+    const q = filters.query.trim().toLowerCase();
+    const okFocus = !focusDimensions || focusDimensions.includes(r.dimension);
+    const okText =
+      !q ||
+      r.question.toLowerCase().includes(q) ||
+      r.dimension.toLowerCase().includes(q) ||
+      r.source.toLowerCase().includes(q);
+    const okDim = filters.dimension === "Toutes les dimensions" || r.dimension === filters.dimension;
+    const okSource = filters.source === "Toutes les sources" || r.source === filters.source;
+    return okFocus && okText && okDim && okSource;
+  });
+
+  const updateRow = (id, patch) => {
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  };
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <div className="qe-card" style={{ padding: 18 }}>
+        <div className="responsive-three" style={{ display: "grid", gridTemplateColumns: "1.2fr .8fr .8fr", gap: 12 }}>
+          <input
+            className="qe-input"
+            value={filters.query}
+            onChange={(e) => setFilters((p) => ({ ...p, query: e.target.value }))}
+            placeholder="Rechercher une question, dimension, source..."
+          />
+          <select
+            className="qe-input"
+            value={filters.dimension}
+            onChange={(e) => setFilters((p) => ({ ...p, dimension: e.target.value }))}
+          >
+            {dimensions.map((d) => (
+              <option key={d}>{d}</option>
+            ))}
+          </select>
+          <select
+            className="qe-input"
+            value={filters.source}
+            onChange={(e) => setFilters((p) => ({ ...p, source: e.target.value }))}
+          >
+            {sources.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <DimensionCards dimensionStats={dimensionStats.filter((d) => !focusDimensions || focusDimensions.includes(d.dimension))} />
+
+      <div className="qe-card" style={{ padding: 18, overflow: "hidden" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <h2 style={{ margin: 0 }}>Banque scientifique de questions</h2>
+          <span style={{ color: C.muted }}>{filtered.length} / {rows.length} affichées</span>
+        </div>
+
+        <div style={{ overflowX: "auto", marginTop: 12 }}>
+          <table className="qe-table">
+            <thead>
+              <tr>
+                <th>Dimension</th>
+                <th>Question</th>
+                <th>Source</th>
+                <th>Score</th>
+                <th>Gravité</th>
+                <th>Exposition</th>
+                <th>Index</th>
+                <th>Risque</th>
+                <th>Commentaire</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((r) => {
+                const idx = scientificIndex(r.score, r.gravity, r.exposure);
+                return (
+                  <tr key={r.id}>
+                    <td>
+                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 900 }}>
+                        <span
+                          style={{
+                            width: 9,
+                            height: 9,
+                            borderRadius: "50%",
+                            background: DIM_COLORS[r.dimension] || C.cyan,
+                          }}
+                        />
+                        {r.dimension}
+                      </span>
+                      <div style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>
+                        {DIM_META[r.dimension]?.model}
+                      </div>
+                    </td>
+                    <td style={{ minWidth: 390 }}>
+                      <strong>{r.question}</strong>
+                      <div style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>{r.id}</div>
+                    </td>
+                    <td style={{ color: C.muted }}>{r.source}</td>
+                    <td style={{ minWidth: 150 }}>
+                      <input type="range" min="0" max="5" step="1" value={r.score} onChange={(e) => updateRow(r.id, { score: clamp(e.target.value) })} />
+                      <strong style={{ color: riskColor(r.score) }}>{r.score}/5</strong>
+                    </td>
+                    <td style={{ minWidth: 150 }}>
+                      <input type="range" min="0" max="5" step="1" value={r.gravity} onChange={(e) => updateRow(r.id, { gravity: clamp(e.target.value) })} />
+                      <strong style={{ color: riskColor(r.gravity) }}>{r.gravity}/5</strong>
+                    </td>
+                    <td style={{ minWidth: 150 }}>
+                      <input type="range" min="0" max="5" step="1" value={r.exposure} onChange={(e) => updateRow(r.id, { exposure: clamp(e.target.value) })} />
+                      <strong style={{ color: riskColor(r.exposure) }}>{r.exposure}/5</strong>
+                    </td>
+                    <td>
+                      <strong style={{ color: idx >= 75 ? C.red : idx >= 50 ? C.amber : idx > 0 ? C.green : C.muted }}>
+                        {idx}
+                      </strong>
+                    </td>
+                    <td style={{ color: riskColor(r.score), fontWeight: 950 }}>{riskLabel(r.score)}</td>
+                    <td style={{ minWidth: 270 }}>
+                      <input
+                        className="qe-input"
+                        value={r.comment}
+                        onChange={(e) => updateRow(r.id, { comment: e.target.value })}
+                        placeholder="Constat terrain, preuve, verbatim..."
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Radar({ dimensionStats }) {
+  const size = 370;
+  const c = size / 2;
+  const radius = 132;
+  const items = dimensionStats.filter((d) => d.dimension !== "<EnhancedQuestionnaireTheoryPanel />
+
+      Questions ouvertes");
+  const points = items.map((d, i) => {
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length;
+    const r = radius * (d.avg / 5);
+    return {
+      ...d,
+      x: c + Math.cos(angle) * r,
+      y: c + Math.sin(angle) * r,
+      lx: c + Math.cos(angle) * (radius + 38),
+      ly: c + Math.sin(angle) * (radius + 38),
+    };
+  });
+  const polygon = points.map((p) => `${p.x},${p.y}`).join(" ");
+
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Radar multidimensionnel</h2>
+      <svg viewBox={`0 0 ${size} ${size}`} style={{ width: "100%", maxHeight: 420 }}>
+        {[0.25, 0.5, 0.75, 1].map((k) => (
+          <circle key={k} cx={c} cy={c} r={radius * k} fill="none" stroke="rgba(148,163,184,.18)" />
+        ))}
+        {items.map((d, i) => {
+          const angle = -Math.PI / 2 + (i * 2 * Math.PI) / items.length;
+          const x = c + Math.cos(angle) * radius;
+          const y = c + Math.sin(angle) * radius;
+          return <line key={d.dimension} x1={c} y1={c} x2={x} y2={y} stroke="rgba(148,163,184,.16)" />;
+        })}
+        <polygon points={polygon} fill="rgba(56,189,248,.20)" stroke="#38bdf8" strokeWidth="3" />
+        {points.map((p) => (
+          <g key={p.dimension}>
+            <circle cx={p.x} cy={p.y} r="5" fill={DIM_COLORS[p.dimension] || C.cyan} />
+            <text x={p.lx} y={p.ly} textAnchor="middle" fill="#f8fafc" fontSize="9" fontWeight="850">
+              {p.dimension.slice(0, 12)}
+            </text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function Matrix({ rows }) {
+  const cells = [];
+  for (let g = 5; g >= 1; g--) {
+    for (let e = 1; e <= 5; e++) {
+      const count = rows.filter((r) => Number(r.gravity) === g && Number(r.exposure) === e).length;
+      const level = g * e;
+      cells.push({ g, e, count, level });
+    }
+  }
+
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Matrice gravité × exposition</h2>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 8 }}>
+        {cells.map((cell) => (
+          <div
+            key={`${cell.g}-${cell.e}`}
+            style={{
+              minHeight: 74,
+              borderRadius: 16,
+              border: `1px solid ${C.border}`,
+              padding: 10,
+              background:
+                cell.level >= 20
+                  ? "rgba(239,68,68,.24)"
+                  : cell.level >= 12
+                  ? "rgba(245,158,11,.22)"
+                  : cell.level >= 6
+                  ? "rgba(56,189,248,.16)"
+                  : "rgba(34,197,94,.12)",
+            }}
+          >
+            <div style={{ fontSize: 11, color: C.muted }}>G{cell.g} × E{cell.e}</div>
+            <strong style={{ fontSize: 22 }}>{cell.count}</strong>
+            <div style={{ fontSize: 11, color: C.muted }}>items</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Analytics({ dimensionStats, rows }) {
+  const criticalRows = rows
+    .filter((r) => scientificIndex(r.score, r.gravity, r.exposure) >= 70)
+    .sort((a, b) => scientificIndex(b.score, b.gravity, b.exposure) - scientificIndex(a.score, a.gravity, a.exposure))
+    .slice(0, 20);
+
+  return (
+    <div style={{ display: "grid", gap: 18 }}>
+      <div className="responsive-two" style={{ display: "grid", gridTemplateColumns: ".85fr 1.15fr", gap: 18 }}>
+        <Radar dimensionStats={dimensionStats} />
+        <Matrix rows={rows} />
+      </div>
+
+      <div className="qe-card" style={{ padding: 22 }}>
+        <h2 style={{ marginTop: 0 }}>Priorisation scientifique</h2>
+        {criticalRows.length === 0 ? (
+          <p style={{ color: C.muted }}>Aucun item critique pour le moment. Utilise les scores, gravité et exposition pour générer la priorisation.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 10 }}>
+            {criticalRows.map((r) => {
+              const idx = scientificIndex(r.score, r.gravity, r.exposure);
+              return (
+                <div
+                  key={r.id}
+                  style={{
+                    border: `1px solid ${C.border}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    background: "rgba(239,68,68,.08)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                    <strong>{r.question}</strong>
+                    <span style={{ color: idx >= 75 ? C.red : C.amber, fontWeight: 950 }}>{idx}/100</span>
+                  </div>
+                  <div style={{ color: C.muted, marginTop: 5 }}>
+                    {r.dimension} · {r.source} · score {r.score}/5 · gravité {r.gravity}/5 · exposition {r.exposure}/5
+                  </div>
+                  <div style={{ color: C.cyan, marginTop: 6 }}>
+                    {r.comment || "Ajouter un verbatim terrain ou une preuve d’observation."}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function DataMartTables() {
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Contrat tables Power BI enrichi</h2>
+      <div style={{ overflowX: "auto" }}>
+        <table className="qe-table">
+          <thead>
+            <tr>
+              <th>Table</th>
+              <th>Granularité</th>
+              <th>Clés</th>
+              <th>Description</th>
+            </tr>
+          </thead>
+          <tbody>
+            {POWER_BI_TABLES.map((t) => (
+              <tr key={t.table}>
+                <td style={{ color: C.cyan, fontWeight: 950 }}>{t.table}</td>
+                <td>{t.granularity}</td>
+                <td style={{ color: C.muted }}>{t.keys}</td>
+                <td style={{ color: C.muted }}>{t.desc}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Exports({ rows, stats, dimensionStats }) {
+  const bundle = {
+    generated_at: new Date().toISOString(),
+    project: "ErgoAI_TMS",
+    module: "Scientific Psycho-Ergo BI Questionnaire",
+    stats,
+    dimensionStats,
+    rows,
+    powerBiTables: POWER_BI_TABLES,
+    scientificModels: DIM_META,
+  };
+
+  return (
+    <div className="qe-card" style={{ padding: 22 }}>
+      <h2 style={{ marginTop: 0 }}>Exports fonctionnels</h2>
+      <p style={{ color: C.muted, lineHeight: 1.7 }}>
+        Exporte les réponses, scores, gravité, exposition, indices scientifiques, modèles utilisés et contrat Power BI.
+      </p>
+
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
+        <button
+          type="button"
+          className="qe-btn"
+          onClick={() =>
+            downloadFile(
+              `ergoai-scientific-questionnaire-${new Date().toISOString().slice(0, 10)}.json`,
+              JSON.stringify(bundle, null, 2),
+              "application/json;charset=utf-8"
+            )
+          }
+        >
+          Export JSON scientifique
+        </button>
+
+        <button
+          type="button"
+          className="qe-btn"
+          onClick={() =>
+            downloadFile(
+              `ergoai-scientific-questionnaire-${new Date().toISOString().slice(0, 10)}.csv`,
+              toCsv(rows),
+              "text/csv;charset=utf-8"
+            )
+          }
+        >
+          Export CSV Power BI
+        </button>
+
+        <button type="button" className="qe-btn" onClick={() => window.print()}>
+          PDF navigateur
+        </button>
+
+        <button
+          type="button"
+          className="qe-btn"
+          onClick={() =>
+            downloadFile(
+              `ergoai-scientific-report-${new Date().toISOString().slice(0, 10)}.txt`,
+              [
+                "RAPPORT SCIENTIFIQUE ERGOAI_TMS",
+                "",
+                `Indice global: ${stats.index}/100`,
+                `Score moyen: ${stats.avg.toFixed(2)}/5`,
+                `Risque global: ${riskLabel(stats.avg)}`,
+                `<EnhancedQuestionnaireTheoryPanel />
+
+      Questions répondues: ${stats.answered}/${stats.total}`,
+                `<EnhancedQuestionnaireTheoryPanel />
+
+      Questions critiques: ${stats.critical}`,
+                "",
+                "INDICES",
+                `Composite TMS: ${stats.tmsIndex}/100`,
+                `Stress/RPS: ${stats.rpsIndex}/100`,
+                `Burnout: ${stats.burnoutIndex}/100`,
+                `Motivation: ${stats.motivationIndex}/100`,
+                `Danger perçu: ${stats.dangerIndex}/100`,
+                "",
+                "DIMENSIONS",
+                ...dimensionStats.map((d) => `- ${d.dimension}: ${d.avg.toFixed(2)}/5 · ${d.critical} critiques`),
+              ].join("\n"),
+              "text/plain;charset=utf-8"
+            )
+          }
+        >
+          Rapport texte global
+        </button>
+      </div>
+
+      <pre
+        style={{
+          marginTop: 20,
+          padding: 18,
+          borderRadius: 20,
+          border: `1px solid ${C.border}`,
+          background: "rgba(2,6,23,.58)",
+          color: C.muted,
+          overflowX: "auto",
+          maxHeight: 400,
+        }}
+      >
+        {JSON.stringify(bundle, null, 2)}
+      </pre>
+    </div>
+  );
+}
+
+export default function QuestionnaireBIPremiumModule() {
+  const [activeTab, setActiveTab] = useState("Overview");
+  const [rows, setRows] = useState(INITIAL_QUESTIONS);
+  const [filters, setFilters] = useState({
+    query: "",
+    dimension: "Toutes les dimensions",
+    source: "Toutes les sources",
+  });
+
+  const dimensionStats = useMemo(() => {
+    return Object.keys(DIM_COLORS).map((dimension) => {
+      const items = rows.filter((r) => r.dimension === dimension);
+      const answered = items.filter((r) => r.score > 0 || r.gravity > 0 || r.exposure > 0);
+      const avg = answered.length
+        ? answered.reduce((s, r) => s + Number(r.score || 0), 0) / answered.length
+        : 0;
+      const avgIndex = answered.length
+        ? answered.reduce((s, r) => s + scientificIndex(r.score, r.gravity, r.exposure), 0) / answered.length
+        : 0;
+      return {
+        dimension,
+        count: items.length,
+        answered: answered.length,
+        avg,
+        avgIndex: Math.round(avgIndex),
+        critical: items.filter((r) => scientificIndex(r.score, r.gravity, r.exposure) >= 70).length,
+      };
+    });
+  }, [rows]);
+
+  const stats = useMemo(() => {
+    const answered = rows.filter((r) => r.score > 0 || r.gravity > 0 || r.exposure > 0);
+    const avg = answered.length
+      ? answered.reduce((sum, r) => sum + Number(r.score || 0), 0) / answered.length
+      : 0;
+    const index = answered.length
+      ? Math.round(answered.reduce((sum, r) => sum + scientificIndex(r.score, r.gravity, r.exposure), 0) / answered.length)
+      : 0;
+    const critical = rows.filter((r) => scientificIndex(r.score, r.gravity, r.exposure) >= 70).length;
+
+    const getIndex = (dims) => {
+      const subset = rows.filter((r) => dims.includes(r.dimension) && (r.score > 0 || r.gravity > 0 || r.exposure > 0));
+      if (!subset.length) return 0;
+      return Math.round(subset.reduce((s, r) => s + scientificIndex(r.score, r.gravity, r.exposure), 0) / subset.length);
+    };
+
+    return {
+      avg,
+      index,
+      total: rows.length,
+      answered: answered.length,
+      critical,
+      roi: answered.length ? `+${Math.round(12 + avg * 9)}%` : "à calculer",
+      tmsIndex: getIndex(["Symptomes TMS", "Exposition biomecanique", "Fatigue"]),
+      rpsIndex: getIndex(["RPS Karasek", "Stress percu", "Organisation"]),
+      burnoutIndex: getIndex(["Burnout"]),
+      motivationIndex: getIndex(["Motivation", "Satisfaction"]),
+      dangerIndex: getIndex(["Perception du risque", "Perception du danger", "Culture securite"]),
+      preventionIndex: getIndex(["Prevention"]),
+    };
+  }, [rows]);
+
+  const exportBundle = () => {
+    const bundle = {
+      generated_at: new Date().toISOString(),
+      project: "ErgoAI_TMS",
+      module: "Scientific Psycho-Ergo BI Questionnaire",
+      stats,
+      dimensionStats,
+      rows,
+      powerBiTables: POWER_BI_TABLES,
+      scientificModels: DIM_META,
+    };
+
+    downloadFile(
+      `ergoai-scientific-psycho-ergo-bundle-${new Date().toISOString().slice(0, 10)}.json`,
+      JSON.stringify(bundle, null, 2),
+      "application/json;charset=utf-8"
+    );
+  };
+
+  const psychosocialDims = ["RPS Karasek", "Stress percu", "Burnout", "Motivation", "Satisfaction"];
+  const riskDims = ["Perception du risque", "Perception du danger", "Culture securite"];
+
+  return (
+    <Shell>
+      <Hero stats={stats} activeTab={activeTab} setActiveTab={setActiveTab} exportBundle={exportBundle} />
+
+      <section style={{ marginTop: 18 }}>
+        {activeTab === "Overview" && <Overview stats={stats} dimensionStats={dimensionStats} />}
+
+        {activeTab === "Questionnaire" && (
+          <Questionnaire
+            rows={rows}
+            setRows={setRows}
+            filters={filters}
+            setFilters={setFilters}
+            dimensionStats={dimensionStats}
+          />
+        )}
+
+        {activeTab === "Psychosocial" && (
+          <Questionnaire
+            rows={rows}
+            setRows={setRows}
+            filters={filters}
+            setFilters={setFilters}
+            dimensionStats={dimensionStats}
+            focusDimensions={psychosocialDims}
+          />
+        )}
+
+        {activeTab === "Risk Perception" && (
+          <Questionnaire
+            rows={rows}
+            setRows={setRows}
+            filters={filters}
+            setFilters={setFilters}
+            dimensionStats={dimensionStats}
+            focusDimensions={riskDims}
+          />
+        )}
+
+        {activeTab === "Schemas" && <Schemas />}
+
+        {activeTab === "Analytics" && <Analytics dimensionStats={dimensionStats} rows={rows} />}
+
+        {activeTab === "Cadre théorique" && (
+          <div style={{ display: "grid", gap: 18 }}>
+            <DataMartSvg />
+            <DataMartTables />
+          </div>
+        )}
+
+        {activeTab === "Exports" && <Exports rows={rows} stats={stats} dimensionStats={dimensionStats} />}
+      </section>
+    </Shell>
+  );
+}
+
+
+

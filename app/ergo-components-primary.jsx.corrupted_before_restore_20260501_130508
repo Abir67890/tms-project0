@@ -1,0 +1,2379 @@
+﻿"use client";
+
+const threshold = 70;
+
+
+import React from "react";
+import { useEffect, useMemo, useState } from "react";
+import CleanQuestionnaireModule from "./ergo-modules/QuestionnaireModule";
+function normalizeExecutiveAnalysis(input) {
+  const root = input || {};
+
+  const analysisBlock = root.analysis || root.result || root.upload || {};
+  const summary =
+    analysisBlock.scientific_summary ||
+    root.scientific_summary ||
+    root.analysis?.scientific_summary ||
+    root.result?.scientific_summary ||
+    root.upload?.scientific_summary ||
+    {};
+
+  const result =
+    analysisBlock.result ||
+    root.analysis?.result ||
+    root.result?.result ||
+    root.upload?.result ||
+    root.result ||
+    {};
+
+  const analysisId =
+    root.analysis_id ||
+    root.analysis?.analysis_id ||
+    root.result?.analysis_id ||
+    root.upload?.analysis_id ||
+    "-";
+
+  const rula = Number(summary.rula_score ?? result.rula_score ?? 0);
+  const reba = Number(summary.reba_score ?? result.reba_score ?? 0);
+  const ocra = Number(summary.ocra_score ?? result.ocra_score ?? 0);
+  const frames = Number(result.frames ?? summary.frames ?? 0);
+  const duration = Number(result.duration_sec ?? summary.duration_sec ?? 0);
+  const frequency = Number(result.frequency_per_min ?? summary.frequency_per_min ?? 0);
+  const confidence = Number(summary.confidence_index ?? result.confidence_index ?? 0);
+  const fatigue = Number(summary.fatigue_index ?? result.fatigue_index ?? 0);
+
+  const risk =
+    summary.risk ||
+    result.risk ||
+    summary.risk_band ||
+    result.risk_band ||
+    "UNKNOWN";
+
+  const heatmap = summary.heatmap || result.heatmap || {};
+  const topSegments = summary.top_segments || [];
+
+  const composite =
+    Number(summary.global_risk_score ?? 0) ||
+    Math.round(((rula / 7) * 35 + (reba / 15) * 35 + (fatigue / 100) * 30) * 10) / 10;
+
+  return {
+    analysisId,
+    risk,
+    riskBand: summary.risk_band || risk,
+    currentClassification: risk,
+    composite,
+    deepRisk: Math.round(Math.max(composite, confidence, fatigue)),
+    rula,
+    reba,
+    ocra,
+    frames,
+    duration,
+    frequency,
+    confidence,
+    fatigue,
+    heatmap,
+    topSegments,
+    pdfReportUrl:
+      root.pdf_report_url ||
+      (analysisBlock.pdf_report ? `http://127.0.0.1:8000${analysisBlock.pdf_report}` : null),
+  };
+}
+/* ============================================================
+   THEME PALETTES
+   ============================================================ */
+
+const LIGHT = {
+  bg: "#e9e6df",
+  paper: "#f6f4ef",
+  card: "#fbfaf7",
+  ink: "#2f3328",
+  muted: "#7e8572",
+  olive: "#4b5a22",
+  oliveSoft: "#dde3cf",
+  border: "#d8d3c8",
+  accent: "#8fa36a",
+  danger: "#b34135",
+  warn: "#b58b2a",
+  ok: "#3f7a45",
+  shadow: "0 12px 28px rgba(49,53,36,0.07)",
+  glass: "rgba(255,255,255,0.06)",
+  glassStrong: "rgba(255,255,255,0.10)",
+  laser: "rgba(125,211,252,0.18)",
+  fog: "rgba(148,163,184,0.08)",
+  amber: "#ffb347",
+  electric: "#7dd3fc",
+  royal: "#a78bfa",
+  metal: "#cbd5e1",
+  deepShadow: "0 24px 70px rgba(0,0,0,0.22)",
+  bloom: "0 0 28px rgba(125,211,252,0.22)",
+  panelGlow: "0 0 36px rgba(167,139,250,0.14)",
+};
+
+const DARK = {
+  bg: "#161811",
+  paper: "#1c2017",
+  card: "#21261c",
+  ink: "#f3f1e8",
+  muted: "#b2baa1",
+  olive: "#9fb37a",
+  oliveSoft: "#313826",
+  border: "#39412f",
+  accent: "#80955d",
+  danger: "#d97b70",
+  warn: "#d8b35d",
+  ok: "#83bb88",
+  shadow: "0 12px 28px rgba(0,0,0,0.24)",
+  glass: "rgba(255,255,255,0.06)",
+  glassStrong: "rgba(255,255,255,0.10)",
+  laser: "rgba(125,211,252,0.18)",
+  fog: "rgba(148,163,184,0.08)",
+  amber: "#ffb347",
+  electric: "#7dd3fc",
+  royal: "#a78bfa",
+  metal: "#cbd5e1",
+  deepShadow: "0 24px 70px rgba(0,0,0,0.22)",
+  bloom: "0 0 28px rgba(125,211,252,0.22)",
+  panelGlow: "0 0 36px rgba(167,139,250,0.14)",
+};
+
+/* ============================================================
+   ICONS
+   ============================================================ */
+
+const icon = (d) => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <path
+      d={d}
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const IconShield = () => icon("M12 3L19 6V11C19 16 15.5 20 12 21C8.5 20 5 16 5 11V6L12 3Z");
+const IconBolt = () => icon("M13 2L6 13H11L10 22L18 10H13L13 2Z");
+const IconStar = () => icon("M12 3L14.9 8.86L21 9.75L16.5 14.13L17.56 20.25L12 17.33L6.44 20.25L7.5 14.13L3 9.75L9.1 8.86L12 3Z");
+const IconMoon = () => icon("M20 15.5A8.5 8.5 0 1 1 8.5 4A7 7 0 0 0 20 15.5Z");
+const IconClock = () => icon("M12 8V12L15 14 M12 4A8 8 0 1 0 12 20A8 8 0 0 0 12 4Z");
+const IconPlus = () => icon("M12 5V19 M5 12H19");
+const IconCompare = () => icon("M7 4V20 M17 4V20 M9 8H15 M9 12H15 M9 16H15");
+const IconRefresh = () => icon("M20 11A8 8 0 0 0 6.3 5.3L4 8 M4 4V8H8 M4 13A8 8 0 0 0 17.7 18.7L20 16 M16 16H20V20");
+const IconSearch = () => icon("M20 20L16.2 16.2 M11 17.5A6.5 6.5 0 1 0 11 4A6.5 6.5 0 0 0 11 17.5Z");
+const IconDownload = () => icon("M12 4V15 M8 11L12 15L16 11 M4 20H20");
+const IconCopy = () => icon("M9 9H17C18.1 9 19 9.9 19 11V17C19 18.1 18.1 19 17 19H11C9.9 19 9 18.1 9 17V9Z M5 5H13C14.1 5 15 5.9 15 7V9H9V15H7C5.9 15 5 14.1 5 13V5Z");
+const IconChecklist = () => icon("M9 11L11 13L15 9 M4 4H20V20H4V4Z");
+const IconTarget = () => icon("M12 4A8 8 0 1 0 12 20A8 8 0 0 0 12 4Z M12 8A4 4 0 1 0 12 16A4 4 0 0 0 12 8Z");
+const IconLayers = () => icon("M12 4L20 8L12 12L4 8L12 4Z M4 12L12 16L20 12 M4 16L12 20L20 16");
+const IconNav = () => icon("M5 12H19 M13 6L19 12L13 18");
+const IconSun = () => icon("M12 8A4 4 0 1 0 12 16A4 4 0 0 0 12 8Z M12 2V5 M12 19V22 M2 12H5 M19 12H22");
+const IconExpand = () => icon("M9 3H3V9 M15 3H21V9 M21 15V21H15 M9 21H3V15");
+const IconClose = () => icon("M6 6L18 18 M18 6L6 18");
+
+const IconChart = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <path d="M4 19H20" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M7 16V10" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M12 16V6" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M17 16V12" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+const IconBody = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="5" r="2.5" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M12 8V14" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M8 11L12 9L16 11" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M10 21L12 14L14 21" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+const IconFile = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <path
+      d="M8 3H14L19 8V21H8C6.9 21 6 20.1 6 19V5C6 3.9 6.9 3 8 3Z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+    />
+    <path d="M14 3V8H19" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+const IconImage = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <rect x="3" y="5" width="18" height="14" rx="2" stroke="currentColor" strokeWidth="1.8" />
+    <circle cx="8" cy="10" r="1.5" stroke="currentColor" strokeWidth="1.8" />
+    <path d="M21 16L15.5 11L10 16L7.5 14L3 18" stroke="currentColor" strokeWidth="1.8" />
+  </svg>
+);
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+
+function scoreColor(P, v) {
+  const n = Number(v || 0);
+  if (n >= 80) return P.danger;
+  if (n >= 50) return P.warn;
+  return P.ok;
+}
+
+function getRiskColor(P, risk) {
+  if (risk === "VERY HIGH" || risk === "CRITICAL") return P.danger;
+  if (risk === "HIGH") return "#d65d42";
+  if (risk === "MEDIUM" || risk === "MODERATE") return P.warn;
+  return P.ok;
+}
+
+function getRiskRank(risk) {
+  const m = { LOW: 1, MEDIUM: 2, MODERATE: 2, HIGH: 3, "VERY HIGH": 4, CRITICAL: 5 };
+  return m[risk] || 0;
+}
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, Number(n || 0)));
+}
+
+function layerStyle(P, depth = 1, accent = "") {
+  const translateY = depth * 6;
+  const translateX = depth * 2;
+  const blur = depth === 1 ?18 : depth === 2 ?14 : 10;
+
+  return {
+    position: "relative",
+    background: depth === 1 ?P.glassStrong : P.glass,
+    border: `1px solid ${accent || P.border}`,
+    backdropFilter: `blur(${blur}px)`,
+    WebkitBackdropFilter: `blur(${blur}px)`,
+    boxShadow: `${P.deepShadow}, ${accent ?`0 0 24px ${accent}22` : P.bloom}`,
+    transform: `translate3d(${translateX}px, ${translateY}px, 0)`,
+    overflow: "clip",
+  };
+}
+
+function holographicTextStyle(P, color = "") {
+  return {
+    color: color || P.ink,
+    textShadow: `0 0 10px ${color || P.electric}33, 0 0 22px ${color || P.electric}18`,
+    letterSpacing: "0.02em",
+  };
+}
+
+function monoMetricStyle(P, color = "") {
+  return {
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+    color: color || P.ink,
+    textShadow: `0 0 10px ${color || P.electric}22`,
+  };
+}
+
+function kineticParticleGradient(P, riskLevel = "LOW") {
+  if (riskLevel === "VERY HIGH" || riskLevel === "CRITICAL") {
+    return `linear-gradient(90deg, ${P.amber}, ${P.danger}, ${P.royal})`;
+  }
+  if (riskLevel === "HIGH") {
+    return `linear-gradient(90deg, ${P.warn}, ${P.amber}, ${P.royal})`;
+  }
+  return `linear-gradient(90deg, ${P.electric}, ${P.accent}, ${P.ok})`;
+}
+
+/* ============================================================
+   BASE COMPONENTS
+   ============================================================ */
+
+function Card({ P, title, subtitle, icon, children, style = {}, right }) {
+  return (
+    <div
+      style={{
+        background: P.card,
+        border: `1px solid ${P.border}`,
+        borderRadius: 28,
+        padding: 20,
+        boxShadow: P.shadow,
+        ...style,
+      }}
+    >
+      <div
+        style={{
+          marginBottom: 14,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 10,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              minWidth: 0,
+            }}
+          >
+            {icon ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 34,
+                  height: 34,
+                  borderRadius: 12,
+                  background: P.glow,
+                  border: `1px solid ${P.border}`,
+                  flex: "0 0 auto",
+                }}
+              >
+                {icon}
+              </span>
+            ) : null}
+
+            {title ? (
+              <h3
+                style={{
+                  margin: 0,
+                  color: P.text,
+                  fontSize: 18,
+                  lineHeight: 1.15,
+                  letterSpacing: -0.2,
+                }}
+              >
+                {title}
+              </h3>
+            ) : null}
+          </div>
+
+          {subtitle ? (
+            <p
+              style={{
+                margin: "6px 0 0",
+                color: P.muted,
+                fontSize: 13,
+                lineHeight: 1.45,
+              }}
+            >
+              {subtitle}
+            </p>
+          ) : null}
+        </div>
+
+        {right ? <div>{right}</div> : null}
+      </div>
+
+      {children}
+    </div>
+  );
+}
+function KPI({ P, title, value, helper, color }function Metric({ P, title, value, helper, color }) {
+  const safeColor = color || P?.lime || P?.accent || "#d6ff40";
+
+  return (
+    <div
+      style={{
+        borderRadius: 22,
+        padding: 18,
+        background: P?.paper || P?.card || "rgba(255,255,255,.06)",
+        border: `1px solid ${P?.border || "rgba(255,255,255,.14)"}`,
+        minHeight: 118,
+      }}
+    >
+      <div
+        style={{
+          color: P?.muted || "rgba(255,255,255,.68)",
+          fontSize: 13,
+          ...(typeof monoMetricStyle === "function"
+            ? monoMetricStyle(P, P?.metal || safeColor)
+            : {}),
+        }}
+      >
+        {title}
+      </div>
+
+      <div
+        style={{
+          fontSize: 30,
+          fontWeight: 800,
+          marginTop: 10,
+          color: safeColor,
+          ...(typeof monoMetricStyle === "function"
+            ? monoMetricStyle(P, safeColor)
+            : {}),
+        }}
+      >
+        {value}
+      </div>
+
+      {helper ? (
+        <div
+          style={{
+            color: P?.muted || "rgba(255,255,255,.68)",
+            fontSize: 12,
+            marginTop: 8,
+            lineHeight: 1.45,
+          }}
+        >
+          {helper}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+
+) {
+  const color = getRiskColor(P, risk || "LOW");
+  return (
+) {
+  const styles =
+    tone === "primary"
+      ?{ background: P.olive, color: "white" }
+      : tone === "success"
+      ?{ background: P.ok, color: "white" }
+      : tone === "warning"
+      ?{ background: P.warn, color: "white" }
+      : { background: P.paper, color: P.ink };
+
+  return (
+) {
+  return <div style={{ borderRadius: 16, border: `1px dashed ${P.border}`, padding: 18, color: P.muted, textAlign: "center" }}>{text}</div>;
+}
+
+/* ============================================================
+   VISUAL COMPONENTS
+   ============================================================ */
+
+/* ============================================================
+   ULTRA GOD MODE — BIOMECHANICAL QUANTUM BODY MAP SUITE
+   Replace your old block with this version.
+   Requires existing helpers/components:
+   Metric, Card, Pill, SmallButton, EmptyHint, SeverityBadge,
+   scoreColor, getRiskColor, layerStyle, holographicTextStyle,
+   monoMetricStyle, kineticParticleGradient,
+   IconBody, IconSearch, IconImage, IconChecklist,
+   IconSun, IconMoon, IconExpand
+   ============================================================ */
+
+function safeNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ?n : fallback;
+}
+
+function clampNumber(value, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, safeNumber(value)));
+}
+
+function formatScore(value, decimals = 1) {
+  return safeNumber(value).toFixed(decimals);
+}
+
+function segmentLabel(segment) {
+  const labels = {
+    neck: "Neck / Cervical",
+    shoulders: "Shoulders / Épaules",
+    elbows: "Elbows / Coudes",
+    wrists: "Wrists / Poignets",
+    trunk: "Trunk / Lombaire",
+    hips: "Hips / Bassin",
+    knees: "Knees / Genoux",
+  };
+  return labels[segment] || String(segment || "Unknown");
+}
+
+function exposureLevel(value) {
+  const v = safeNumber(value);
+  if (v >= 85) return "CRITICAL";
+  if (v >= 70) return "VERY HIGH";
+  if (v >= 55) return "HIGH";
+  if (v >= 35) return "MODERATE";
+  return "LOW";
+}
+
+function SegmentExposureTable({ P, heatmap = {}, activeSegment = "trunk", onSegmentClick = () => {} }) {
+  const rows = [
+    ["neck", "Cervical chain", heatmap.neck || 0],
+    ["shoulders", "Shoulder girdle", heatmap.shoulders || 0],
+    ["elbows", "Elbow flexion load", heatmap.elbows || 0],
+    ["wrists", "Wrist deviation strain", heatmap.wrists || 0],
+    ["trunk", "Lumbar / trunk load", heatmap.trunk || 0],
+    ["hips", "Hip transfer load", heatmap.hips || 0],
+    ["knees", "Knee static stress", heatmap.knees || 0],
+  ].sort((a, b) => safeNumber(b[2]) - safeNumber(a[2]));
+
+  return (
+) {
+  const zoneColor = (v) => scoreColor(P, safeNumber(v));
+  const riskColor = getRiskColor(P, risk);
+
+  const items = [
+    { key: "neck", segment: "neck", type: "circle", cx: 140, cy: 95, r: 10, labelX: 154, labelY: 96 },
+    { key: "trunk", segment: "trunk", type: "rect", x: 100, y: 118, w: 80, h: 104, rx: 22, labelX: 188, labelY: 168 },
+
+    { key: "shoulders_left", segment: "shoulders", type: "rect", x: 50, y: 122, w: 52, h: 18, rx: 9 },
+    { key: "shoulders_right", segment: "shoulders", type: "rect", x: 178, y: 122, w: 52, h: 18, rx: 9 },
+
+    { key: "elbows_left", segment: "elbows", type: "circle", cx: 44, cy: 150, r: 11 },
+    { key: "elbows_right", segment: "elbows", type: "circle", cx: 236, cy: 150, r: 11 },
+
+    { key: "wrists_left", segment: "wrists", type: "circle", cx: 24, cy: 188, r: 10 },
+    { key: "wrists_right", segment: "wrists", type: "circle", cx: 256, cy: 188, r: 10 },
+
+    { key: "hips_left", segment: "hips", type: "circle", cx: 118, cy: 238, r: 12 },
+    { key: "hips_right", segment: "hips", type: "circle", cx: 162, cy: 238, r: 12 },
+
+    { key: "knees_left", segment: "knees", type: "rect", x: 111, y: 254, w: 15, h: 82, rx: 8 },
+    { key: "knees_right", segment: "knees", type: "rect", x: 154, y: 254, w: 15, h: 82, rx: 8 },
+  ];
+
+  const activeValue = clampNumber(heatmap?.[activeSegment] || 0);
+  const activeColor = scoreColor(P, activeValue);
+
+  return (
+) {
+              return (
+) {
+  const riskValue = clampNumber(globalDeepRisk);
+  const riskTone = riskValue >= 80 ?"VERY HIGH" : riskValue >= 60 ?"HIGH" : riskValue >= 35 ?"MODERATE" : "LOW";
+
+  return (
+) {
+  const activeSegment = activeBodySegment || "trunk";
+  const riskGradient = kineticParticleGradient(P, risk || "LOW");
+
+  const stressZones = [
+    { key: "neck", label: "Cervical stress", value: heatmap?.neck || 0 },
+    { key: "shoulders", label: "Shoulder girdle load", value: heatmap?.shoulders || 0 },
+    { key: "trunk", label: "Lumbar compression", value: heatmap?.trunk || 0 },
+    { key: "wrists", label: "Wrist kinetic strain", value: heatmap?.wrists || 0 },
+  ];
+
+  return (
+) {
+  const points = Array.isArray(history) ?history.slice(0, 14) : [];
+
+  return (
+) {
+  const safeVisuals = Array.isArray(visuals) ?visuals : [];
+
+  return (
+) {
+  const safeActions = Array.isArray(actions) ?actions : [];
+
+  return (
+) {
+  const stats = [
+    { label: "Composite Score", value: compositeScore, color: chartColor, tone: "ui-badge-info" },
+    { label: "Deep Risk", value: globalDeepRisk, color: riskColor, tone: "ui-badge-danger" },
+    { label: "Confidence", value: confidenceIndex, color: scoreColor(P, confidenceIndex), tone: "ui-badge-success" },
+    { label: "Predictive", value: predictiveMultiScore, color: scoreColor(P, predictiveMultiScore), tone: "ui-badge-purple" },
+  ];
+
+  return (
+) {
+  if (!error && !successMsg) return null;
+
+  return (
+) {
+  const [idx, setIdx] = useState(0);
+  if (!Array.isArray(images) || !images.length) return null;
+
+  const current = images[idx];
+
+  return (
+) {
+  if (score >= 75) return "veryHigh";
+  if (score >= 55) return "high";
+  if (score >= 30) return "medium";
+  return "low";
+}
+
+function scoreQuestion(question, optionIndex) {
+  if (optionIndex == null) return 0;
+  const raw = Number(optionIndex || 0);
+  return question.reverse ?3 - raw : raw;
+}
+
+function DonutGauge({ P, value = 0, label = "Score", color }) {
+  const safeValue = Math.max(0, Math.min(100, Number(value || 0)));
+  const radius = 58;
+  const stroke = 12;
+  const size = 150;
+  const center = size / 2;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (safeValue / 100) * circumference;
+  const gaugeColor = color || scoreColor(P, safeValue);
+
+  return (
+) {
+  const byType = {};
+  const byDimension = {};
+  const rows = [];
+
+  questions.forEach((q) => {
+    const raw = answers[q.id];
+    const scored = scoreQuestion(q, raw);
+    const answered = raw != null;
+
+    if (!byType[q.type]) byType[q.type] = { total: 0, count: 0, answered: 0 };
+    if (!byDimension[q.dimension]) byDimension[q.dimension] = { total: 0, count: 0, answered: 0, type: q.type };
+
+    byType[q.type].total += answered ?scored : 0;
+    byType[q.type].count += 1;
+    byType[q.type].answered += answered ?1 : 0;
+
+    byDimension[q.dimension].total += answered ?scored : 0;
+    byDimension[q.dimension].count += 1;
+    byDimension[q.dimension].answered += answered ?1 : 0;
+
+    rows.push({
+      operator_id: operatorInfo.matricule || "",
+      operator_name: `${operatorInfo.firstName || ""} ${operatorInfo.lastName || ""}`.trim(),
+      station: operatorInfo.station || "",
+      workshop: operatorInfo.workshop || "",
+      shift: operatorInfo.shift || "",
+      questionnaire_type: questionnaireType,
+      question_id: q.id,
+      question_type: q.type,
+      dimension: q.dimension,
+      answer_index: raw ?? null,
+      score_0_3: answered ? scored : null,
+      score_0_100: answered ? Math.round((scored / 3) * 100) : null,
+      answered,
+      date: operatorInfo.date || "",
+    });
+  });
+
+  const typeScores = Object.entries(byType).map(([type, item]) => {
+    const score = Math.round((item.total / Math.max(1, item.count * 3)) * 100);
+    const rule = QUESTIONNAIRE_ANALYSIS_RULES[type] || {};
+    const level =
+      score >= 75 ? "veryHigh" : score >= 55 ? "high" : score >= 30 ? "medium" : "low";
+
+    const conclusion =
+      score >= 55
+        ?rule.conclusionHigh
+        : score >= 30
+          ?rule.conclusionMedium
+          : rule.conclusionLow;
+
+    return {
+      type,
+      label: rule.label || type,
+      score,
+      level,
+      answered: item.answered,
+      total_questions: item.count,
+      completion_rate: Math.round((item.answered / Math.max(1, item.count)) * 100),
+      conclusion,
+      indicators: rule.indicators || [],
+    };
+  });
+
+  const dimensionScores = Object.entries(byDimension).map(([dimension, item]) => ({
+    dimension,
+    type: item.type,
+    score: Math.round((item.total / Math.max(1, item.count * 3)) * 100),
+    answered: item.answered,
+    total_questions: item.count,
+    completion_rate: Math.round((item.answered / Math.max(1, item.count)) * 100),
+  }));
+
+  const globalScore = Math.round(
+    typeScores.reduce((sum, item) => sum + item.score, 0) / Math.max(1, typeScores.length)
+  );
+
+  const topRisks = [...typeScores].sort((a, b) => b.score - a.score).slice(0, 3);
+
+  const recommendations = topRisks.flatMap((risk) => {
+    if (risk.type === "tms") {
+      return [
+        "Analyser les segments corporels prioritaires par vidéo : poignet/main, épaules, cou, dos.",
+        "Croiser les réponses avec RULA/REBA/OCRA et repérer les postures extrêmes.",
+        "Introduire micro-pauses ciblées et ajustement hauteur/outils selon le segment dominant.",
+      ];
+    }
+
+    if (risk.type === "organization") {
+      return [
+        "Documenter cadence réelle, variabilité des commandes et marges de manœuvre.",
+        "Revoir la rotation des tâches et la répartition de charge selon les postes.",
+        "Intégrer les aléas et reprises qualité dans la fiche d'opération.",
+      ];
+    }
+
+    if (risk.type === "fatigue") {
+      return [
+        "Comparer début et fin de poste pour détecter la dérive biomécanique.",
+        "Mettre en place pauses actives courtes et récupération segmentaire.",
+        "Suivre fatigue, erreurs, ralentissement et douleurs sur plusieurs journées.",
+      ];
+    }
+
+    if (risk.type === "psychosocial") {
+      return [
+        "Analyser pression temporelle, vigilance qualité et soutien social.",
+        "Clarifier objectifs qualité/cadence et réduire les conflits de critères.",
+        "Prévoir un espace de discussion sur le travail réel et les difficultés.",
+      ];
+    }
+
+    if (risk.type === "environment") {
+      return [
+        "Mesurer éclairage, bruit, température et contraintes d'espace.",
+        "Adapter outils, hauteur, accessibilité matière et zone de stockage.",
+        "Réduire les compensations posturales imposées par l'environnement.",
+      ];
+    }
+
+    if (risk.type === "prescritReel") {
+      return [
+        "Construire une chronoanalyse prescrit/réel avec temps standard et temps réel.",
+        "Identifier travail invisible : contrôles, reprises, micro-ajustements, déplacements.",
+        "Mettre à jour la fiche d'opération avec les variabilités réellement observées.",
+      ];
+    }
+
+    return [];
+  });
+
+  const powerBiRows = [
+    ...rows,
+    ...typeScores.map((item) => ({
+      operator_id: operatorInfo.matricule || "",
+      operator_name: `${operatorInfo.firstName || ""} ${operatorInfo.lastName || ""}`.trim(),
+      station: operatorInfo.station || "",
+      workshop: operatorInfo.workshop || "",
+      shift: operatorInfo.shift || "",
+      questionnaire_type: questionnaireType,
+      row_type: "type_score",
+      question_type: item.type,
+      dimension: item.label,
+      score_0_100: item.score,
+      completion_rate: item.completion_rate,
+      conclusion: item.conclusion,
+      date: operatorInfo.date || "",
+    })),
+    ...dimensionScores.map((item) => ({
+      operator_id: operatorInfo.matricule || "",
+      operator_name: `${operatorInfo.firstName || ""} ${operatorInfo.lastName || ""}`.trim(),
+      station: operatorInfo.station || "",
+      workshop: operatorInfo.workshop || "",
+      shift: operatorInfo.shift || "",
+      questionnaire_type: questionnaireType,
+      row_type: "dimension_score",
+      question_type: item.type,
+      dimension: item.dimension,
+      score_0_100: item.score,
+      completion_rate: item.completion_rate,
+      date: operatorInfo.date || "",
+    })),
+  ];
+
+  return {
+    globalScore,
+    typeScores,
+    dimensionScores,
+    topRisks,
+    recommendations: [...new Set(recommendations)],
+    rows,
+    powerBiRows,
+  };
+}
+
+function QuestionnaireBarTable({ P, title, rows = [] }) {
+  return (
+) {
+  const size = 260;
+  const center = size / 2;
+  const radius = 92;
+  const safeItems = items.length ?items : [];
+  const points = safeItems.map((item, index) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / Math.max(1, safeItems.length);
+    const valueRadius = radius * ((item.score || 0) / 100);
+    return {
+      ...item,
+      x: center + Math.cos(angle) * valueRadius,
+      y: center + Math.sin(angle) * valueRadius,
+      lx: center + Math.cos(angle) * (radius + 28),
+      ly: center + Math.sin(angle) * (radius + 28),
+    };
+  });
+
+  const polygon = points.map((p) => `${p.x},${p.y}`).join(" ");
+
+  return (
+) {
+  const level = getQuestionnaireLevel(score);
+
+  const map = {
+    low: {
+      label: t.low,
+      color: "#16a34a",
+      bg: "#dcfce7",
+      border: "#86efac",
+      action:
+        "Niveau faible : surveillance simple, maintien des bonnes pratiques et suivi périodique.",
+    },
+    medium: {
+      label: t.medium,
+      color: "#d97706",
+      bg: "#fef3c7",
+      border: "#facc15",
+      action:
+        "Niveau modéré : analyse ciblée du poste, échange opératrice/opérateur et corrections rapides.",
+    },
+    high: {
+      label: t.high,
+      color: "#dc2626",
+      bg: "#fee2e2",
+      border: "#fca5a5",
+      action:
+        "Niveau élevé : priorité prévention, observation terrain, analyse vidéo et plan d’action.",
+    },
+    veryHigh: {
+      label: t.veryHigh,
+      color: "#db2777",
+      bg: "#fce7f3",
+      border: "#f9a8d4",
+      action:
+        "Niveau très élevé : alerte ergonomique, investigation approfondie et mesures rapides.",
+    },
+  };
+
+  return map[level] || map.low;
+}
+
+function buildQuestionnaireResult({ answers = {}, selectedType = "global" }) {
+  const activeQuestions =
+    selectedType === "global"
+      ?QUESTION_BANK
+      : QUESTION_BANK.filter((q) => q.type === selectedType);
+
+  const scoredQuestions = activeQuestions.map((question) => {
+    const optionIndex = answers[question.id];
+    const rawScore = optionIndex == null ? 0 : scoreQuestion(question, optionIndex);
+    const pct = Math.round((rawScore / 3) * 100);
+
+    return {
+      ...question,
+      optionIndex,
+      rawScore,
+      pct,
+      answered: optionIndex != null,
+    };
+  });
+
+  const answeredQuestions = scoredQuestions.filter((q) => q.answered);
+
+  const globalScore = answeredQuestions.length
+    ?Math.round(
+        (answeredQuestions.reduce((sum, q) => sum + q.rawScore, 0) /
+          (answeredQuestions.length * 3)) *
+          100
+      )
+    : 0;
+
+  const dimensions = Object.values(
+    scoredQuestions.reduce((acc, question) => {
+      const key = question.dimension || question.type || "Global";
+
+      if (!acc[key]) {
+        acc[key] = {
+          dimension: key,
+          total: 0,
+          max: 0,
+          answered: 0,
+          totalQuestions: 0,
+        };
+      }
+
+      acc[key].totalQuestions += 1;
+
+      if (question.answered) {
+        acc[key].total += question.rawScore;
+        acc[key].max += 3;
+        acc[key].answered += 1;
+      }
+
+      return acc;
+    }, {})
+  ).map((dimension) => ({
+    ...dimension,
+    score: dimension.max ?Math.round((dimension.total / dimension.max) * 100) : 0,
+    completion: dimension.totalQuestions
+      ?Math.round((dimension.answered / dimension.totalQuestions) * 100)
+      : 0,
+  }));
+
+  const prioritySignals = scoredQuestions
+    .filter((q) => q.answered && q.pct >= 67)
+    .sort((a, b) => b.pct - a.pct)
+    .slice(0, 10);
+
+  return {
+    activeQuestions,
+    scoredQuestions,
+    answeredQuestions,
+    globalScore,
+    completion: activeQuestions.length
+      ?Math.round((answeredQuestions.length / activeQuestions.length) * 100)
+      : 0,
+    dimensions,
+    prioritySignals,
+  };
+}
+
+function QuestionnaireMediaEvidencePanel() {
+  const mediaItems = [
+    {
+      id: "video-demo",
+      type: "video",
+      title: "Vidéo démonstration TMS",
+      subtitle: "Capsule locale pour croiser questionnaire, vidéo et activité réelle.",
+      src: "/reference-media/tms-demo-local.mp4",
+    },
+    {
+      id: "body-map",
+      type: "image",
+      title: "Carte corporelle réelle",
+      subtitle: "Support visuel pour localiser les segments douloureux.",
+      src: "/reference-media/body-map/human-body-real.png.jpg",
+    },
+    {
+      id: "manifestation",
+      type: "image",
+      title: "Manifestation TMS",
+      subtitle: "Illustration des symptômes et zones corporelles.",
+      src: "/reference-media/tms-manifestation.jpg",
+    },
+    {
+      id: "diagnostic",
+      type: "image",
+      title: "Diagnostic TMS",
+      subtitle: "Support de lecture clinique/ergonomique prudente.",
+      src: "/reference-media/visuel-diagnostic.png",
+    },
+    {
+      id: "comparison",
+      type: "image",
+      title: "Prescrit / réel",
+      subtitle: "Support pour expliquer les écarts d’activité.",
+      src: "/reference-media/visuel-comparaison.png",
+    },
+    {
+      id: "bi",
+      type: "image",
+      title: "Cockpit BI",
+      subtitle: "Support de reporting décisionnel.",
+      src: "/reference-media/visuel-bi.png",
+    },
+  ];
+
+  const uniqueItems = mediaItems.filter(
+    (item, index, arr) =>
+      arr.findIndex((candidate) => candidate.src === item.src) === index
+  );
+
+  return (
+) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+
+  anchor.href = url;
+  anchor.download = "questionnaire-ergoai-tms-scientifique.json";
+  anchor.click();
+
+  URL.revokeObjectURL(url);
+}
+
+function QuestionnaireGodMode({ P = APP_THEME }) {
+  const [lang, setLang] = React.useState("fr");
+  const [selectedType, setSelectedType] = React.useState("global");
+  const [answers, setAnswers] = React.useState({});
+  const [operator, setOperator] = React.useState({
+    firstName: "",
+    lastName: "",
+    gender: "",
+    age: "",
+    matricule: "",
+    station: "",
+    workshop: "",
+    seniority: "",
+    shift: "",
+    contract: "",
+    dominantHand: "",
+    medicalHistory: "",
+    task: "",
+    date: new Date().toISOString().slice(0, 10),
+  });
+
+  const t = QUESTIONNAIRE_I18N[lang] || QUESTIONNAIRE_I18N.fr;
+
+  const result = React.useMemo(
+    () => buildQuestionnaireResult({ answers, selectedType }),
+    [answers, selectedType]
+  );
+
+  const globalMeta = questionnaireLevelMeta(result.globalScore, t);
+
+  const activeQuestions =
+    selectedType === "global"
+      ?QUESTION_BANK
+      : QUESTION_BANK.filter((q) => q.type === selectedType);
+
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    language: lang,
+    questionnaireType: selectedType,
+    operator,
+    score: result.globalScore,
+    completion: result.completion,
+    interpretation: globalMeta.label,
+    dimensions: result.dimensions,
+    prioritySignals: result.prioritySignals.map((q) => ({
+      id: q.id,
+      dimension: q.dimension,
+      score: q.pct,
+      question: q[lang] || q.fr,
+    })),
+    answers,
+  };
+
+  return (
+) {
+  const cols = Array.from(
+    rows.reduce((set, row) => {
+      Object.keys(row || {}).forEach((key) => set.add(key));
+      return set;
+    }, new Set())
+  );
+
+  const esc = (value) => {
+    const text = String(value ?? "");
+    return `"${text.replace(/"/g, '""')}"`;
+  };
+
+  return [cols.join(","), ...rows.map((row) => cols.map((col) => esc(row[col])).join(","))].join("\n");
+}
+
+function downloadTextFile(filename, content, mime = "text/plain;charset=utf-8") {
+  if (typeof window === "undefined") return;
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function QuestionnairePowerBIPanel({ P, analysis }) {
+  return (
+) {
+  return Math.max(min, Math.min(max, Number(value || 0)));
+}
+
+function scoreToBand(score) {
+  if (score >= 75) return { label: "Très élevé", tone: "CRITICAL" };
+  if (score >= 55) return { label: "Élevé", tone: "HIGH" };
+  if (score >= 30) return { label: "Modéré", tone: "MEDIUM" };
+  return { label: "Faible", tone: "LOW" };
+}
+
+function computeDimensionScores(questions, answers) {
+  const groups = {};
+
+  questions.forEach((q) => {
+    const key = q.dimension || q.type || "Global";
+    groups[key] = groups[key] || { total: 0, max: 0, answered: 0, items: [] };
+
+    if (answers[q.id] != null) {
+      const raw = scoreQuestion(q, answers[q.id]);
+      const pct = Math.round((raw / 3) * 100);
+
+      groups[key].total += raw;
+      groups[key].max += 3;
+      groups[key].answered += 1;
+      groups[key].items.push({ ...q, raw, pct });
+    }
+  });
+
+  return Object.entries(groups).map(([dimension, data]) => ({
+    dimension,
+    score: data.max ?Math.round((data.total / data.max) * 100) : 0,
+    answered: data.answered,
+    criticalItems: data.items.filter((i) => i.pct >= 67),
+  }));
+}
+
+function inferBodySegments(questions, answers) {
+  const map = {
+    "Poignet / main": ["wrist", "finger", "grip", "main", "poignet", "doigts"],
+    "Épaule / cou": ["shoulder", "neck", "épaule", "cou"],
+    "Dos / tronc": ["back", "trunk", "dos", "tronc"],
+    "Jambes / station": ["lower_limb", "legs", "jambes", "debout", "assis"],
+  };
+
+  return Object.entries(map)
+    .map(([segment, keywords]) => {
+      const related = questions.filter((q) =>
+        keywords.some((k) => String(q.id).toLowerCase().includes(k))
+      );
+
+      const answered = related.filter((q) => answers[q.id] != null);
+
+      const score = answered.length
+        ?Math.round(
+            (answered.reduce((sum, q) => sum + scoreQuestion(q, answers[q.id]), 0) /
+              (answered.length * 3)) *
+              100
+          )
+        : 0;
+
+      return {
+        segment,
+        score,
+        band: scoreToBand(score).label,
+      };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+function estimateErgonomicIndices({ globalScore, dimensions, segments }) {
+  const tms = dimensions.find((d) => d.dimension === "TMS")?.score || 0;
+  const org = dimensions.find((d) => d.dimension === "Organisation")?.score || 0;
+  const fatigue = dimensions.find((d) => d.dimension === "Fatigue")?.score || 0;
+  const rps = dimensions.find((d) => d.dimension === "RPS")?.score || 0;
+
+  const wrist = segments.find((s) => s.segment.includes("Poignet"))?.score || 0;
+  const shoulder = segments.find((s) => s.segment.includes("Épaule"))?.score || 0;
+  const back = segments.find((s) => s.segment.includes("Dos"))?.score || 0;
+
+  const rula = Math.min(7, Math.max(1, Math.round((wrist * 0.35 + shoulder * 0.4 + tms * 0.25) / 14)));
+  const reba = Math.min(15, Math.max(1, Math.round((back * 0.35 + tms * 0.3 + org * 0.2 + fatigue * 0.15) / 7)));
+  const ocra = Number(((wrist * 0.45 + org * 0.25 + fatigue * 0.3) / 25).toFixed(1));
+  const fatigueDrift = clampScore(Math.round(fatigue * 0.55 + org * 0.2 + rps * 0.25));
+  const composite = clampScore(Math.round(globalScore * 0.45 + tms * 0.25 + fatigue * 0.15 + rps * 0.15));
+
+  return {
+    rula,
+    reba,
+    ocra,
+    fatigueDrift,
+    composite,
+    compositeBand: scoreToBand(composite).label,
+  };
+}
+
+function analyzeQuestionnaireResultsUltra({ answers, questions, operatorInfo, questionnaireType }) {
+  const answered = questions.filter((q) => answers[q.id] != null);
+  const globalScore = answered.length
+    ?Math.round(
+        (answered.reduce((sum, q) => sum + scoreQuestion(q, answers[q.id]), 0) /
+          (answered.length * 3)) *
+          100
+      )
+    : 0;
+
+  const dimensions = computeDimensionScores(questions, answers);
+  const segments = inferBodySegments(questions, answers);
+  const indices = estimateErgonomicIndices({ globalScore, dimensions, segments });
+
+  const priorityActions = [
+    indices.composite >= 55 && "Observer la tâche réelle en vidéo et comparer avec la fiche prescrite.",
+    segments[0]?.score >= 55 && `Prioriser le segment : ${segments[0].segment}.`,
+    indices.fatigueDrift >= 55 && "Ajouter micro-pauses actives et suivi fatigue début/fin de poste.",
+    indices.rula >= 5 && "Analyser posture poignet/épaule/cou avec grille RULA.",
+    indices.reba >= 7 && "Analyser tronc, manutention et contraintes globales avec grille REBA.",
+    indices.ocra >= 3 && "Objectiver répétitivité, récupération et force avec logique OCRA.",
+  ].filter(Boolean);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    questionnaireType,
+    operatorInfo,
+    globalScore,
+    globalBand: scoreToBand(globalScore).label,
+    completion: questions.length ?Math.round((answered.length / questions.length) * 100) : 0,
+    dimensions,
+    segments,
+    indices,
+    priorityActions,
+    conclusion:
+      indices.composite >= 75
+        ?"Niveau d’alerte très élevé : investigation ergonomique approfondie recommandée."
+        : indices.composite >= 55
+          ?"Niveau de risque élevé : plan d’action prioritaire recommandé."
+          : indices.composite >= 30
+            ?"Niveau modéré : surveillance et corrections ciblées recommandées."
+            : "Niveau faible : maintien des bonnes pratiques et suivi périodique.",
+  };
+}
+
+function ExpertQuestionnairePanel({ P, analysis }) {
+  return (
+) {
+  return String(value || "")
+    .trim()
+    .replace(/[^\p{L}\p{N}_-]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60) || "questionnaire";
+}
+
+function buildQuestionnairePayload({
+  lang,
+  questionnaireType,
+  operatorInfo,
+  globalScore,
+  level,
+  dict,
+  dimensionScores,
+  answers,
+  visibleQuestions,
+  questionnaireAnalysis,
+}) {
+  return {
+    language: lang,
+    questionnaireType,
+    operatorInfo,
+    globalScore,
+    level: dict[level],
+    dimensionScores,
+    answers,
+    answeredCount: visibleQuestions.filter((q) => answers[q.id] !== undefined).length,
+    totalQuestions: visibleQuestions.length,
+    unansweredQuestionIds: visibleQuestions
+      .filter((q) => answers[q.id] === undefined)
+      .map((q) => q.id),
+    questionnaireAnalysis,
+    generated_at: new Date().toISOString(),
+  };
+}
+
+function validateQuestionnairePayload(payload, visibleQuestions, dict, lang) {
+  const missingFields = [];
+  const requiredOperatorFields = ["firstName", "lastName", "age", "matricule", "station", "workshop", "task", "date"];
+
+  requiredOperatorFields.forEach((field) => {
+    if (!String(payload.operatorInfo?.[field] ?? "").trim()) {
+      missingFields.push(dict.fields?.[field] || field);
+    }
+  });
+
+  const unanswered = visibleQuestions.filter((question) => payload.answers?.[question.id] === undefined);
+
+  if (unanswered.length > 0) {
+    missingFields.push(
+      lang === "ar"
+        ?`${unanswered.length} سؤال دون إجابة`
+        : lang === "tn"
+          ?`${unanswered.length} souel mazelt ma jawbtech alih`
+          : lang === "en"
+            ?`${unanswered.length} unanswered question(s)`
+            : `${unanswered.length} question(s) sans réponse`
+    );
+  }
+
+  return {
+    isValid: missingFields.length === 0,
+    missingFields,
+  };
+}
+
+function downloadQuestionnaireTextFile(filename, content, mimeType = "text/plain;charset=utf-8") {
+  if (typeof document === "undefined") return;
+
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function csvCell(value) {
+  const text = value == null ?"" : String(value);
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function buildQuestionnaireCsv({ lang, operatorInfo, answers, visibleQuestions }) {
+  const header = [
+    "question_id",
+    "dimension",
+    "question_fr",
+    "question_ar",
+    "question_tn",
+    "question_en",
+    "selected_score_0_3",
+    "selected_answer",
+    "language",
+    "operator_matricule",
+    "operator_name",
+    "station",
+    "date",
+  ];
+
+  const safeLogo = String(logoDataUrl || "").startsWith("data:image/") ?logoDataUrl : "";
+  const safeSignature = escapeHtml(evaluatorSignature || "");
+
+  const rows = visibleQuestions.map((q) => {
+    const selected = answers[q.id];
+    const optionList = q.options?.[lang] || q.options?.fr || [];
+    return [
+      q.id,
+      q.dimension,
+      q.fr,
+      q.ar,
+      q.tn,
+      q.en,
+      selected == null ?"" : scoreQuestion(q, selected),
+      selected == null ?"" : optionList[selected],
+      lang,
+      operatorInfo.matricule,
+      `${operatorInfo.firstName || ""} ${operatorInfo.lastName || ""}`.trim(),
+      operatorInfo.station,
+      operatorInfo.date,
+    ];
+  });
+
+  return [header, ...rows].map((row) => row.map(csvCell).join(";")).join("\n");
+}
+
+function buildExcelHtml({ payload, lang, answers, visibleQuestions }) {
+  const escapeHtml = (value) =>
+    String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const safeLogo = String(logoDataUrl || "").startsWith("data:image/") ? logoDataUrl : "";
+  const safeSignature = escapeHtml(evaluatorSignature || "");
+
+  const rows = visibleQuestions
+    .map((q) => {
+      const selected = answers[q.id];
+      const optionList = q.options?.[lang] || q.options?.fr || [];
+      return `
+        <tr>
+          <td>${escapeHtml(q.id)}</td>
+          <td>${escapeHtml(q.dimension)}</td>
+          <td>${escapeHtml(q.fr)}</td>
+          <td>${escapeHtml(q.ar)}</td>
+          <td>${escapeHtml(q.tn)}</td>
+          <td>${escapeHtml(q.en)}</td>
+          <td>${escapeHtml(selected == null ?"" : scoreQuestion(q, selected))}</td>
+          <td>${escapeHtml(selected == null ?"" : optionList[selected])}</td>
+        </tr>`;
+    })
+    .join("");
+
+  return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { font-family: Arial, sans-serif; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #999; padding: 8px; vertical-align: top; }
+    th { background: #eef2ff; }
+  </style>
+</head>
+<body>
+  <h2>Ergonomic questionnaire export</h2>
+  <p><strong>Operator:</strong> ${escapeHtml(payload.operatorInfo.firstName)} ${escapeHtml(payload.operatorInfo.lastName)}</p>
+  <p><strong>Score:</strong> ${escapeHtml(payload.globalScore)}/100 — ${escapeHtml(payload.level)}</p>
+  <p><strong>Generated:</strong> ${escapeHtml(payload.generated_at)}</p>
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th><th>Dimension</th><th>FR</th><th>AR</th><th>TN</th><th>EN</th><th>Score 0-3</th><th>Answer</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+</body>
+</html>`;
+}
+
+function buildQuestionnairePdfHtml({ payload, lang, answers, visibleQuestions, logoDataUrl = "", evaluatorSignature = "" }) {
+  const escapeHtml = (value) =>
+    String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const dir = lang === "ar" ? "rtl" : "ltr";
+  const title =
+    lang === "ar"
+      ?"تقرير التقييم الأرغونومي"
+      : lang === "tn"
+        ?"Rapport evaluation ergonomique"
+        : lang === "en"
+          ?"Ergonomic evaluation report"
+          : "Rapport d'évaluation ergonomique";
+
+  const safeLogo = String(logoDataUrl || "").startsWith("data:image/") ?logoDataUrl : "";
+  const safeSignature = escapeHtml(evaluatorSignature || "");
+
+  const rows = visibleQuestions
+    .map((q, index) => {
+      const selected = answers[q.id];
+      const optionList = q.options?.[lang] || q.options?.fr || [];
+      return `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(q.dimension)}</td>
+          <td>${escapeHtml(q[lang] || q.fr)}</td>
+          <td>${escapeHtml(selected == null ?"" : `${scoreQuestion(q, selected)}/3`)}</td>
+          <td>${escapeHtml(selected == null ?"" : optionList[selected])}</td>
+        </tr>`;
+    })
+    .join("");
+
+  const dimensions = (payload.dimensionScores || [])
+    .map(
+      (item) => `
+        <tr>
+          <td>${escapeHtml(item.dimension)}</td>
+          <td>${escapeHtml(item.value)}/100</td>
+        </tr>`
+    )
+    .join("");
+
+  return `<!doctype html>
+<html dir="${dir}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    body { font-family: Arial, "Segoe UI", sans-serif; color: #111827; line-height: 1.45; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 14px; }
+    .logo { max-width: 128px; max-height: 70px; object-fit: contain; }
+    .signature { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 26px; page-break-inside: avoid; }
+    .signature-box { min-height: 72px; border: 1px solid #9ca3af; border-radius: 10px; padding: 10px; }
+    h2 { font-size: 15px; margin: 20px 0 8px; }
+    .meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 14px 0; }
+    .box { border: 1px solid #d1d5db; border-radius: 10px; padding: 10px; background: #f9fafb; }
+    .score { font-size: 28px; font-weight: 800; }
+    table { border-collapse: collapse; width: 100%; margin-top: 8px; font-size: 11px; }
+    th, td { border: 1px solid #d1d5db; padding: 6px; vertical-align: top; }
+    th { background: #eef2ff; text-align: start; }
+    .footer { margin-top: 18px; font-size: 10px; color: #6b7280; }
+    @media print { .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <button class="no-print" onclick="window.print()" style="padding:10px 14px;margin-bottom:12px;border:1px solid #d1d5db;border-radius:8px;background:white;cursor:pointer;">Print / PDF</button>
+  <div class="header">
+    <div>
+      <h1>${escapeHtml(title)}</h1>
+      <div>${escapeHtml(payload.operatorInfo?.workshop || "")}</div>
+    </div>
+    ${safeLogo ?`<img class="logo" src="${safeLogo}" alt="Logo" />` : ""}
+  </div>
+  <div class="box">
+    <div class="score">${escapeHtml(payload.globalScore)}/100</div>
+    <div><strong>${escapeHtml(payload.level)}</strong></div>
+    <div>${escapeHtml(payload.generated_at)}</div>
+  </div>
+
+  <h2>${escapeHtml(lang === "ar" ?"معلومات العامل" : lang === "en" ?"Operator information" : "Informations opérateur")}</h2>
+  <div class="meta">
+    <div class="box"><strong>Nom:</strong> ${escapeHtml(payload.operatorInfo.firstName)} ${escapeHtml(payload.operatorInfo.lastName)}</div>
+    <div class="box"><strong>Matricule:</strong> ${escapeHtml(payload.operatorInfo.matricule)}</div>
+    <div class="box"><strong>Poste:</strong> ${escapeHtml(payload.operatorInfo.station)}</div>
+    <div class="box"><strong>Atelier:</strong> ${escapeHtml(payload.operatorInfo.workshop)}</div>
+  </div>
+
+  <h2>${escapeHtml(lang === "ar" ?"النتائج حسب البعد" : lang === "en" ?"Scores by dimension" : "Scores par dimension")}</h2>
+  <table>
+    <thead><tr><th>Dimension</th><th>Score</th></tr></thead>
+    <tbody>${dimensions}</tbody>
+  </table>
+
+  <h2>${escapeHtml(lang === "ar" ?"إجابات الاستبيان" : lang === "en" ?"Questionnaire answers" : "Réponses questionnaire")}</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th><th>Dimension</th><th>Question</th><th>Score 0-3</th><th>Réponse</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+
+  <div class="signature">
+    <div class="signature-box">
+      <strong>${escapeHtml(lang === "ar" ?"المقيّم" : lang === "en" ?"Evaluator" : "Évaluateur")}:</strong><br />
+      ${safeSignature}
+    </div>
+    <div class="signature-box">
+      <strong>${escapeHtml(lang === "ar" ?"الإمضاء" : lang === "en" ?"Signature" : "Signature")}:</strong>
+    </div>
+  </div>
+
+  <div class="footer">
+    Questionnaire ergonomique multilingue FR / AR / EN / TN. Ce rapport aide la prévention TMS et ne remplace pas un diagnostic médical.
+  </div>
+</body>
+</html>`;
+}
+
+function openQuestionnairePrintWindow(html) {
+  if (typeof window === "undefined") return;
+
+  const printWindow = window.open("", "_blank", "noopener,noreferrer,width=1000,height=800");
+
+  if (!printWindow) {
+    downloadQuestionnaireTextFile("rapport-questionnaire.html", html, "text/html;charset=utf-8");
+    return;
+  }
+
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+  printWindow.focus();
+}
+
+
+/* ============================================================
+   NEXT.JS SAFE WRAPPERS
+   These wrappers prevent "Element type is invalid" when this module
+   is used standalone without the original desktop shell components.
+   ============================================================ */
+
+function DesktopPageFrame({ title, subtitle, right, children }) {
+  return (
+) {
+  return {
+    border: "0",
+    borderRadius: 14,
+    padding: "10px 14px",
+    fontWeight: 900,
+    cursor: "pointer",
+    color: "#ffffff",
+    background: "linear-gradient(135deg, #2563eb, #7c3aed)",
+    boxShadow: "0 10px 24px rgba(37,99,235,0.22)",
+  };
+}
+
+function ghostButtonStyle() {
+  return {
+    border: "1px solid rgba(148, 163, 184, 0.45)",
+    borderRadius: 14,
+    padding: "10px 14px",
+    fontWeight: 900,
+    cursor: "pointer",
+    color: "#0f172a",
+    background: "rgba(255,255,255,0.86)",
+  };
+}
+
+function LegacyMultilingualQuestionnaireModule({
+  P = LIGHT,
+  operatorName = "Jouida Abir",
+  station = "Coupe textile / assemblage rideaux",
+}) {
+  const [lang, setLang] = useState("fr");
+  const [questionnaireType, setQuestionnaireType] = useState("global");
+  const [answers, setAnswers] = useState({});
+  const [operatorInfo, setOperatorInfo] = useState({
+    firstName: "Fatima",
+    lastName: "B.",
+    gender: "Femme",
+    age: 34,
+    matricule: "SBM-OP-014",
+    station,
+    workshop: "Atelier rideaux personnalisés",
+    seniority: "6 ans",
+    shift: "Matin",
+    contract: "CDI",
+    dominantHand: "Droite",
+    medicalHistory: "Douleurs poignet droit intermittentes",
+    task: "Coupe textile / assemblage rideaux",
+    date: "13/04/2026",
+  });
+
+  const [apiStatus, setApiStatus] = useState("");
+  const [logoDataUrl, setLogoDataUrl] = useState("");
+  const [evaluatorSignature, setEvaluatorSignature] = useState("");
+
+  const dict = QUESTIONNAIRE_I18N[lang] || QUESTIONNAIRE_I18N.fr;
+  const storageKey = "ergo-questionnaire-4lang-state-v1";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    try {
+      const saved = window.localStorage.getItem(storageKey);
+      if (!saved) return;
+
+      const parsed = JSON.parse(saved);
+      if (parsed.lang && QUESTIONNAIRE_I18N[parsed.lang]) setLang(parsed.lang);
+      if (parsed.questionnaireType) setQuestionnaireType(parsed.questionnaireType);
+      if (parsed.answers && typeof parsed.answers === "object") setAnswers(parsed.answers);
+      if (parsed.operatorInfo && typeof parsed.operatorInfo === "object") {
+        setOperatorInfo((prev) => ({ ...prev, ...parsed.operatorInfo }));
+      }
+      if (typeof parsed.logoDataUrl === "string") setLogoDataUrl(parsed.logoDataUrl);
+      if (typeof parsed.evaluatorSignature === "string") setEvaluatorSignature(parsed.evaluatorSignature);
+    } catch (error) {
+      console.warn("Cannot restore questionnaire localStorage state.", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    try {
+      window.localStorage.setItem(
+        storageKey,
+        JSON.stringify({ lang, questionnaireType, answers, operatorInfo, logoDataUrl, evaluatorSignature })
+      );
+    } catch (error) {
+      console.warn("Cannot save questionnaire localStorage state.", error);
+    }
+  }, [lang, questionnaireType, answers, operatorInfo, logoDataUrl, evaluatorSignature]);
+
+  const visibleQuestions = useMemo(() => {
+    if (questionnaireType === "global") return QUESTION_BANK;
+    return QUESTION_BANK.filter((q) => q.type === questionnaireType);
+  }, [questionnaireType]);
+
+  const globalScore = useMemo(() => {
+    if (!visibleQuestions.length) return 0;
+    const max = visibleQuestions.length * 3;
+    const total = visibleQuestions.reduce(
+      (sum, q) => sum + scoreQuestion(q, answers[q.id]),
+      0
+    );
+    return Math.round((total / max) * 100);
+  }, [answers, visibleQuestions]);
+
+  const level = getQuestionnaireLevel(globalScore);
+  const color = scoreColor(P, globalScore);
+
+  const dimensionScores = useMemo(() => {
+    const groups = {};
+    visibleQuestions.forEach((q) => {
+      groups[q.dimension] = groups[q.dimension] || { total: 0, count: 0 };
+      groups[q.dimension].total += scoreQuestion(q, answers[q.id]);
+      groups[q.dimension].count += 1;
+    });
+
+    return Object.entries(groups).map(([dimension, item]) => ({
+      dimension,
+      value: Math.round((item.total / Math.max(1, item.count * 3)) * 100),
+    }));
+  }, [answers, visibleQuestions]);
+const questionnaireAnalysis = useMemo(
+  () =>
+    analyzeQuestionnaireResultsAdvanced({
+      answers,
+      questions: visibleQuestions,
+      operatorInfo,
+      questionnaireType,
+    }),
+  [answers, visibleQuestions, operatorInfo, questionnaireType]
+);
+
+
+
+  function updateOperatorField(key, value) {
+    setOperatorInfo((prev) => ({
+      ...prev,
+      [key]: value,
+    }));
+  }
+
+  function getPayload() {
+    const payload = buildQuestionnairePayload({
+      lang,
+      questionnaireType,
+      operatorInfo,
+      globalScore,
+      level,
+      dict,
+      dimensionScores,
+      answers,
+      visibleQuestions,
+      questionnaireAnalysis,
+    });
+
+    return {
+      ...payload,
+      reportBranding: {
+        hasLogo: Boolean(logoDataUrl),
+        evaluatorSignature,
+      },
+    };
+  }
+
+  function exportSummary() {
+    const payload = getPayload();
+    const filename = `${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.json`;
+    downloadQuestionnaireTextFile(filename, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(JSON.stringify(payload, null, 2)).catch(() => {});
+    }
+  }
+
+  function exportCsv() {
+    const csv = "\ufeff" + buildQuestionnaireCsv({
+      lang,
+      operatorInfo,
+      answers,
+      visibleQuestions,
+    });
+    const filename = `${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.csv`;
+    downloadQuestionnaireTextFile(filename, csv, "text/csv;charset=utf-8");
+  }
+
+  function exportExcel() {
+    const payload = getPayload();
+    const html = buildExcelHtml({
+      payload,
+      lang,
+      answers,
+      visibleQuestions,
+    });
+    const filename = `${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.xls`;
+    downloadQuestionnaireTextFile(filename, html, "application/vnd.ms-excel;charset=utf-8");
+  }
+
+  function exportPdfReport() {
+    const payload = getPayload();
+    const html = buildQuestionnairePdfHtml({
+      payload,
+      lang,
+      answers,
+      visibleQuestions,
+      logoDataUrl,
+      evaluatorSignature,
+    });
+    openQuestionnairePrintWindow(html);
+  }
+
+  function clearSavedQuestionnaire() {
+    setAnswers({});
+    setApiStatus("");
+    setLogoDataUrl("");
+    setEvaluatorSignature("");
+    if (typeof window !== "undefined") {
+      window.localStorage.removeItem(storageKey);
+    }
+  }
+
+  async function submitToBackend() {
+    const payload = getPayload();
+    const validation = validateQuestionnairePayload(payload, visibleQuestions, dict, lang);
+
+    if (!validation.isValid) {
+      const message =
+        lang === "ar"
+          ?`يرجى إكمال البيانات قبل الإرسال:\n- ${validation.missingFields.join("\n- ")}`
+          : lang === "tn"
+            ?`Kammel les donnees 9bal l'envoi:\n- ${validation.missingFields.join("\n- ")}`
+            : lang === "en"
+              ?`Please complete the form before sending:\n- ${validation.missingFields.join("\n- ")}`
+              : `Veuillez compléter le formulaire avant l'envoi :\n- ${validation.missingFields.join("\n- ")}`;
+
+      setApiStatus(message);
+      alert(message);
+      return;
+    }
+
+    const endpoint =
+      typeof window !== "undefined" && window.ERGONOMICS_API_URL
+        ?window.ERGONOMICS_API_URL
+        : "/api/ergonomics/questionnaire";
+
+    try {
+      setApiStatus(lang === "en" ?"Sending..." : lang === "ar" ?"جار الإرسال..." : lang === "tn" ?"Jari l'envoi..." : "Envoi en cours...");
+
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(result?.error || `HTTP ${response.status}`);
+      }
+
+      const successMessage =
+        lang === "ar"
+          ?"تم حفظ الاستبيان بنجاح."
+          : lang === "tn"
+            ?"Questionnaire tsajel b najah."
+            : lang === "en"
+              ?"Questionnaire saved successfully."
+              : "Questionnaire enregistré avec succès.";
+
+      setApiStatus(`${successMessage} ${result?.id ?`ID: ${result.id}` : ""}`);
+      alert(successMessage);
+    } catch (error) {
+      console.error(error);
+      const failureMessage =
+        lang === "ar"
+          ?"تعذر حفظ الاستبيان. تم تنزيل نسخة JSON بدلًا من ذلك."
+          : lang === "tn"
+            ?"Ma najmnech nsajlou. Habbetna backup JSON."
+            : lang === "en"
+              ?"Could not save. A JSON backup was downloaded instead."
+              : "Enregistrement impossible. Une sauvegarde JSON a été téléchargée.";
+
+      setApiStatus(`${failureMessage} ${error.message || ""}`);
+      alert(failureMessage);
+      exportSummary();
+    }
+  }
+
+  function updateLogoFromFile(file) {
+    if (!file) {
+      setLogoDataUrl("");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      alert(lang === "en" ?"Please choose an image file." : lang === "ar" ?"يرجى اختيار صورة." : "Veuillez choisir une image.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setLogoDataUrl(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  return (
+) {
+          .ergo-questionnaire-grid {
+            grid-template-columns: 1fr !important;
+          }
+
+          .ergo-operator-fields {
+            grid-template-columns: 1fr !important;
+          }
+
+          .ergo-actions {
+            width: 100%;
+          }
+
+          .ergo-actions > * {
+            flex: 1 1 140px;
+          }
+        }
+
+        @media (max-width: 560px) {
+          .ergo-questionnaire-root {
+            gap: 12px !important;
+          }
+
+          .ergo-question-card {
+            padding: 12px !important;
+          }
+
+          .ergo-question-head {
+            flex-direction: column;
+            align-items: stretch;
+          }
+
+          .ergo-choice {
+            width: 100%;
+            border-radius: 14px !important;
+            text-align: start;
+          }
+        }
+      `}</style>
+      <div className="ergo-questionnaire-root" dir={dict.dir} style={{ display: "grid", gap: 18 }}>
+        <div className="ergo-questionnaire-grid" style={{ display: "grid", gridTemplateColumns: "0.9fr 1.1fr", gap: 18 }}>
+          <div
+            style={{
+              borderRadius: 20,
+              background: P.paper,
+              border: `1px solid ${P.border}`,
+              padding: 16,
+            }}
+          >
+            <div style={{ fontWeight: 900, color: P.ink, marginBottom: 12 }}>
+              {dict.operatorInfo}
+            </div>
+
+            <div className="ergo-operator-fields" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {Object.entries(dict.fields).map(([key, label]) => (
+                <label key={key} style={{ display: "grid", gap: 6 }}>
+                  <span style={{ color: P.muted, fontSize: 11, fontWeight: 800 }}>
+                    {label}
+                  </span>
+                  <input
+                    value={operatorInfo[key] || ""}
+                    onChange={(e) => updateOperatorField(key, e.target.value)}
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: 12,
+                      border: `1px solid ${P.border}`,
+                      background: P.card,
+                      color: P.ink,
+                      outline: "none",
+                      fontWeight: 700,
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+              <label style={{ display: "grid", gap: 6 }}>
+                <span style={{ color: P.muted, fontSize: 11, fontWeight: 800 }}>
+                  {lang === "ar" ?"شعار المؤسسة للتقرير PDF" : lang === "tn" ?"Logo mta3 l'entreprise lel PDF" : lang === "en" ?"Company logo for PDF" : "Logo entreprise pour PDF"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => updateLogoFromFile(event.target.files?.[0])}
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: 12,
+                    border: `1px solid ${P.border}`,
+                    background: P.card,
+                    color: P.ink,
+                    outline: "none",
+                    fontWeight: 700,
+                  }}
+                />
+              </label>
+
+              <label style={{ display: "grid", gap: 6 }}>
+                <span style={{ color: P.muted, fontSize: 11, fontWeight: 800 }}>
+                  {lang === "ar" ?"اسم وتوقيع المقيّم" : lang === "tn" ?"Esm w signature mta3 l'evaluateur" : lang === "en" ?"Evaluator name/signature" : "Nom/signature évaluateur"}
+                </span>
+                <input
+                  value={evaluatorSignature}
+                  onChange={(event) => setEvaluatorSignature(event.target.value)}
+                  placeholder={operatorName || "Ergonome / HSE"}
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: 12,
+                    border: `1px solid ${P.border}`,
+                    background: P.card,
+                    color: P.ink,
+                    outline: "none",
+                    fontWeight: 700,
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gap: 14 }}>
+            <div
+              style={{
+                borderRadius: 20,
+                background: P.paper,
+                border: `1px solid ${P.border}`,
+                padding: 16,
+              }}
+            >
+              <Metric
+                P={P}
+                label={dict.questionnaireType}
+                value={dict.types[questionnaireType]}
+              />
+              <Metric
+                P={P}
+                label={dict.score}
+                value={`${globalScore}/100`}
+                accent={color}
+              />
+              <Metric
+                P={P}
+                label={dict.interpretation}
+                value={dict[level]}
+                accent={color}
+              />
+
+              <div style={{ marginTop: 16 }}>
+                <DonutGauge
+                  P={P}
+                  value={globalScore}
+                  label={dict.score}
+                  color={color}
+                />
+              </div>
+            </div>
+
+            <div
+              style={{
+                borderRadius: 20,
+                background: P.paper,
+                border: `1px solid ${P.border}`,
+                padding: 16,
+              }}
+            >
+              <div style={{ fontWeight: 900, color: P.ink, marginBottom: 12 }}>
+                {dict.dimensionScore}
+              </div>
+
+              <div style={{ display: "grid", gap: 10 }}>
+                {dimensionScores.map((item) => (
+                  <div key={item.dimension}>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        color: P.muted,
+                        fontSize: 12,
+                        marginBottom: 6,
+                      }}
+                    >
+                      <span>{item.dimension}</span>
+                      <strong style={{ color: scoreColor(P, item.value) }}>
+                        {item.value}/100
+                      </strong>
+                    </div>
+                    <div
+                      style={{
+                        height: 10,
+                        background: P.oliveSoft,
+                        borderRadius: 999,
+                        overflow: "clip",
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: `${item.value}%`,
+                          height: "100%",
+                          background: scoreColor(P, item.value),
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            borderRadius: 18,
+            background: P.paper,
+            border: `1px solid ${P.border}`,
+            padding: 14,
+            color: P.ink,
+          }}
+        >
+          <div style={{ fontWeight: 900, marginBottom: 6 }}>{dict.scaleTitle}</div>
+          <div style={{ color: P.muted, fontSize: 13, fontWeight: 700 }}>
+            {dict.scaleHelp}
+          </div>
+        </div>
+
+        {apiStatus ?(
+          <div
+            style={{
+              borderRadius: 14,
+              background: P.card,
+              border: `1px solid ${P.border}`,
+              padding: 12,
+              color: P.ink,
+              whiteSpace: "pre-wrap",
+              fontWeight: 700,
+            }}
+          >
+            {apiStatus}
+          </div>
+        ) : null}
+
+        <div style={{ display: "grid", gap: 10 }}>
+          {visibleQuestions.map((q, index) => {
+            const optionList = q.options[lang] || q.options.fr;
+            const selected = answers[q.id];
+
+            return (
+) {
+  const [inputs, setInputs] = useState({
+    operators: 32,
+    monthlyAbsenceDays: 18,
+    dailyCostTnd: 85,
+    interventionCostTnd: 4500,
+    expectedReductionPercent: 28,
+    productivityGainPercent: 6,
+    monthlyProductionValueTnd: 42000,
+  });
+
+  const roi = useMemo(() => {
+    const absenceCost =
+      Number(inputs.monthlyAbsenceDays || 0) *
+      Number(inputs.dailyCostTnd || 0);
+
+    const reductionSaving =
+      absenceCost *
+      (Number(inputs.expectedReductionPercent || 0) / 100);
+
+    const productivityGain =
+      Number(inputs.monthlyProductionValueTnd || 0) *
+      (Number(inputs.productivityGainPercent || 0) / 100);
+
+    const monthlySaving = reductionSaving + productivityGain;
+    const annualSaving = monthlySaving * 12;
+    const investment = Number(inputs.interventionCostTnd || 0);
+    const roiPercent = investment > 0 ?Math.round(((annualSaving - investment) / investment) * 100) : 0;
+    const paybackMonths = monthlySaving > 0 ?investment / monthlySaving : 0;
+
+    return {
+      absenceCost,
+      reductionSaving,
+      productivityGain,
+      monthlySaving,
+      annualSaving,
+      roiPercent,
+      paybackMonths,
+    };
+  }, [inputs]);
+
+  function updateInput(key, value) {
+    setInputs((prev) => ({
+      ...prev,
+      [key]: Number(value || 0),
+    }));
+  }
+
+  const fields = [
+    ["operators", "Nombre d'opératrices"],
+    ["monthlyAbsenceDays", "Jours d'absence / mois"],
+    ["dailyCostTnd", "Coût journalier estimé TND"],
+    ["interventionCostTnd", "Coût intervention TND"],
+    ["expectedReductionPercent", "Réduction attendue absence %"],
+    ["productivityGainPercent", "Gain productivité %"],
+    ["monthlyProductionValueTnd", "Valeur production mensuelle TND"],
+  ];
+
+  function updateLogoFromFile(file) {
+    if (!file) {
+      setLogoDataUrl("");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      alert(lang === "en" ?"Please choose an image file." : lang === "ar" ?"يرجى اختيار صورة." : "Veuillez choisir une image.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setLogoDataUrl(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  return (
+) {
+  const standards = [
+    {
+      name: "ISO 11226",
+      title: "Postures statiques",
+      status: "À surveiller",
+      score: 68,
+      note: "Flexion du tronc et maintien prolongé possibles selon poste.",
+    },
+    {
+      name: "ISO 11228",
+      title: "Manutention manuelle",
+      status: "Partiel",
+      score: 54,
+      note: "Données poids/fréquence nécessaires pour calcul robuste.",
+    },
+    {
+      name: "RULA / REBA",
+      title: "Postures membres supérieurs",
+      status: "Critique",
+      score: 82,
+      note: "Poignets, épaules et tronc en priorité.",
+    },
+    {
+      name: "OCRA",
+      title: "Répétitivité",
+      status: "Élevé",
+      score: 76,
+      note: "Fréquence gestes fins et récupération à objectiver.",
+    },
+  ];
+
+  function updateLogoFromFile(file) {
+    if (!file) {
+      setLogoDataUrl("");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      alert(lang === "en" ?"Please choose an image file." : lang === "ar" ?"يرجى اختيار صورة." : "Veuillez choisir une image.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setLogoDataUrl(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  return (
+) {
+  const prioritiesList = Array.isArray(priorities) && priorities.length ? priorities : [
+    "Réduire la déviation du poignet par adaptation hauteur/outils.",
+    "Limiter la flexion du tronc par rapprochement matière et rehausse du plan.",
+    "Introduire micro-pauses actives et rotation contrôlée.",
+    "Documenter le prescrit/réel pour objectiver les écarts de cadence et qualité.",
+  ];
+
+  function updateLogoFromFile(file) {
+    if (!file) {
+      setLogoDataUrl("");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      alert(lang === "en" ?"Please choose an image file." : lang === "ar" ?"يرجى اختيار صورة." : "Veuillez choisir une image.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => setLogoDataUrl(String(reader.result || ""));
+    reader.readAsDataURL(file);
+  }
+
+  return (
+) {
+  const palette = {
+    paper: P.paper || "rgba(255,255,255,0.05)",
+    border: P.border || "rgba(255,255,255,0.12)",
+    ink: P.ink || "rgba(255,255,255,0.92)",
+    muted: P.muted || "rgba(255,255,255,0.62)",
+    electric: P.electric || "#d7ff36",
+    ok: P.ok || "#22c55e",
+    warn: P.warn || "#f59e0b",
+    danger: P.danger || "#ef4444",
+  };
+
+  const rows = items.length
+    ? items
+    : [
+        { axis: "Validity", score: data.validity ?? 88, note: "Protocol aligned with ergonomic evidence." },
+        { axis: "Reliability", score: data.reliability ?? 84, note: "Repeatable scoring and stable interpretation." },
+        { axis: "Traceability", score: data.traceability ?? 91, note: "Observable evidence, timestamps and decision logic." },
+        { axis: "Actionability", score: data.actionability ?? 86, note: "Clear prevention roadmap and operational priority." },
+      ];
+
+  return (
+) {
+  const palette = {
+    paper: P.paper || "rgba(255,255,255,0.05)",
+    border: P.border || "rgba(255,255,255,0.12)",
+    ink: P.ink || "rgba(255,255,255,0.92)",
+    muted: P.muted || "rgba(255,255,255,0.62)",
+    electric: P.electric || "#d7ff36",
+  };
+
+  const list = media.length ?media : visuals.length ?visuals : [
+    { label: "Video evidence", type: "Motion capture", status: "Ready" },
+    { label: "Posture overlay", type: "Biomechanical map", status: "Ready" },
+    { label: "Prescrit/Reel comparison", type: "Timeline evidence", status: "Ready" },
+  ];
+
+  return (
+) {
+  const palette = {
+    paper: P.paper || "rgba(255,255,255,0.05)",
+    border: P.border || "rgba(255,255,255,0.12)",
+    ink: P.ink || "rgba(255,255,255,0.92)",
+    muted: P.muted || "rgba(255,255,255,0.62)",
+    electric: P.electric || "#d7ff36",
+    warn: P.warn || "#f59e0b",
+  };
+
+  const rows = evidence.length ?evidence : items.length ?items : [
+    { title: "Cutting table", detail: "Large textile handling, trunk flexion, shoulder elevation.", level: "High" },
+    { title: "Sewing precision", detail: "Static sitting, wrist deviation and repetitive fine motor load.", level: "Moderate" },
+    { title: "Ironing station", detail: "Standing posture, repeated upper-limb movements and heat exposure.", level: "High" },
+    { title: "Packaging", detail: "Handling, reach distance and cadence variability.", level: "Moderate" },
+  ];
+
+  return (
+) {
+  const palette = {
+    paper: P.paper || "rgba(255,255,255,0.05)",
+    border: P.border || "rgba(255,255,255,0.12)",
+    ink: P.ink || "rgba(255,255,255,0.92)",
+    muted: P.muted || "rgba(255,255,255,0.62)",
+    ok: P.ok || "#22c55e",
+    electric: P.electric || "#d7ff36",
+  };
+
+  const rows = checks.length ?checks : [
+    "Timestamped observation",
+    "Prescribed vs real-work comparison",
+    "Segmental posture scoring",
+    "Risk interpretation traceability",
+    "Prevention recommendation audit trail",
+  ];
+
+  return (
+
+
+  </div>
+</div>
+
+
+
+    <div style={{ border: `1px solid ${palette.border}`, background: palette.paper, borderRadius: 22, padding: 18 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <div style={{ color: palette.ink, fontSize: 20, fontWeight: 900 }}>Reliability Protocol Panel</div>
+          <div style={{ color: palette.muted, marginTop: 4 }}>
+            Methodological safeguards for robust ergonomic interpretation.
+          </div>
+        </div>
+        <div style={{ color: palette.electric, fontWeight: 900 }}>
+          {protocol.status || "CONTROLLED"}
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
+        {rows.map((item, index) => (
+          <div key={index} style={{ display: "flex", gap: 10, alignItems: "center", border: `1px solid ${palette.border}`, borderRadius: 14, padding: 11 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 999, background: palette.ok, boxShadow: `0 0 14px ${palette.ok}` }} />
+            <span style={{ color: palette.ink, fontWeight: 750 }}>{typeof item === "string" ?item : item.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export { ScientificEvaluationMatrix, ScientificMediaDemoLab, TextileEvidenceGrid, ReliabilityProtocolPanel };
+
+
+
+
+
+
+
+
+
+
+
+
+

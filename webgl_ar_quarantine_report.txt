@@ -1,0 +1,95 @@
+﻿=== ErgoAI AR/WebGL quarantine report 20260507_133326 ===
+
+[D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.backup.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.backup.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.before-rps-tn-direct.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.before-rps-tn-direct.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.jsx.before-mojibake-fix.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.jsx.before-mojibake-fix.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.jsx.encoding-backup.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\.backup-ergo\ergo-components-primary.jsx.encoding-backup.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ar-ergonomics\page.jsx] Disabled import: WebARPostureCoach
+[D:\ErgoAI_TMS\cockpit\app\ar-ergonomics\page.jsx] PATCHED. Backup: D:\ErgoAI_TMS\cockpit\app\ar-ergonomics\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\env-risk-cartography\page.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\env-risk-cartography\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\quality-governance-intelligence\page.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\quality-governance-intelligence\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\tms-multisource-env\page.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\tms-multisource-env\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\webar-devices\page.jsx] Disabled import: WebARExternalDevicesHub
+[D:\ErgoAI_TMS\cockpit\app\webar-devices\page.jsx] PATCHED. Backup: D:\ErgoAI_TMS\cockpit\app\webar-devices\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\webar-tms\page.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\webar-tms\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\DesktopAppClient.jsx] Disabled import: VideoEvidenceDashboard
+[D:\ErgoAI_TMS\cockpit\app\DesktopAppClient.jsx] Disabled import: PrescritReelDashboardPage
+[D:\ErgoAI_TMS\cockpit\app\DesktopAppClient.jsx] PATCHED. Backup: D:\ErgoAI_TMS\cockpit\app\DesktopAppClient.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-exports.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-exports.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-logo-fix.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-logo-fix.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-remove-safe-patch.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-remove-safe-patch.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-scientific-fallbacks.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\ergo-components-primary.jsx.backup-before-scientific-fallbacks.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\app\page.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\app\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-dedup.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-dedup.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-encoding-fix.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-encoding-fix.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-questionnaireAnalysis-fix.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\backups\jsx-backups\ergo-components-primary.before-questionnaireAnalysis-fix.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_internal.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_internal.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_module_internal.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_module_internal.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_nosimd_internal.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\public\mediapipe\wasm\vision_wasm_nosimd_internal.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\app\ar-ergonomics\page.jsx] Disabled import: WebARPostureCoach
+[D:\ErgoAI_TMS\cockpit\src\app\ar-ergonomics\page.jsx] PATCHED. Backup: D:\ErgoAI_TMS\cockpit\src\app\ar-ergonomics\page.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\components\hologram\HologramRiskViewer.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\components\hologram\HologramRiskViewer.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\components\ARWebGLSafeFallback.jsx] PATCHED. Backup: D:\ErgoAI_TMS\cockpit\src\components\ARWebGLSafeFallback.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\components\ErgoAISectionsMenuBridge.jsx] Contains AR title but no direct component import detected. Manual wrapper may be needed.
+[D:\ErgoAI_TMS\cockpit\src\components\ErgoAISectionsMenuBridge.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\components\ErgoAISectionsMenuBridge.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\components\WebGLFallbackPanel.jsx] Contains AR title but no direct component import detected. Manual wrapper may be needed.
+[D:\ErgoAI_TMS\cockpit\src\components\WebGLFallbackPanel.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\components\WebGLFallbackPanel.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\ar-ergonomics\SophiaRetargeting.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\ar-ergonomics\SophiaRetargeting.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\ar-ergonomics\WebARPostureCoach.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\ar-ergonomics\WebARPostureCoach.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\ar360-workenv\AR360WorkEnvironmentAnalyzer.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\ar360-workenv\AR360WorkEnvironmentAnalyzer.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\pose-detection\MediaPipeTMSPoseEngine.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\pose-detection\MediaPipeTMSPoseEngine.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\video-tms\MediaPipeScientificMotionEngine.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\video-tms\MediaPipeScientificMotionEngine.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\video-tms\VideoTMSUploadAnalyzer.backup_20260507_122718.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\video-tms\VideoTMSUploadAnalyzer.backup_20260507_122718.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\video-tms\VideoTMSUploadAnalyzer.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\video-tms\VideoTMSUploadAnalyzer.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\webar\WebARExternalDevicesHub.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\webar\WebARExternalDevicesHub.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\exportUtils.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\exportUtils.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\UltraTMSScientificRoadmap.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\UltraTMSScientificRoadmap.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\webarTheme.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\webarTheme.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\WebARTMSAnalyzer.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\modules\webar-tms\WebARTMSAnalyzer.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\src\utils\webglSafe.js] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\src\utils\webglSafe.js.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\PremiumDataTools.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\PremiumDataTools.jsx.backup_webgl_20260507_133326
+
+[D:\ErgoAI_TMS\cockpit\PremiumOliveCharts.jsx] scanned, no automatic patch applied. Backup: D:\ErgoAI_TMS\cockpit\PremiumOliveCharts.jsx.backup_webgl_20260507_133326
+

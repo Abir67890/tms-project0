@@ -1,0 +1,358 @@
+﻿"use client";
+
+import React, { useMemo, useState } from "react";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://127.0.0.1:8000";
+
+export default function AIVisionTMSPage() {
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const bestScore = result?.summary?.best_global_tms_score ?? 0;
+
+  const riskLabel = useMemo(() => {
+    if (bestScore < 30) return "Faible";
+    if (bestScore < 55) return "Modéré";
+    if (bestScore < 75) return "Élevé";
+    return "Critique";
+  }, [bestScore]);
+
+  async function handleAnalyze() {
+    if (!file) {
+      setError("Veuillez choisir une image ou une frame vidéo.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setResult(null);
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+
+      const res = await fetch(`${API_BASE}/api/v1/vision-ai/analyze-frame`, {
+        method: "POST",
+        body: form,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Erreur serveur: ${res.status}`);
+      }
+
+      const data = await res.json();
+      setResult(data);
+    } catch (err) {
+      setError(err.message || "Erreur inconnue.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function handleFileChange(e) {
+    const selected = e.target.files?.[0];
+    setFile(selected || null);
+    setResult(null);
+    setError("");
+
+    if (selected) {
+      setPreview(URL.createObjectURL(selected));
+    } else {
+      setPreview("");
+    }
+  }
+
+  return (
+    <main style={styles.page}>
+      <section style={styles.hero}>
+        <div>
+          <p style={styles.kicker}>ErgoAI_TMS · YOLO + MMPose</p>
+          <h1 style={styles.title}>
+            Analyse vision IA pour posture, objets et risque TMS
+          </h1>
+          <p style={styles.subtitle}>
+            YOLO détecte les personnes, outils et zones de travail. MMPose extrait
+            les articulations. ErgoAI calcule ensuite les angles, asymétries,
+            inclinaisons et scores TMS.
+          </p>
+        </div>
+
+        <div style={styles.scoreCard}>
+          <span style={styles.scoreLabel}>Score TMS global</span>
+          <strong style={styles.scoreValue}>{bestScore}/100</strong>
+          <span style={styles.riskBadge}>{riskLabel}</span>
+        </div>
+      </section>
+
+      <section style={styles.grid}>
+        <div style={styles.card}>
+          <h2 style={styles.cardTitle}>1. Importer une frame</h2>
+
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleFileChange}
+            style={styles.input}
+          />
+
+          {preview ? (
+            <div style={styles.previewWrap}>
+              <img src={preview} alt="Frame analysée" style={styles.preview} />
+            </div>
+          ) : (
+            <div style={styles.emptyPreview}>
+              Aucune image sélectionnée
+            </div>
+          )}
+
+          <button onClick={handleAnalyze} disabled={busy} style={styles.button}>
+            {busy ? "Analyse en cours..." : "Analyser avec YOLO + MMPose"}
+          </button>
+
+          {error ? <p style={styles.error}>{error}</p> : null}
+        </div>
+
+        <div style={styles.card}>
+          <h2 style={styles.cardTitle}>2. Résultats IA</h2>
+
+          {!result ? (
+            <p style={styles.muted}>
+              Les résultats apparaîtront ici : objets détectés, articulations,
+              inclinaison du tronc, asymétrie des bras et interprétation TMS.
+            </p>
+          ) : (
+            <div style={styles.results}>
+              <Metric
+                label="Personnes détectées"
+                value={result.summary?.persons_detected_by_pose ?? 0}
+              />
+              <Metric
+                label="Objets détectés"
+                value={result.summary?.objects_detected_by_yolo ?? 0}
+              />
+              <Metric
+                label="Score TMS"
+                value={`${result.summary?.best_global_tms_score ?? 0}/100`}
+              />
+
+              <h3 style={styles.sectionTitle}>Objets YOLO</h3>
+              <div style={styles.chips}>
+                {(result.detections || []).slice(0, 12).map((d, i) => (
+                  <span key={`${d.label}-${i}`} style={styles.chip}>
+                    {d.label} · {Math.round((d.confidence || 0) * 100)}%
+                  </span>
+                ))}
+              </div>
+
+              <h3 style={styles.sectionTitle}>Ergonomie MMPose</h3>
+              {(result.ergonomics || []).map((item) => {
+                const m = item.metrics;
+
+                if (!m?.valid) {
+                  return (
+                    <p key={item.person_index} style={styles.error}>
+                      Personne {item.person_index + 1}: {m?.reason}
+                    </p>
+                  );
+                }
+
+                return (
+                  <div key={item.person_index} style={styles.ergoBox}>
+                    <strong>Personne {item.person_index + 1}</strong>
+                    <p>Tronc : {m.trunk_inclination_deg}°</p>
+                    <p>Coude gauche : {m.left_elbow_angle_deg}°</p>
+                    <p>Coude droit : {m.right_elbow_angle_deg}°</p>
+                    <p>Asymétrie : {m.elbow_asymmetry_deg}°</p>
+                    <p style={styles.interpretation}>{m.interpretation}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Metric({ label, value }) {
+  return (
+    <div style={styles.metric}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    padding: "32px",
+    background:
+      "radial-gradient(circle at top left, rgba(38, 198, 218, 0.16), transparent 32%), #07111f",
+    color: "#eaf6ff",
+    fontFamily:
+      "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+  },
+  hero: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) 260px",
+    gap: "24px",
+    alignItems: "stretch",
+    marginBottom: "24px",
+  },
+  kicker: {
+    margin: 0,
+    color: "#6ee7f9",
+    letterSpacing: "0.12em",
+    textTransform: "uppercase",
+    fontSize: "12px",
+    fontWeight: 800,
+  },
+  title: {
+    margin: "10px 0",
+    fontSize: "clamp(32px, 4vw, 58px)",
+    lineHeight: 1,
+  },
+  subtitle: {
+    maxWidth: "860px",
+    color: "#b9c7d8",
+    fontSize: "16px",
+    lineHeight: 1.7,
+  },
+  scoreCard: {
+    border: "1px solid rgba(255,255,255,0.12)",
+    borderRadius: "28px",
+    padding: "24px",
+    background: "rgba(255,255,255,0.07)",
+    boxShadow: "0 24px 80px rgba(0,0,0,0.35)",
+  },
+  scoreLabel: {
+    display: "block",
+    color: "#9fb1c8",
+    fontSize: "13px",
+  },
+  scoreValue: {
+    display: "block",
+    marginTop: "12px",
+    fontSize: "44px",
+  },
+  riskBadge: {
+    display: "inline-block",
+    marginTop: "12px",
+    padding: "8px 12px",
+    borderRadius: "999px",
+    background: "rgba(110,231,249,0.14)",
+    color: "#8be9ff",
+    fontWeight: 800,
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "minmax(320px, 0.95fr) minmax(320px, 1.05fr)",
+    gap: "24px",
+  },
+  card: {
+    border: "1px solid rgba(255,255,255,0.12)",
+    borderRadius: "28px",
+    padding: "22px",
+    background: "rgba(8, 20, 35, 0.82)",
+    boxShadow: "0 20px 60px rgba(0,0,0,0.28)",
+  },
+  cardTitle: {
+    marginTop: 0,
+    fontSize: "22px",
+  },
+  input: {
+    width: "100%",
+    padding: "14px",
+    borderRadius: "16px",
+    border: "1px solid rgba(255,255,255,0.14)",
+    background: "rgba(255,255,255,0.06)",
+    color: "#eaf6ff",
+  },
+  previewWrap: {
+    marginTop: "16px",
+    borderRadius: "22px",
+    overflow: "hidden",
+    border: "1px solid rgba(255,255,255,0.12)",
+  },
+  preview: {
+    display: "block",
+    width: "100%",
+    maxHeight: "480px",
+    objectFit: "contain",
+    background: "#020617",
+  },
+  emptyPreview: {
+    marginTop: "16px",
+    height: "280px",
+    display: "grid",
+    placeItems: "center",
+    borderRadius: "22px",
+    border: "1px dashed rgba(255,255,255,0.18)",
+    color: "#8da0b8",
+  },
+  button: {
+    marginTop: "18px",
+    width: "100%",
+    border: "none",
+    borderRadius: "18px",
+    padding: "15px 18px",
+    background: "linear-gradient(135deg, #6ee7f9, #a78bfa)",
+    color: "#06111f",
+    fontWeight: 900,
+    cursor: "pointer",
+  },
+  error: {
+    color: "#fecaca",
+    marginTop: "12px",
+  },
+  muted: {
+    color: "#9fb1c8",
+    lineHeight: 1.7,
+  },
+  results: {
+    display: "grid",
+    gap: "14px",
+  },
+  metric: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "14px",
+    borderRadius: "18px",
+    background: "rgba(255,255,255,0.06)",
+    border: "1px solid rgba(255,255,255,0.08)",
+  },
+  sectionTitle: {
+    margin: "14px 0 4px",
+    color: "#dff9ff",
+  },
+  chips: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "8px",
+  },
+  chip: {
+    padding: "8px 10px",
+    borderRadius: "999px",
+    background: "rgba(255,255,255,0.08)",
+    color: "#dbeafe",
+    fontSize: "13px",
+  },
+  ergoBox: {
+    padding: "16px",
+    borderRadius: "20px",
+    background: "rgba(110,231,249,0.08)",
+    border: "1px solid rgba(110,231,249,0.16)",
+  },
+  interpretation: {
+    color: "#bae6fd",
+    fontWeight: 700,
+  },
+};

@@ -1,0 +1,7 @@
+"use client";
+
+import EnvRiskCartographyPage from "../env-risk-cartography/page";
+
+export default function TMSMultiSourceEnvironmentPage() {
+  return <EnvRiskCartographyPage />;
+}

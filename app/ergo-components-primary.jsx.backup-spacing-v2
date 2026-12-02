@@ -1,0 +1,4532 @@
+﻿"use client";;;
+import { useEffect, useMemo, useState } from "react";
+functionnormalizeExecutiveAnalysis(input){
+const root =input||{};
+
+const analysisBlock =root.analysis||root.result||root.upload||{};
+const summary =
+analysisBlock.scientific_summary||
+root.scientific_summary||
+root.analysis?.scientific_summary||
+root.result?.scientific_summary||
+root.upload?.scientific_summary||
+{};
+
+const result =
+analysisBlock.result||
+root.analysis?.result||
+root.result?.result||
+root.upload?.result||
+root.result||
+{};
+
+const analysisId =
+root.analysis_id||
+root.analysis?.analysis_id||
+root.result?.analysis_id||
+root.upload?.analysis_id||
+"-";
+
+const rula =Number(summary.rula_score??result.rula_score??0);
+const reba =Number(summary.reba_score??result.reba_score??0);
+const ocra =Number(summary.ocra_score??result.ocra_score??0);
+const frames =Number(result.frames??summary.frames??0);
+const duration =Number(result.duration_sec??summary.duration_sec??0);
+const frequency =Number(result.frequency_per_min??summary.frequency_per_min??0);
+const confidence =Number(summary.confidence_index??result.confidence_index??0);
+const fatigue =Number(summary.fatigue_index??result.fatigue_index??0);
+
+const risk =
+summary.risk||
+result.risk||
+summary.risk_band||
+result.risk_band||
+"UNKNOWN";
+
+const heatmap =summary.heatmap||result.heatmap||{};
+const topSegments =summary.top_segments||[];
+
+const composite =
+Number(summary.global_risk_score??0)||
+Math.round(((rula/7)*35+(reba/15)*35+(fatigue/100)*30)*10)/10;
+
+return {
+analysisId,
+risk,
+riskBand:summary.risk_band||risk,
+currentClassification:risk,
+composite,
+deepRisk:Math.round(Math.max(composite,confidence,fatigue)),
+rula,
+reba,
+ocra,
+frames,
+duration,
+frequency,
+confidence,
+fatigue,
+heatmap,
+topSegments,
+pdfReportUrl:
+root.pdf_report_url||
+(analysisBlock.pdf_report?`http://127.0.0.1:8000${analysisBlock.pdf_report}`:null),
+};
+}
+/*============================================================
+THEMEPALETTES
+============================================================*/
+
+const LIGHT ={
+bg:"#e9e6df",
+paper:"#f6f4ef",
+card:"#fbfaf7",
+ink:"#2f3328",
+muted:"#7e8572",
+olive:"#4b5a22",
+oliveSoft:"#dde3cf",
+border:"#d8d3c8",
+accent:"#8fa36a",
+danger:"#b34135",
+warn:"#b58b2a",
+ok:"#3f7a45",
+shadow:"012px28pxrgba(49,53,36,0.07)",
+glass:"rgba(255,255,255,0.06)",
+glassStrong:"rgba(255,255,255,0.10)",
+laser:"rgba(125,211,252,0.18)",
+fog:"rgba(148,163,184,0.08)",
+amber:"#ffb347",
+electric:"#7dd3fc",
+royal:"#a78bfa",
+metal:"#cbd5e1",
+deepShadow:"024px70pxrgba(0,0,0,0.22)",
+bloom:"0028pxrgba(125,211,252,0.22)",
+panelGlow:"0036pxrgba(167,139,250,0.14)",
+};
+
+const DARK ={
+bg:"#161811",
+paper:"#1c2017",
+card:"#21261c",
+ink:"#f3f1e8",
+muted:"#b2baa1",
+olive:"#9fb37a",
+oliveSoft:"#313826",
+border:"#39412f",
+accent:"#80955d",
+danger:"#d97b70",
+warn:"#d8b35d",
+ok:"#83bb88",
+shadow:"012px28pxrgba(0,0,0,0.24)",
+glass:"rgba(255,255,255,0.06)",
+glassStrong:"rgba(255,255,255,0.10)",
+laser:"rgba(125,211,252,0.18)",
+fog:"rgba(148,163,184,0.08)",
+amber:"#ffb347",
+electric:"#7dd3fc",
+royal:"#a78bfa",
+metal:"#cbd5e1",
+deepShadow:"024px70pxrgba(0,0,0,0.22)",
+bloom:"0028pxrgba(125,211,252,0.22)",
+panelGlow:"0036pxrgba(167,139,250,0.14)",
+};
+
+/*============================================================
+ICONS
+============================================================*/
+
+const icon =(d)=>(
+<svgwidth="18"height="18"viewBox="002424"fill="none">
+<path
+d={d}
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+/>
+</svg>
+);
+
+const IconShield =()=>icon("M123L196V11C191615.5201221C8.520516511V6L123Z");
+const IconBolt =()=>icon("M132L613H11L1022L1810H13L132Z");
+const IconStar =()=>icon("M123L14.98.86L219.75L16.514.13L17.5620.25L1217.33L6.4420.25L7.514.13L39.75L9.18.86L123Z");
+const IconMoon =()=>icon("M2015.5A8.58.50118.54A770002015.5Z");
+const IconClock =()=>icon("M128V12L1514M124A880101220A88000124Z");
+const IconPlus =()=>icon("M125V19M512H19");
+const IconCompare =()=>icon("M74V20M174V20M98H15M912H15M916H15");
+const IconRefresh =()=>icon("M2011A880006.35.3L48M44V8H8M413A8800017.718.7L2016M1616H20V20");
+const IconSearch =()=>icon("M2020L16.216.2M1117.5A6.56.5010114A6.56.50001117.5Z");
+const IconDownload =()=>icon("M124V15M811L1215L1611M420H20");
+const IconCopy =()=>icon("M99H17C18.19199.91911V17C1918.118.1191719H11C9.919918.1917V9ZM55H13C14.15155.9157V9H9V15H7C5.915514.1513V5Z");
+const IconChecklist =()=>icon("M911L1113L159M44H20V20H4V4Z");
+const IconTarget =()=>icon("M124A880101220A88000124ZM128A440101216A44000128Z");
+const IconLayers =()=>icon("M124L208L1212L48L124ZM412L1216L2012M416L1220L2016");
+const IconNav =()=>icon("M512H19M136L1912L1318");
+const IconSun =()=>icon("M128A440101216A44000128ZM122V5M1219V22M212H5M1912H22");
+const IconExpand =()=>icon("M93H3V9M153H21V9M2115V21H15M921H3V15");
+const IconClose =()=>icon("M66L1818M186L618");
+
+const IconChart =()=>(
+<svgwidth="18"height="18"viewBox="002424"fill="none">
+<pathd="M419H20"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M716V10"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M1216V6"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M1716V12"stroke="currentColor"strokeWidth="1.8"/>
+</svg>
+);
+
+const IconBody =()=>(
+<svgwidth="18"height="18"viewBox="002424"fill="none">
+<circlecx="12"cy="5"r="2.5"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M128V14"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M811L129L1611"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M1021L1214L1421"stroke="currentColor"strokeWidth="1.8"/>
+</svg>
+);
+
+const IconFile =()=>(
+<svgwidth="18"height="18"viewBox="002424"fill="none">
+<path
+d="M83H14L198V21H8C6.921620.1619V5C63.96.9383Z"
+stroke="currentColor"
+strokeWidth="1.8"
+/>
+<pathd="M143V8H19"stroke="currentColor"strokeWidth="1.8"/>
+</svg>
+);
+
+const IconImage =()=>(
+<svgwidth="18"height="18"viewBox="002424"fill="none">
+<rectx="3"y="5"width="18"height="14"rx="2"stroke="currentColor"strokeWidth="1.8"/>
+<circlecx="8"cy="10"r="1.5"stroke="currentColor"strokeWidth="1.8"/>
+<pathd="M2116L15.511L1016L7.514L318"stroke="currentColor"strokeWidth="1.8"/>
+</svg>
+);
+
+/*============================================================
+HELPERS
+============================================================*/
+
+functionscoreColor(P,v){
+const n =Number(v||0);
+if (n>=80)return P.danger;
+if (n>=50)return P.warn;
+return P.ok;
+}
+
+functiongetRiskColor(P,risk){
+if (risk==="VERYHIGH"||risk==="CRITICAL")return P.danger;
+if (risk==="HIGH")return"#d65d42";
+if (risk==="MEDIUM"||risk==="MODERATE")return P.warn;
+return P.ok;
+}
+
+functiongetRiskRank(risk){
+const m ={LOW:1,MEDIUM:2,MODERATE:2,HIGH:3,"VERYHIGH":4,CRITICAL:5};
+return m[risk]||0;
+}
+
+functionclamp(n,min,max){
+return Math.max(min,Math.min(max,Number(n||0)));
+}
+
+functionlayerStyle(P,depth=1,accent=""){
+const translateY =depth*6;
+const translateX =depth*2;
+const blur =depth===1?18:depth===2?14:10;
+
+return {
+position:"relative",
+background:depth===1?P.glassStrong:P.glass,
+border:`1pxsolid${accent||P.border}`,
+backdropFilter:`blur(${blur}px)`,
+WebkitBackdropFilter:`blur(${blur}px)`,
+boxShadow:`${P.deepShadow},${accent?`0024px${accent}22`:P.bloom}`,
+transform:`translate3d(${translateX}px,${translateY}px,0)`,
+overflow:"hidden",
+};
+}
+
+functionholographicTextStyle(P,color=""){
+return {
+color:color||P.ink,
+textShadow:`0010px${color||P.electric}33,0022px${color||P.electric}18`,
+letterSpacing:"0.02em",
+};
+}
+
+functionmonoMetricStyle(P,color=""){
+return {
+fontFamily:'ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"LiberationMono",monospace',
+color:color||P.ink,
+textShadow:`0010px${color||P.electric}22`,
+};
+}
+
+functionkineticParticleGradient(P,riskLevel="LOW"){
+if (riskLevel==="VERYHIGH"||riskLevel==="CRITICAL"){
+return `linear-gradient(90deg,${P.amber},${P.danger},${P.royal})`;
+}
+if (riskLevel==="HIGH"){
+return `linear-gradient(90deg,${P.warn},${P.amber},${P.royal})`;
+}
+return `linear-gradient(90deg,${P.electric},${P.accent},${P.ok})`;
+}
+
+/*============================================================
+BASECOMPONENTS
+============================================================*/
+
+function Card({P,title,subtitle,icon,children,style={},right}){
+return (
+<div
+style={{
+background:P.card,
+border:`1pxsolid${P.border}`,
+borderRadius:28,
+padding:20,
+boxShadow:P.shadow,
+...style,
+}}
+>
+<div
+style={{
+marginBottom:14,
+display:"flex",
+alignItems:"center",
+justifyContent:"space-between",
+gap:10,
+flexWrap:"wrap",
+}}
+>
+<divstyle={{display:"flex",alignItems:"center",gap:10}}>
+{icon?(
+<div
+style={{
+width:36,
+height:36,
+borderRadius:12,
+display:"flex",
+alignItems:"center",
+justifyContent:"center",
+background:P.oliveSoft,
+color:P.olive,
+}}
+>
+{icon}
+</div>
+):null}
+<div>
+<h3style={{margin:0,fontSize:20,color:P.ink}}>{title}</h3>
+{subtitle?<divstyle={{color:P.muted,fontSize:13,marginTop:4}}>{subtitle}</div>:null}
+</div>
+</div>
+{right||null}
+</div>
+{children}
+</div>
+);
+}
+
+function KPI({P,title,value,color,helper}){
+return (
+<divstyle={{borderRadius:22,padding:18,background:P.paper,border:`1pxsolid${P.border}`,minHeight:118}}>
+<divstyle={{color:P.muted,fontSize:13,...monoMetricStyle(P,P.metal)}}>{title}</div>
+<divstyle={{fontSize:30,fontWeight:800,marginTop:10,color,...monoMetricStyle(P,color)}}>{value}</div>
+{helper?<divstyle={{color:P.muted,fontSize:12,marginTop:8}}>{helper}</div>:null}
+</div>
+);
+}
+
+function Metric({P,label,value,accent}){
+return (
+<divstyle={{display:"flex",justifyContent:"space-between",gap:12,padding:"8px0",borderBottom:`1pxsolid${P.border}`}}>
+<spanstyle={{color:P.ink,...monoMetricStyle(P,P.metal)}}>{label}</span>
+<strongstyle={{color:accent||P.ink,...monoMetricStyle(P,accent||P.ink)}}>{value??"-"}</strong>
+</div>
+);
+}
+
+function Pill({text,bg,color}){
+return (
+<spanstyle={{display:"inline-block",padding:"8px12px",borderRadius:999,background:bg,color,fontSize:12,fontWeight:700}}>
+{text}
+</span>
+);
+}
+
+function SeverityBadge({P,risk}){
+const color =getRiskColor(P,risk||"LOW");
+return (
+<span
+style={{
+display:"inline-flex",
+alignItems:"center",
+gap:8,
+padding:"8px12px",
+borderRadius:999,
+background:`${color}22`,
+color,
+fontWeight:800,
+border:`1pxsolid${color}55`,
+fontSize:12,
+}}
+>
+<spanstyle={{width:8,height:8,borderRadius:999,background:color}}/>
+{risk||"LOW"}
+</span>
+);
+}
+
+function SmallButton({P,children,onClick,icon,tone="default",type="button",disabled=false}){
+const styles =
+tone==="primary"
+?{background:P.olive,color:"white"}
+:tone==="success"
+?{background:P.ok,color:"white"}
+:tone==="warning"
+?{background:P.warn,color:"white"}
+:{background:P.paper,color:P.ink};
+
+return (
+<button
+type={type}
+onClick={onClick}
+disabled={disabled}
+style={{
+padding:"11px14px",
+borderRadius:14,
+border:`1pxsolid${P.border}`,
+cursor:disabled?"not-allowed":"pointer",
+fontWeight:700,
+display:"inline-flex",
+gap:8,
+alignItems:"center",
+opacity:disabled?0.65:1,
+...styles,
+}}
+>
+{icon||null}
+{children}
+</button>
+);
+}
+
+function EmptyHint({P,text}){
+return<divstyle={{borderRadius:16,border:`1pxdashed${P.border}`,padding:18,color:P.muted,textAlign:"center"}}>{text}</div>;
+}
+
+/*============================================================
+VISUALCOMPONENTS
+============================================================*/
+
+function SegmentExposureTable({P,heatmap={}}){
+const rows =[
+["Neck",heatmap.neck||0],
+["Shoulders",heatmap.shoulders||0],
+["Elbows",heatmap.elbows||0],
+["Wrists",heatmap.wrists||0],
+["Trunk",heatmap.trunk||0],
+["Hips",heatmap.hips||0],
+["Knees",heatmap.knees||0],
+];
+
+return (
+<divstyle={{display:"grid",gap:8}}>
+{rows.map(([label,value])=>(
+<MetricP={P}key={label}label={label}value={Number(value).toFixed(1)}accent={scoreColor(P,value)}/>
+))}
+</div>
+);
+}
+
+function BodySchema({P,heatmap={},risk="LOW",activeSegment="trunk",onSegmentClick=()=>{}}){
+const zoneColor =(v)=>scoreColor(P,Number(v||0));
+const riskColor =getRiskColor(P,risk);
+
+const items =[
+{key:"neck",type:"circle",cx:140,cy:98,r:8},
+{key:"trunk",type:"rect",x:100,y:112,w:80,h:98,rx:16},
+{key:"shoulders_left",segment:"shoulders",type:"rect",x:48,y:118,w:52,h:15,rx:7},
+{key:"shoulders_right",segment:"shoulders",type:"rect",x:180,y:118,w:52,h:15,rx:7},
+{key:"elbows_left",segment:"elbows",type:"circle",cx:42,cy:126,r:10},
+{key:"elbows_right",segment:"elbows",type:"circle",cx:238,cy:126,r:10},
+{key:"wrists_left",segment:"wrists",type:"circle",cx:18,cy:126,r:9},
+{key:"wrists_right",segment:"wrists",type:"circle",cx:262,cy:126,r:9},
+{key:"hips_left",segment:"hips",type:"circle",cx:118,cy:228,r:11},
+{key:"hips_right",segment:"hips",type:"circle",cx:162,cy:228,r:11},
+{key:"knees_left",segment:"knees",type:"rect",x:114,y:240,w:11,h:82,rx:7},
+{key:"knees_right",segment:"knees",type:"rect",x:155,y:240,w:11,h:82,rx:7},
+];
+
+return (
+<divstyle={{display:"grid",gridTemplateColumns:"1.05fr1fr",gap:22,alignItems:"center"}}>
+<divstyle={{background:P.paper,borderRadius:20,padding:14,display:"flex",justifyContent:"center",border:`1pxsolid${P.border}`}}>
+<svgwidth="280"height="400"viewBox="00280400">
+<textx="140"y="22"textAnchor="middle"fill={P.ink}fontSize="15"fontWeight="bold">
+InteractiveSegmentBodyMap
+</text>
+<circlecx="140"cy="58"r="24"fill="#cbd5e1"stroke={P.ink}strokeWidth="1.2"/>
+{items.map((it)=>{
+const seg =it.segment||it.key;
+const selected =activeSegment===seg;
+const fill =zoneColor(heatmap[seg]);
+const common ={
+fill,
+stroke:selected?riskColor:P.card,
+strokeWidth:selected?3:1.2,
+style:{cursor:"pointer"},
+onClick:()=>onSegmentClick(seg),
+};
+
+if (it.type==="circle"){
+return<circlekey={it.key}cx={it.cx}cy={it.cy}r={it.r}{...common}/>;
+}
+
+return<rectkey={it.key}x={it.x}y={it.y}width={it.w}height={it.h}rx={it.rx}{...common}/>;
+})}
+<textx="140"y="380"textAnchor="middle"fill={riskColor}fontSize="18"fontWeight="bold">
+Risk:{risk}
+</text>
+</svg>
+</div>
+
+<div>
+<SegmentExposureTableP={P}heatmap={heatmap}/>
+<divstyle={{marginTop:12,padding:14,borderRadius:16,background:P.paper,border:`1pxsolid${P.border}`}}>
+<divstyle={{color:P.muted,marginBottom:6}}>Activesegment</div>
+<divstyle={{fontSize:24,fontWeight:800,color:P.ink}}>{activeSegment}</div>
+<divstyle={{color:scoreColor(P,heatmap?.[activeSegment]||0),marginTop:6,fontWeight:700}}>
+{Number(heatmap?.[activeSegment]||0).toFixed(1)}
+</div>
+</div>
+</div>
+</div>
+);
+}
+
+function DeepTechBackground({P}){
+return (
+<>
+<div
+style={{
+position:"fixed",
+inset:0,
+pointerEvents:"none",
+background:`
+radial-gradient(circleat15%20%,${P.electric}14,transparent22%),
+radial-gradient(circleat82%18%,${P.royal}12,transparent20%),
+radial-gradient(circleat55%88%,${P.amber}08,transparent16%)
+`,
+zIndex:0,
+}}
+/>
+<div
+style={{
+position:"fixed",
+inset:0,
+pointerEvents:"none",
+opacity:0.16,
+backgroundImage:`
+linear-gradient(${P.laser}1px,transparent1px),
+linear-gradient(90deg,${P.laser}1px,transparent1px)
+`,
+backgroundSize:"38px38px",
+zIndex:0,
+}}
+/>
+<div
+style={{
+position:"fixed",
+inset:0,
+pointerEvents:"none",
+background:`linear-gradient(180deg,transparent0%,${P.fog}100%)`,
+zIndex:0,
+}}
+/>
+</>
+);
+}
+
+function HolographicHeader({P,globalDeepRisk,themeMode,setThemeMode,setFullscreenKey}){
+return (
+<divstyle={{...layerStyle(P,1,`${P.electric}33`),borderRadius:30,padding:24,marginBottom:18}}>
+<divstyle={{position:"absolute",inset:0,background:`linear-gradient(135deg,${P.electric}08,transparent30%,${P.royal}0870%,transparent)`,pointerEvents:"none"}}/>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:16,flexWrap:"wrap",position:"relative",zIndex:1}}>
+<div>
+<h1style={{margin:0,fontSize:42,fontFamily:'Georgia,"TimesNewRoman",Times,serif',...holographicTextStyle(P,P.metal)}}>
+TMSULTRASCIENTIFICCOCKPIT
+</h1>
+<divstyle={{color:P.muted,marginTop:10,fontSize:16,maxWidth:920}}>
+LayeredGlassContinuumÃƒ¢€š¬Ã‚¢MusculoskeletalQuantumTwinÃƒ¢€š¬Ã‚¢Neuro-HistoryDNASpiralÃƒ¢€š¬Ã‚¢Simulation-VerifiedRoadmap
+</div>
+<divstyle={{marginTop:14}}>
+<Pill
+text={`DeepRisk:${globalDeepRisk}/100`}
+bg={kineticParticleGradient(P,globalDeepRisk>=80?"VERYHIGH":globalDeepRisk>=60?"HIGH":"LOW")}
+color="white"
+/>
+</div>
+</div>
+
+<divstyle={{display:"flex",gap:10,alignItems:"start",flexWrap:"wrap"}}>
+<SmallButtonP={P}onClick={()=>setThemeMode(themeMode==="dark"?"light":"dark")}icon={themeMode==="dark"?<IconSun/>:<IconMoon/>}>
+{themeMode==="dark"?"LightMode":"DarkMode"}
+</SmallButton>
+<SmallButtonP={P}onClick={()=>setFullscreenKey("stats")}icon={<IconExpand/>}>
+FullscreenStats
+</SmallButton>
+</div>
+</div>
+</div>
+);
+}
+
+function QuantumTwinPanel({P,heatmap,risk,activeBodySegment,setActiveBodySegment}){
+const riskGradient =kineticParticleGradient(P,risk||"LOW");
+
+const stressZones =[
+{key:"neck",label:"Cervicalstress",value:heatmap?.neck||0},
+{key:"trunk",label:"Lumbarload",value:heatmap?.trunk||0},
+{key:"wrists",label:"Wristkineticstrain",value:heatmap?.wrists||0},
+];
+
+
+
+return (
+<Card
+P={P}
+title="TheMusculoskeletalQuantumTwin"
+subtitle="Bio-physicalsimulationofkineticchains,segmentexposureandfatiguestress"
+icon={<IconBody/>}
+style={{...layerStyle(P,1,`${P.royal}26`)}}
+>
+<divstyle={{display:"grid",gridTemplateColumns:"1.15fr0.85fr",gap:18}}>
+<divstyle={{borderRadius:20,border:`1pxsolid${P.border}`,background:`linear-gradient(180deg,${P.glassStrong},transparent)`,padding:16,position:"relative",overflow:"hidden"}}>
+<BodySchemaP={P}heatmap={heatmap}risk={risk}activeSegment={activeBodySegment}onSegmentClick={setActiveBodySegment}/>
+</div>
+
+<divstyle={{display:"grid",gap:12}}>
+{stressZones.map((zone)=>(
+<divkey={zone.key}style={{borderRadius:18,border:`1pxsolid${P.border}`,background:P.paper,padding:14}}>
+<divstyle={{...monoMetricStyle(P,P.metal),fontSize:12}}>{zone.label}</div>
+<divstyle={{fontSize:28,fontWeight:800,marginTop:8,...holographicTextStyle(P,scoreColor(P,zone.value))}}>{zone.value}</div>
+<divstyle={{marginTop:10,height:10,borderRadius:999,background:P.oliveSoft,overflow:"hidden"}}>
+<divstyle={{width:`${Math.min(100,zone.value)}%`,height:"100%",background:riskGradient,boxShadow:`0016px${scoreColor(P,zone.value)}66`}}/>
+</div>
+</div>
+))}
+</div>
+</div>
+</Card>
+);
+}
+
+function DNASpiralHistory({P,history=[],onSelect}){
+const points =history.slice(0,14);
+
+
+
+return (
+<CardP={P}title="Neuro-HistoryDNASpiral"subtitle="Predictivedegradationsculptureacrossprevioussessions"icon={<IconSearch/>}style={{...layerStyle(P,2,`${P.electric}24`)}}>
+{!points.length?(
+<EmptyHintP={P}text="NohistoryyetforDNAspiralprojection."/>
+):(
+<divstyle={{display:"grid",gridTemplateColumns:"1fr0.9fr",gap:16}}>
+<divstyle={{minHeight:380,borderRadius:20,border:`1pxsolid${P.border}`,background:`linear-gradient(180deg,${P.glassStrong},transparent)`,position:"relative",overflow:"hidden"}}>
+<svgwidth="100%"height="380"viewBox="00520380">
+{[...Array(14)].map((_,i)=>{
+const y =26+i*24;
+const x1 =180+Math.sin(i*0.6)*60;
+const x2 =340-Math.sin(i*0.6)*60;
+return (
+<gkey={i}>
+<linex1={x1}y1={y}x2={x2}y2={y}stroke={P.border}strokeOpacity="0.35"/>
+<circlecx={x1}cy={y}r="8"fill={P.electric}opacity="0.85"/>
+<circlecx={x2}cy={y}r="8"fill={P.royal}opacity="0.85"/>
+</g>
+);
+})}
+
+{points.map((item,i)=>{
+const y =26+i*24;
+const x =260+Math.sin(i*0.75)*110;
+const risk =item?.result?.risk||"LOW";
+const fill =risk==="VERYHIGH"?P.danger:risk==="HIGH"?P.warn:P.electric;
+
+return (
+<gkey={item.id||i}>
+<circlecx={x}cy={y}r="11"fill={fill}opacity="0.92"style={{cursor:"pointer"}}onClick={()=>onSelect?.(item)}/>
+<textx={x+16}y={y+4}fill={P.ink}fontSize="11">
+#{item.id||i+1}
+</text>
+</g>
+);
+})}
+</svg>
+</div>
+
+<divstyle={{display:"grid",gap:10}}>
+{points.slice(0,6).map((item,i)=>(
+<divkey={item.id||i}style={{borderRadius:16,border:`1pxsolid${P.border}`,background:P.paper,padding:12}}>
+<divstyle={{...monoMetricStyle(P,P.electric),fontSize:12}}>Session#{item.id||i+1}</div>
+<divstyle={{marginTop:6,color:P.ink}}>{item.filename||"Unnamedanalysis"}</div>
+<divstyle={{marginTop:8}}>
+<SeverityBadgeP={P}risk={item?.result?.risk||"LOW"}/>
+</div>
+</div>
+))}
+</div>
+</div>
+)}
+</Card>
+);
+}
+
+function StressMannequins({P,visuals=[]}){
+
+
+return (
+<CardP={P}title="HolographicStressMannequins"subtitle="Expertmannequinswithvectors,arcs,andbiomechanicaloverlays"icon={<IconImage/>}style={{...layerStyle(P,2,`${P.amber}26`)}}>
+<divstyle={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:16}}>
+{visuals.map((item,i)=>(
+<divkey={i}style={{borderRadius:20,border:`1pxsolid${P.border}`,background:`linear-gradient(180deg,${P.glassStrong},transparent)`,padding:16,minHeight:160,position:"relative",overflow:"hidden"}}>
+<divstyle={{display:"flex",justifyContent:"space-between",position:"relative",zIndex:1}}>
+<div>
+<divstyle={{...monoMetricStyle(P,P.metal),fontSize:12}}>Stressvector</div>
+<divstyle={{fontSize:18,marginTop:6,color:P.ink}}>{item.label}</div>
+</div>
+<divstyle={{...holographicTextStyle(P,scoreColor(P,item.value)),fontSize:24,fontWeight:800}}>{item.value}</div>
+</div>
+
+<divstyle={{marginTop:18,position:"relative",zIndex:1}}>
+<divstyle={{height:10,borderRadius:999,background:P.oliveSoft,overflow:"hidden"}}>
+<divstyle={{width:`${Math.min(100,item.value)}%`,height:"100%",background:kineticParticleGradient(P,item.value>=80?"VERYHIGH":item.value>=60?"HIGH":"LOW")}}/>
+</div>
+<divstyle={{marginTop:16,color:P.muted,fontSize:12}}>ForcevectorÃƒ¢€š¬Ã‚¢staticloadarcÃƒ¢€š¬Ã‚¢kineticdeviationfield</div>
+</div>
+</div>
+))}
+</div>
+</Card>
+);
+}
+
+function SimulationRoadmap({P,actions=[]}){
+
+
+return (
+<CardP={P}title="TheSimulation-VerifiedRoadmap"subtitle="Before/Afterergonomiccorrectionproof"icon={<IconChecklist/>}style={{...layerStyle(P,1,`${P.royal}28`)}}>
+{!actions.length?(
+<EmptyHintP={P}text="Nocorrectiveplangeneratedyet."/>
+):(
+<divstyle={{display:"grid",gap:14}}>
+{actions.map((item,i)=>{
+const before =i===0?88:i===1?79:i===2?74:68;
+const after =Math.max(18,before-37);
+
+return (
+<divkey={i}style={{borderRadius:18,border:`1pxsolid${P.border}`,background:P.paper,padding:14}}>
+<divstyle={{fontWeight:800,color:P.ink}}>{item.title}</div>
+<divstyle={{color:P.muted,marginTop:6}}>{item.action}</div>
+
+<divstyle={{display:"grid",gridTemplateColumns:"1fr1fr",gap:12,marginTop:14}}>
+<divstyle={{borderRadius:14,padding:12,border:`1pxsolid${P.border}`,background:`${P.danger}12`}}>
+<divstyle={{...monoMetricStyle(P,P.danger),fontSize:12}}>Before</div>
+<divstyle={{marginTop:8,fontSize:26,fontWeight:800,color:P.danger}}>{before}</div>
+<divstyle={{color:P.muted,marginTop:6,fontSize:12}}>Currentstressaccumulation</div>
+</div>
+
+<divstyle={{borderRadius:14,padding:12,border:`1pxsolid${P.border}`,background:`${P.ok}12`}}>
+<divstyle={{...monoMetricStyle(P,P.ok),fontSize:12}}>After</div>
+<divstyle={{marginTop:8,fontSize:26,fontWeight:800,color:P.ok}}>{after}</div>
+<divstyle={{color:P.muted,marginTop:6,fontSize:12}}>Simulatedcorrectedstate</div>
+</div>
+</div>
+</div>
+);
+})}
+</div>
+)}
+</Card>
+);
+}
+
+/*============================================================
+PREMIUMUIBLOCKS
+============================================================*/
+
+function PremiumSectionTitle({title,subtitle,badge="LIVE"}){
+return (
+<divclassName="ui-card"style={{marginBottom:16,padding:18,background:"rgba(255,255,255,0.04)"}}>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:16,alignItems:"center",flexWrap:"wrap"}}>
+<div>
+<divstyle={{fontSize:26,fontWeight:800,color:"white",lineHeight:1.1}}>{title}</div>
+<divstyle={{color:"rgba(255,255,255,0.68)",marginTop:6,fontSize:14}}>{subtitle}</div>
+</div>
+<spanclassName="ui-badgeui-badge-info">{badge}</span>
+</div>
+</div>
+);
+}
+
+function PremiumQuickStats({P,compositeScore,globalDeepRisk,confidenceIndex,predictiveMultiScore,chartColor,riskColor}){
+const stats =[
+{label:"CompositeScore",value:compositeScore,color:chartColor,tone:"ui-badge-info"},
+{label:"DeepRisk",value:globalDeepRisk,color:riskColor,tone:"ui-badge-danger"},
+{label:"Confidence",value:confidenceIndex,color:scoreColor(P,confidenceIndex),tone:"ui-badge-success"},
+{label:"Predictive",value:predictiveMultiScore,color:scoreColor(P,predictiveMultiScore),tone:"ui-badge-purple"},
+];
+
+return (
+<divclassName="ui-gridui-grid-4"style={{marginBottom:18}}>
+{stats.map((item)=>(
+<divkey={item.label}className="ui-card"style={{background:"linear-gradient(135deg,rgba(255,255,255,0.05),rgba(255,255,255,0.03))"}}>
+<divclassName="ui-card-header">
+<divclassName="ui-card-title">{item.label}</div>
+<spanclassName={`ui-badge${item.tone}`}>SMART</span>
+</div>
+
+<div
+style={{
+fontSize:42,
+fontWeight:900,
+color:item.color,
+lineHeight:1,
+marginBottom:10,
+textShadow:`0018px${item.color}55`,
+}}
+>
+{item.value}
+</div>
+
+<divstyle={{color:"rgba(255,255,255,0.65)",fontSize:13}}>
+Advancedcockpitmetricsynchronizedwithliveergonomicindicators.
+</div>
+</div>
+))}
+</div>
+);
+}
+
+function PremiumFloatingAlert({error,successMsg}){
+if (!error&&!successMsg)return null;
+
+return (
+<divstyle={{position:"sticky",top:10,zIndex:30,marginBottom:14}}>
+{error?<divclassName="ui-alertui-alert-danger">{error}</div>:null}
+{successMsg?<divclassName="ui-alertui-alert-success">{successMsg}</div>:null}
+</div>
+);
+}
+
+function PremiumMediaCarousel({images=[]}){
+const[idx,setIdx]=useState(0);
+if (!images.length)return null;
+
+const current =images[idx];
+
+return (
+<divclassName="ui-card"style={{marginBottom:18}}>
+<divclassName="ui-card-header">
+<divclassName="ui-card-title">VisualWorkstationCarousel</div>
+<spanclassName="ui-badgeui-badge-success">MEDIA</span>
+</div>
+
+<divclassName="ui-carousel">
+<divclassName="ui-carousel-slide"style={{minHeight:260,padding:0,overflow:"hidden",background:"rgba(255,255,255,0.03)"}}>
+<img
+src={current.src}
+alt={current.label}
+style={{
+width:"100%",
+height:260,
+objectFit:"cover",
+display:"block",
+}}
+/>
+</div>
+
+<divstyle={{color:"rgba(255,255,255,0.8)",fontSize:14,marginTop:-4}}>{current.label}</div>
+
+<divclassName="ui-carousel-controls">
+<buttonclassName="ui-btnui-btn-ghost"onClick={()=>setIdx((prev)=>(prev===0?images.length-1:prev-1))}>
+Prev
+</button>
+<buttonclassName="ui-btnui-btn-ghost"onClick={()=>setIdx((prev)=>(prev===images.length-1?0:prev+1))}>
+Next
+</button>
+</div>
+</div>
+</div>
+);
+}
+
+/*============================================================
+VIDEO+PRESCRIT/RÃƒ€°ELBLOCK
+============================================================*/
+
+function VideoAndPrescritBlock({op,qAnswers,setQAnswers,activeQTab,setActiveQTab}){
+return (
+<>
+<divclassName="card">
+<divclassName="sec-hd">
+<spanclassName="sec-hd-title">ZoneCentraleHaut-Auto-evaluation&Psychosocial</span>
+<spanclassName="sec-hd-chip">KarasekJDC</span>
+</div>
+
+<divclassName="tabs">
+<buttonclassName={`tab-btn${activeQTab===0?"active":""}`}onClick={()=>setActiveQTab(0)}>
+QuestionnaireopÃƒ©ratrice/opÃƒ©rateur
+</button>
+<buttonclassName={`tab-btn${activeQTab===1?"active":""}`}onClick={()=>setActiveQTab(1)}>
+AnalysedesRisquesPsychosociaux(RPS)
+</button>
+</div>
+
+{activeQTab===0&&(
+<divclassName="p14">
+<divstyle={{fontSize:10,color:"var(--muted)",marginBottom:11}}>
+OpÃƒ©ratrice/opÃƒ©rateur:<strong>{op?.name}</strong>-Poste{op?.role}-Shiftmatin-13/04/2026
+</div>
+
+{[
+{q:"Ressentez-vousdesdouleursauniveaudupoignetenfindeposte?",opts:["Aucune","LÃƒ©gÃƒ¨re","ModÃƒ©rÃƒ©e","Intense"]},
+{q:"Ressentez-vousunefatigueoudestensionsauniveaudesÃƒ©paulespendantletravail?",opts:["Faible","ModÃƒ©rÃƒ©e","Ãƒ€°levÃƒ©e","TrÃƒ¨sÃƒ©levÃƒ©e"]},
+{q:"Ressentez-vousunepressionliÃƒ©eÃƒ lapeurdel‚¬„¢erreurouunevigilanceconstante?",opts:["Non","Parfois","Souvent","Toujours"],border:"var(--red)"},
+{q:"Ressentez-vousunefatiguegÃƒ©nÃƒ©raleenfindejournÃƒ©edetravail?",opts:["LÃƒ©gÃƒ¨re","ModÃƒ©rÃƒ©e","Importante"]},
+{q:"Ressentez-vousunepressiontemporelleliÃƒ©eauxdÃƒ©laisdeproduction?",opts:["Rare","Occasionnelle","FrÃƒ©quente","Permanente"],border:"var(--amber)"},
+].map((item,qi)=>(
+<divkey={qi}className="q-item"style={item.border?{borderLeftColor:item.border}:{}}>
+<divclassName="q-text">{item.q}</div>
+<divclassName="q-opts">
+{item.opts.map((o,oi)=>(
+<buttonkey={oi}className={`q-opt${qAnswers[qi]===oi?"sel":""}`}onClick={()=>setQAnswers((prev)=>({...prev,[qi]:oi}))}>
+{o}
+</button>
+))}
+</div>
+</div>
+))}
+
+<divclassName="signal-box">
+<divclassName="signal-title">SignalfaibledÃƒ©tectÃƒ©-IAErgonomia</div>
+<divclassName="signal-text">
+CrispationmusculaireliÃƒ©eÃƒ lavigilanceconstante.PatternrÃƒ©pÃƒ©titifdÃƒ©tectÃƒ©.SoutiensocialperÃƒ§uinsuffisant.
+</div>
+</div>
+</div>
+)}
+
+{activeQTab===1&&(
+<divclassName="karasek-wrap">
+<divstyle={{fontSize:11,fontWeight:600,color:"var(--text2)",marginBottom:8}}>
+DiagrammedeKarasek-Demande/ContrÃƒ´le-Objectivationdessignauxfaibles
+</div>
+<divclassName="chart-wrap"style={{height:240}}>
+<canvasid="karasekChart"></canvas>
+</div>
+</div>
+)}
+</div>
+
+<divclassName="card">
+<divclassName="sec-hd">
+<spanclassName="sec-hd-title">ZoneCentraleBas-AnalysevidÃƒ©oIA</span>
+<spanclassName="sec-hd-chip">SkeletonOverlay</span>
+</div>
+
+<divclassName="p14"style={{paddingBottom:0}}>
+<divclassName="video-frame">
+<divclassName="video-overlay-badges">
+<divclassName="v-badge">
+<spanclassName="rec-dot"></span>ENREGISTREMENTLIVE
+</div>
+<divclassName="v-badge">OCRAIndex:3.5</div>
+<divclassName="v-badge">Poignetdroitcritique</div>
+</div>
+
+<divclassName="vid-ts">Poste:{op?.role}-Op.{op?.name}</div>
+
+<divclassName="vid-controls">
+<buttonclassName="vc-play">Ãƒ¢‚¬€œÃ‚¶</button>
+<divclassName="vc-bar">
+<divclassName="vc-fill"></div>
+</div>
+<divclassName="vc-time">02:53/07:38</div>
+<spanclassName="tagt-blue"style={{fontSize:8.5}}>
+1x
+</span>
+</div>
+</div>
+
+<divstyle={{padding:"12px00"}}>
+<div
+style={{
+fontSize:10,
+fontWeight:700,
+textTransform:"uppercase",
+letterSpacing:0.7,
+color:"var(--muted)",
+marginBottom:8,
+}}
+>
+Travailprescritvs.rÃƒ©elmesurÃƒ©parIA
+</div>
+
+<divclassName="pvr-grid">
+<divclassName="pvr-box">
+<divclassName="pvr-lbl">Tempsstandardprescrit</div>
+<divclassName="pvr-val">
+42<spanclassName="pvr-unit">s</span>
+</div>
+<divclassName="pvr-sub">8Ãƒ©tapesthÃƒ©oriques</div>
+</div>
+
+<divclassName="pvr-box"style={{borderColor:"#f5c6c4",background:"#fdf4f4"}}>
+<divclassName="pvr-lbl"style={{color:"var(--red)"}}>
+TempsrÃƒ©elmesurÃƒ©(IA)
+</div>
+<divclassName="pvr-val"style={{color:"var(--red)"}}>
+51<spanclassName="pvr-unit"style={{color:"var(--red)"}}>s</span>
+</div>
+<divclassName="pvr-sub">+9svariabilitÃƒ©tissu+qualitÃƒ©</div>
+</div>
+</div>
+
+<divclassName="drift-box">
+<div>
+<divclassName="drift-lbl">DÃƒ©rivetemporelleenfindeposte</div>
+<divclassName="drift-val">+21.4%</div>
+<divclassName="drift-sub">IndicateurdefatigueprogressivedÃƒ©tectÃƒ©eparl‚¬„¢IA</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</>
+);
+}
+
+/*============================================================
+QUESTIONNAIRESYSTEM
+
+Operatoridentity+MSD/TMS+RPS+Environment+Organization
+============================================================*/
+
+const QUESTIONNAIRE_I18N ={
+fr:{
+dir:"ltr",
+title:"Questionnaires",
+subtitle:
+"Identification,auto-Ãƒ©valuationTMS,RPS,fatigue,environnement,organisationetprescrit/rÃƒ©el.",
+language:"Langue",
+operatorInfo:"InformationsopÃƒ©ratrice/opÃƒ©rateur",
+questionnaireType:"Typedequestionnaire",
+score:"Scoreglobal",
+interpretation:"InterprÃƒ©tation",
+dimensionScore:"Scorepardimension",
+reset:"RÃƒ©initialiser",
+export:"ExporterJSON",
+scaleTitle:"Ãƒ€°chelled‚¬„¢Ãƒ©valuation",
+scaleHelp:"0=absence/faiblerisque,1=lÃƒ©ger,2=modÃƒ©rÃƒ©,3=Ãƒ©levÃƒ©.Lescoretotalestconvertien/100.",
+selectedLevel:"Niveauchoisi",
+low:"Faible",
+medium:"ModÃƒ©rÃƒ©",
+high:"Ãƒ€°levÃƒ©",
+veryHigh:"TrÃƒ¨sÃƒ©levÃƒ©",
+fields:{
+firstName:"PrÃƒ©nom",
+lastName:"Nom",
+gender:"Genre",
+age:"ge",
+matricule:"Matricule",
+station:"Poste",
+workshop:"Atelier/ligne",
+seniority:"AnciennetÃƒ©",
+shift:"Shift",
+contract:"Typedecontrat",
+dominantHand:"Maindominante",
+medicalHistory:"AntÃƒ©cÃƒ©dents/remarquessantÃƒ©",
+task:"TÃƒ¢cheobservÃƒ©e",
+date:"Dated'observation",
+},
+types:{
+global:"GlobalTMS+RPS+Organisation",
+tms:"TMS/douleurscorporelles",
+psychosocial:"Psychosocial/RPS",
+environment:"Environnementphysique",
+organization:"Organisationdutravail",
+fatigue:"Fatigue/rÃƒ©cupÃƒ©ration",
+prescritReel:"PrescritvsrÃƒ©el",
+},
+},
+
+ar:{
+dir:"rtl",
+title:"استبÃ™Å ا ات",
+subtitle:
+"اžتعرÃ™Å ف،آžا¦اžعضžاتÃ™Ë†اž¦فاصž،اžضغطاž فسÃ™Å ،اžتعب،بÃ™Å ئةاžع¦ž،اžت ظÃ™Å ¦،Ã™Ë†اžفارšبÃ™Å  اžع¦žاž¦طžÃ™Ë†بÃ™Ë†اžع¦žاžحšÃ™Å šÃ™Å .",
+language:"اžžغة",
+operatorInfo:"¦عžÃ™Ë†¦اتاžعا¦žة/اžعا¦ž",
+questionnaireType:" Ã™Ë†عاžاستبÃ™Å ا ",
+score:"اž تÃ™Å جةاžعا¦ة",
+interpretation:"اžتفسÃ™Å ر",
+dimensionScore:"اž تÃ™Å جةحسباžبعد",
+reset:"إعادة",
+export:"تصدÃ™Å رJSON",
+scaleTitle:"¦šÃ™Å اساžتšÃ™Å Ã™Å ¦",
+scaleHelp:"0=žاÃ™Å Ã™Ë†جد/خطرضعÃ™Å ف،1=خفÃ™Å ف،2=¦تÃ™Ë†سط،3=¦رتفع.اž تÃ™Å جةاžعا¦ةتÃ™حÃ™Ë†˜žإž°/100.",
+selectedLevel:"اž¦ستÃ™Ë†°اž¦ختار",
+low:"¦ خفض",
+medium:"¦تÃ™Ë†سط",
+high:"¦رتفع",
+veryHigh:"¦رتفعجد¹ا",
+fields:{
+firstName:"اžاس¦",
+lastName:"اžžšب",
+gender:"اžج س",
+age:"اžع¦ر",
+matricule:"اžرš¦اž¦¡ Ã™Å ",
+station:"¦رÃ™Æ’زاžع¦ž",
+workshop:"اžÃ™Ë†رشة/اžخط",
+seniority:"اžأšد¦Ã™Å ة",
+shift:"اžفترة",
+contract:" Ã™Ë†عاžعšد",
+dominantHand:"اžÃ™Å داž¦ستع¦žةأÃ™Æ’ثر",
+medicalHistory:"سÃ™Ë†ابšصحÃ™Å ة/¦žاحظات",
+task:"اž¦¡¦ةاž¦žاحظة",
+date:"تارÃ™Å خاž¦žاحظة",
+},
+types:{
+global:"شا¦ž:TMS+ضغط فسÃ™Å +ت ظÃ™Å ¦",
+tms:"آžا¦اžعضžاتÃ™Ë†اž¦فاصž",
+psychosocial:" فسÃ™Å اجت¦اعÃ™Å /ضغطاžع¦ž",
+environment:"بÃ™Å ئةاžع¦žاžفÃ™Å زÃ™Å ائÃ™Å ة",
+organization:"ت ظÃ™Å ¦اžع¦ž",
+fatigue:"اžتعب/اžاسترجاع",
+prescritReel:"اž¦طžÃ™Ë†ب¦šابžاžحšÃ™Å šÃ™Å ",
+},
+},
+
+tn:{
+dir:"rtl",
+title:"استبÃ™Å ا ات",
+subtitle:
+"¦عžÃ™Ë†¦اتاžعا¦žة،Ã™Ë†جÃ™Å عةاžبد ،اžستراس،اžتعب،ظرÃ™Ë†فاžخد¦ة،Ã™Ë†اžت ظÃ™Å ¦بÃ™Å  اžخد¦ةاž¦Ã™Æ’تÃ™Ë†بةÃ™Ë†اžخد¦ةاžحšÃ™Å šÃ™Å ة.",
+language:"اžžغة",
+operatorInfo:"¦عžÃ™Ë†¦اتاžعا¦žة/اžعا¦ž",
+questionnaireType:" Ã™Ë†عاžاستبÃ™Å ا ",
+score:"اžسÃ™Æ’Ã™Ë†راžعا¦",
+interpretation:"اžتفسÃ™Å ر",
+dimensionScore:"اžسÃ™Æ’Ã™Ë†رحسباž¦حÃ™Ë†ر",
+reset:"عاÃ™Ë†د¦ اžأÃ™Ë†ž",
+export:"خر˜جJSON",
+scaleTitle:"EchellemtaÃƒ¢elÃƒ©valuation",
+scaleHelp:"0=mafammachay/risquedh3if,1=khfif,2=moyen,3=3ali.Elscoreyet7awwel/100.",
+selectedLevel:"Elniveauellit5tar",
+low:"ضعÃ™Å ف",
+medium:"¦تÃ™Ë†سط",
+high:"¦رتفع",
+veryHigh:"¦رتفعبرشة",
+fields:{
+firstName:"اžاس¦",
+lastName:"اžžšب",
+gender:"اžج س",
+age:"اžع¦ر",
+matricule:"اž¦اترÃ™Å Ã™Æ’Ã™Ë†ž",
+station:"اžبÃ™Ë†ست",
+workshop:"اžÃ™Ë†رشة/اžžاÃ™Å  ",
+seniority:"šد˜اشع د¡ا/ع دÃ™Ë†Ã™Å خد¦",
+shift:"اžشÃ™Å فت",
+contract:" Ã™Ë†عاžÃ™Æ’Ã™Ë† ترا",
+dominantHand:"اžÃ™Å داžžÃ™Å Ã™Å ستع¦ž¡ا/تستع¦ž¡اأÃ™Æ’ثر",
+medicalHistory:"¦žاحظاتصحÃ™Å ة/سÃ™Ë†ابš",
+task:"اžخد¦ةاžžÃ™Å  žاحظÃ™Ë†فÃ™Å ¡ا",
+date:" ¡اراž¦žاحظة",
+},
+types:{
+global:"اžÃ™Æ’ž:Ã™Ë†جÃ™Å عةاžبد +ستراس+ت ظÃ™Å ¦",
+tms:"Ã™Ë†جÃ™Å عةاžبد /اž¦فاصž",
+psychosocial:"ستراسÃ™Ë†ضغطاžخد¦ة",
+environment:"ظرÃ™Ë†فاžخد¦ة",
+organization:"ت ظÃ™Å ¦اžخد¦ة",
+fatigue:"اžتعبÃ™Ë†اžراحة",
+prescritReel:"اžخد¦ةاž¦Ã™Æ’تÃ™Ë†بةÃ™Ë†اžخد¦ةاžحšÃ™Å šÃ™Å ة",
+},
+},
+
+en:{
+dir:"ltr",
+title:"Questionnaires",
+subtitle:
+"Identification,MSDsymptoms,psychosocialrisks,fatigue,environment,organizationandprescribedvsrealwork.",
+language:"Language",
+operatorInfo:"Operatorinformation",
+questionnaireType:"Questionnairetype",
+score:"Globalscore",
+interpretation:"Interpretation",
+dimensionScore:"Dimensionscore",
+reset:"Reset",
+export:"ExportJSON",
+scaleTitle:"Evaluationscale",
+scaleHelp:"0=none/lowrisk,1=mild,2=moderate,3=high.Thetotalscoreisconvertedto/100.",
+selectedLevel:"Selectedlevel",
+low:"Low",
+medium:"Moderate",
+high:"High",
+veryHigh:"Veryhigh",
+fields:{
+firstName:"Firstname",
+lastName:"Lastname",
+gender:"Gender",
+age:"Age",
+matricule:"ID/matricule",
+station:"Station",
+workshop:"Workshop/line",
+seniority:"Seniority",
+shift:"Shift",
+contract:"Contracttype",
+dominantHand:"Dominanthand",
+medicalHistory:"Medicalhistory/notes",
+task:"Observedtask",
+date:"Observationdate",
+},
+types:{
+global:"GlobalMSD+psychosocial+organization",
+tms:"MSD/bodypain",
+psychosocial:"Psychosocial/workstress",
+environment:"Physicalenvironment",
+organization:"Workorganization",
+fatigue:"Fatigue/recovery",
+prescritReel:"Prescribedvsrealwork",
+},
+},
+};
+
+const QUESTION_GROUPS ={
+tms:{
+dimension:"TMS",
+questions:[
+{
+id:"tms_wrist_intensity",
+fr:"Quelleestl‚¬„¢intensitÃƒ©deladouleuroudelagÃƒªneauniveaudupoignetoudelamaindominanteenfindeposte?",
+ar:"¦ا¡Ã™Å شدةاžأž¦أÃ™Ë†اžا زعاجعž°¦ستÃ™Ë†°اž¦عص¦أÃ™Ë†اžÃ™Å داžأÃ™Æ’ثراستع¦اž¹افÃ™Å  ¡اÃ™Å ةفترةاžع¦žÃ˜Å¸",
+tn:"šد˜اشتحسباžÃ™Ë†جÃ™Å عةفÃ™Å اž¦عص¦Ã™Ë†žافÃ™Å اžÃ™Å داžžÃ™Å تستع¦ž¡اأÃ™Æ’ثرفÃ™Å آخراžشÃ™Å فتÃ˜Å¸",
+en:"Howintenseisthepainordiscomfortinthedominantwristorhandattheendoftheshift?",
+options:{
+fr:["Aucune","LÃƒ©gÃƒ¨re","ModÃƒ©rÃƒ©e","Forte"],
+ar:["žاÃ™Å Ã™Ë†جد","خفÃ™Å ف","¦تÃ™Ë†سط","šÃ™Ë†Ã™Å "],
+tn:["¦اف¦اش","خفÃ™Å فة","¦تÃ™Ë†سطة","šÃ™Ë†Ã™Å ة"],
+en:["None","Mild","Moderate","Strong"],
+},
+},
+{
+id:"tms_wrist_frequency",
+fr:"Ãƒ‚¬quellefrÃƒ©quenceladouleuraupoignet/mainapparaÃƒ®t-ellependantleposte?",
+ar:"Ã™Æ’¦¦رةÃ™Å ظ¡رأž¦اž¦عص¦/اžÃ™Å دأث اءفترةاžع¦žÃ˜Å¸",
+tn:"šد˜اش¦ ¦رةتظ¡رÃ™Ë†جÃ™Å عةاž¦عص¦Ã™Ë†žااžÃ™Å دÃ™Ë†šتاžشÃ™Å فتÃ˜Å¸",
+en:"Howoftendoeswrist/handpainoccurduringtheshift?",
+options:{
+fr:["Jamais","Parfois","Souvent","Presquetoutleposte"],
+ar:["أبد¹ا","أحÃ™Å ا ¹ا","غاžب¹ا","تšرÃ™Å ب¹اطÃ™Ë†اžاžفترة"],
+tn:["žا","¦رات","برشة","تšرÃ™Å ب¹اطÃ™Ë†žاžشÃ™Å فت"],
+en:["Never","Sometimes","Often","Almostallshift"],
+},
+},
+{
+id:"tms_finger_symptoms",
+fr:"Lesgestesfinsprovoquent-ilsdouleur,fourmillement,engourdissementouraideurauxdoigts?",
+ar:"¡žتؤدÃ™Å اžحرÃ™Æ’اتاžدšÃ™Å šةإž°اžشعÃ™Ë†رباžأž¦أÃ™Ë†اžت ¦Ã™Å žأÃ™Ë†اžخدرأÃ™Ë†اžتÃ™Å بسفÃ™Å اžأصابعÃ˜Å¸",
+tn:"اžخد¦ةاžدšÃ™Å šةتع¦žÃ™Æ’Ã™Ë†جÃ™Å عة،ت ¦Ã™Å ž،تخدÃ™Å ر،Ã™Ë†žاتÃ™Å ب˜سفÃ™Å اžصÃ™Ë†ابعÃ˜Å¸",
+en:"Dofinemotortaskscausepain,tingling,numbness,orstiffnessinthefingers?",
+options:{
+fr:["Non","LÃƒ©gÃƒ¨rement","ModÃƒ©rÃƒ©ment","Fortement"],
+ar:["žا","خفÃ™Å ف","¦تÃ™Ë†سط","šÃ™Ë†Ã™Å "],
+tn:["žا","شÃ™Ë†Ã™Å ة","¦تÃ™Ë†سط","برشة"],
+en:["No","Slightly","Moderately","Strongly"],
+},
+},
+{
+id:"tms_grip_loss",
+fr:"Ressentez-vousunepertedeforceouunedifficultÃƒ©Ãƒ tenirl‚¬„¢outil,letissuoulapiÃƒ¨ce?",
+ar:"¡žتشعرب šصفÃ™Å اžšÃ™Ë†ةأÃ™Ë†بصعÃ™Ë†بةفÃ™Å اžإ¦ساÃ™Æ’باžأداةأÃ™Ë†اžš¦اشأÃ™Ë†اžšطعةÃ˜Å¸",
+tn:"تحسÃ™Å دÃ™Æ’تضعفÃ™Ë†žاتÃ™Ë†ž˜Ã™Å تصع˜بعžÃ™Å Ã™Æ’ت¦سÃ™Æ’اžأداةÃ™Ë†žااžš¦اشÃ˜Å¸",
+en:"Doyouexperiencelossofstrengthordifficultyholdingthetool,fabric,orpart?",
+options:{
+fr:["Jamais","Rarement","Souvent","TrÃƒ¨ssouvent"],
+ar:["أبد¹ا"," ادر¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا"," ادر","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["Never","Rarely","Often","Veryoften"],
+},
+},
+{
+id:"tms_shoulder_intensity",
+fr:"Quelleestl'intensitÃƒ©delafatigue,tensionoudouleurauxÃƒ©paulespendantletravail?",
+ar:"¦اشدةاžتعبأÃ™Ë†اžتÃ™Ë†ترأÃ™Ë†اžأž¦فÃ™Å اžÃ™Æ’تفÃ™Å  أث اءاžع¦žÃ˜Å¸",
+tn:"šد˜اشšÃ™Ë†ةاžتعبÃ™Ë†žااžشد˜ا Ã™Ë†žااžÃ™Ë†جÃ™Å عةفÃ™Å اžÃ™Æ’تافÃ™Ë†šتاžخد¦ةÃ˜Å¸",
+en:"Howintenseisshoulderfatigue,tension,orpainduringwork?",
+options:{
+fr:["Faible","ModÃƒ©rÃƒ©e","Ãƒ€°levÃƒ©e","TrÃƒ¨sÃƒ©levÃƒ©e"],
+ar:["ضعÃ™Å ف","¦تÃ™Ë†سط","¦رتفع","¦رتفعجد¹ا"],
+tn:["ضعÃ™Å ف","¦تÃ™Ë†سط","šÃ™Ë†Ã™Å ","šÃ™Ë†Ã™Å برشة"],
+en:["Low","Moderate","High","Veryhigh"],
+},
+},
+{
+id:"tms_shoulder_duration",
+fr:"CombiendetempslesÃƒ©paulesrestent-ellesfatiguÃƒ©esoudouloureusesaprÃƒ¨sletravail?",
+ar:"Ã™Æ’¦تدÃ™Ë†¦آžا¦أÃ™Ë†تعباžÃ™Æ’تفÃ™Å  بعداžع¦žÃ˜Å¸",
+tn:"šد˜اشتšعدÃ™Ë†جÃ™Å عةÃ™Ë†žاتعباžÃ™Æ’تافبعداžخد¦ةÃ˜Å¸",
+en:"Howlongdoshoulderpainorfatiguepersistafterwork?",
+options:{
+fr:["Nepersistepas","Moinsd'1h","Plusieursheures","Jusqu'aulendemain"],
+ar:["žاÃ™Å ست¦ر","أšž¦ ساعة","عدةساعات","إž°اžÃ™Å Ã™Ë†¦اžتاžÃ™Å "],
+tn:["¦اتšعدش","أšž¦ ساعة","ساعات","žžغدÃ™Ë†ة"],
+en:["Doesnotpersist","Lessthan1h","Severalhours","Untilnextday"],
+},
+},
+{
+id:"tms_neck_stiffness",
+fr:"Avez-vousuneraideuroudouleuraucouliÃƒ©eauregardverslatÃƒ¢che,lamachineoulatable?",
+ar:"¡žÃ™Å Ã™Ë†جدتÃ™Å بسأÃ™Ë†أž¦فÃ™Å اžرšبةبسبباž ظراž¦ست¦ر حÃ™Ë†اž¦¡¦ةأÃ™Ë†اžآžةأÃ™Ë†اžطاÃ™Ë†žةÃ˜Å¸",
+tn:"تحسرšبتÃ™Æ’شادةÃ™Ë†žاتÃ™Ë†جع¦ اžترÃ™Æ’Ã™Å زعž°اžطاÃ™Ë†žةÃ™Ë†žااž¦اÃ™Æ’Ã™Å  ةÃ˜Å¸",
+en:"Doyouexperienceneckstiffnessorpainrelatedtolookingatthetask,machine,ortable?",
+options:{
+fr:["Jamais","Parfois","Souvent","TrÃƒ¨ssouvent"],
+ar:["أبد¹ا","أحÃ™Å ا ¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","¦رات","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["Never","Sometimes","Often","Veryoften"],
+},
+},
+{
+id:"tms_back_pain",
+fr:"Ressentez-vousunegÃƒªneaudosouautroncaprÃƒ¨sflexions,rotationsoumanipulationsrÃƒ©pÃƒ©tÃƒ©es?",
+ar:"¡žتشعربا زعاجفÃ™Å اžظ¡رأÃ™Ë†اžجذعبعداžا ح اءأÃ™Ë†اžدÃ™Ë†را أÃ™Ë†اž¦ اÃ™Ë†žاتاž¦تÃ™Æ’ررةÃ˜Å¸",
+tn:"تحسبÃ™Ë†جÃ™Å عةفÃ™Å اžظ¡ربعداžا ح اء،اžدÃ™Ë†را ،Ã™Ë†žااž¦ اÃ™Ë†žاتاž¦تعاÃ™Ë†دةÃ˜Å¸",
+en:"Doyoufeelbackortrunkdiscomfortafterbending,twisting,orrepeatedhandling?",
+options:{
+fr:["Jamais","Parfois","Souvent","TrÃƒ¨ssouvent"],
+ar:["أبد¹ا","أحÃ™Å ا ¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","¦رات","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["Never","Sometimes","Often","Veryoften"],
+},
+},
+{
+id:"tms_lower_limb",
+fr:"LastationdeboutouassiseprolongÃƒ©eprovoque-t-ellegÃƒªne,lourdeuroudouleurauxjambes?",
+ar:"¡žاžÃ™Ë†šÃ™Ë†فأÃ™Ë†اžجžÃ™Ë†ساžطÃ™Ë†Ã™Å žÃ™Å سببثšž¹اأÃ™Ë†أž¦¹افÃ™Å اžساšÃ™Å  Ã˜Å¸",
+tn:"اžÃ™Ë†šفةÃ™Ë†žااžšعدةاžطÃ™Ë†Ã™Å žةتع¦žÃ™Æ’ثšžÃ™Ë†žاÃ™Ë†جÃ™Å عةفÃ™Å اžساšÃ™Å  Ã˜Å¸",
+en:"Doesprolongedstandingorsittingcauselegheaviness,discomfort,orpain?",
+options:{
+fr:["Jamais","Parfois","Souvent","TrÃƒ¨ssouvent"],
+ar:["أبد¹ا","أحÃ™Å ا ¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","¦رات","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["Never","Sometimes","Often","Veryoften"],
+},
+},
+{
+id:"tms_symptoms_progression",
+fr:"Lesdouleursaugmentent-ellesaufilduposte,enfindejournÃƒ©eouenfindesemaine?",
+ar:"¡žتزداداžآžا¦¦عتšد¦فترةاžع¦žأÃ™Ë†فÃ™Å  ¡اÃ™Å ةاžÃ™Å Ã™Ë†¦أÃ™Ë†اžأسبÃ™Ë†عÃ˜Å¸",
+tn:"اžÃ™Ë†جÃ™Å عةتزÃ™Å د¦عاžÃ™Ë†šتفÃ™Å اžشÃ™Å فت،آخراž ¡ار،Ã™Ë†žاآخراžس¦ا ةÃ˜Å¸",
+en:"Dopainsymptomsincreaseduringtheshift,bytheendoftheday,orbytheendoftheweek?",
+options:{
+fr:["Non","Unpeu","Ouinettement","TrÃƒ¨sfortement"],
+ar:["žا","šžÃ™Å ž¹ا"," ع¦بÃ™Ë†ضÃ™Ë†ح","بشÃ™Æ’žšÃ™Ë†Ã™Å جد¹ا"],
+tn:["žا","شÃ™Ë†Ã™Å ة","إÃ™Å بÃ™Ë†ضÃ™Ë†ح","برشةبرشة"],
+en:["No","Alittle","Clearlyyes","Verystrongly"],
+},
+},
+{
+id:"tms_recovery_weekend",
+fr:"Lesdouleursdiminuent-ellesoudisparaissent-ellesaprÃƒ¨slerepos,leweek-endouunchangementdetÃƒ¢che?",
+ar:"¡žتخفاžآžا¦أÃ™Ë†تختفÃ™Å بعداžراحةأÃ™Ë†عطžة ¡اÃ™Å ةاžأسبÃ™Ë†عأÃ™Ë†تغÃ™Å Ã™Å راž¦¡¦ةÃ˜Å¸",
+tn:"اžÃ™Ë†جÃ™Å عةت šصÃ™Ë†žاتختفÃ™Å بعداžراحة،اžÃ™Ë†Ã™Å Ã™Æ’ا د،Ã™Ë†žاتبدÃ™Å žاžخد¦ةÃ˜Å¸",
+en:"Dothesymptomsdecreaseordisappearafterrest,weekends,ortaskchanges?",
+reverse:true,
+options:{
+fr:["Ouitotalement","Partiellement","Peu","Non"],
+ar:[" ع¦ت¦ا¦¹ا","جزئÃ™Å ¹ا","šžÃ™Å ž¹ا","žا"],
+tn:["إÃ™Å Ã™Æ’žÃ™Å ¹ا","شÃ™Ë†Ã™Å ة","šžÃ™Å ž","žا"],
+en:["Yescompletely","Partly","Little","No"],
+},
+},
+{
+id:"tms_sleep_pain",
+fr:"Lesdouleursperturbent-elleslesommeiloularÃƒ©cupÃƒ©rationhorstravail?",
+ar:"¡žتؤثراžآžا¦عž°اž Ã™Ë†¦أÃ™Ë†اžاسترجاعخارجاžع¦žÃ˜Å¸",
+tn:"اžÃ™Ë†جÃ™Å عةتأثرعž°اž Ã™Ë†¦Ã™Ë†žااžراحةبرااžخد¦ةÃ˜Å¸",
+en:"Dopainsymptomsdisturbsleeporrecoveryoutsidework?",
+options:{
+fr:["Non","Rarement","Souvent","TrÃƒ¨ssouvent"],
+ar:["žا"," ادر¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا"," ادر","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["No","Rarely","Often","Veryoften"],
+},
+},
+{
+id:"tms_medical_consult",
+fr:"Avez-vousdÃƒ©jÃƒ consultÃƒ©oupensÃƒ©consulterpourcesdouleursliÃƒ©esautravail?",
+ar:"¡žسبšأ استشرتأÃ™Ë†فÃ™Æ’رتفÃ™Å استشارةطبÃ™Å ببسبب¡ذ¡اžآžا¦اž¦رتبطةباžع¦žÃ˜Å¸",
+tn:"¦شÃ™Å تÃ™Ë†žاخ¦¦تت¦شÃ™Å žžطبÃ™Å ببسبباžÃ™Ë†جÃ™Å عةاž¦رتبطةباžخد¦ةÃ˜Å¸",
+en:"Haveyouconsultedorconsideredconsultingadoctorforthesework-relatedpainsymptoms?",
+options:{
+fr:["Non","J'yaipensÃƒ©","Ouiunefois","Ouiplusieursfois"],
+ar:["žا","فÃ™Æ’رتفÃ™Å ذžÃ™Æ’"," ع¦¦رة"," ع¦عدة¦رات"],
+tn:["žا","خ¦¦ت","إÃ™Å ¦رة","إÃ™Å برشة¦رات"],
+en:["No","Consideredit","Yesonce","Yesseveraltimes"],
+},
+},
+{
+id:"tms_functional_limit",
+fr:"Lesdouleurslimitent-ellescertainsgestes:couper,coudre,repasser,porter,contrÃƒ´lerouemballer?",
+ar:"¡žتحداžآžا¦¦ بعضاžحرÃ™Æ’ات¦ثžاžšصأÃ™Ë†اžخÃ™Å اطةأÃ™Ë†اžÃ™Æ’Ã™Å أÃ™Ë†اžح¦žأÃ™Ë†اž¦راšبةأÃ™Ë†اžتغžÃ™Å فÃ˜Å¸",
+tn:"اžÃ™Ë†جÃ™Å عةتحد˜Ã™Æ’فÃ™Å اžšص،اžخÃ™Å اطة،اžÃ™Æ’Ã™Å ،اžح¦ž،اžÃ™Æ’ ترÃ™Ë†žÃ™Ë†žااžتغžÃ™Å فÃ˜Å¸",
+en:"Dopainsymptomslimitgesturessuchascutting,sewing,ironing,carrying,checking,orpackaging?",
+options:{
+fr:["Non","Unpeu","Souvent","Beaucoup"],
+ar:["žا","šžÃ™Å ž¹ا","غاžب¹ا","Ã™Æ’ثÃ™Å ر¹ا"],
+tn:["žا","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No","Alittle","Often","Alot"],
+},
+},
+{
+id:"tms_pain_side",
+fr:"LagÃƒªneest-ellesurtoutducÃƒ´tÃƒ©dominantouducÃƒ´tÃƒ©leplussollicitÃƒ©parlatÃƒ¢che?",
+ar:"¡žاžا زعاجÃ™Å ظ¡رخاصةفÃ™Å اžجا باž¦ستع¦žأÃ™Æ’ثرفÃ™Å اž¦¡¦ةÃ˜Å¸",
+tn:"اžÃ™Ë†جÃ™Å عةأÃ™Æ’ثرفÃ™Å اžج¡ةاžžÃ™Å تستع¦ž¡اأÃ™Æ’ثرفÃ™Å اžخد¦ةÃ˜Å¸",
+en:"Isdiscomfortmainlyonthedominantsideorthesidemostusedbythetask?",
+options:{
+fr:["Non","Parfois","Souvent","TrÃƒ¨sclairement"],
+ar:["žا","أحÃ™Å ا ¹ا","غاžب¹ا","بÃ™Ë†ضÃ™Ë†حÃ™Æ’بÃ™Å ر"],
+tn:["žا","¦رات","برشة","Ã™Ë†اضحبرشة"],
+en:["No","Sometimes","Often","Veryclearly"],
+},
+},
+{
+id:"tms_morning_stiffness",
+fr:"Ressentez-vousuneraideurougÃƒªneaudÃƒ©butduposteavantmÃƒªmedecommencerpleinement?",
+ar:"¡žتشعربتÃ™Å بسأÃ™Ë†ا زعاجفÃ™Å بداÃ™Å ةاžع¦žšبžاžا طžاšاžÃ™Æ’ا¦žÃ˜Å¸",
+tn:"تحسبرÃ™Ë†حÃ™Æ’شادÃ™Ë†žا¦Ã™Ë†جÃ™Ë†عفÃ™Å بداÃ™Å ةاžشÃ™Å فتšبž¦اتبدأ¦žÃ™Å حÃ˜Å¸",
+en:"Doyoufeelstiffnessordiscomfortatthebeginningoftheshiftbeforefullystarting?",
+options:{
+fr:["Jamais","Rarement","Souvent","TrÃƒ¨ssouvent"],
+ar:["أبد¹ا"," ادر¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا"," ادر","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["Never","Rarely","Often","Veryoften"],
+},
+},
+{
+id:"tms_heat_cold_effect",
+fr:"Lefroid,l'humiditÃƒ©oulachaleuraccentuent-ilslesdouleursouraideursarticulaires?",
+ar:"¡žÃ™Å زÃ™Å داžبردأÃ™Ë†اžرطÃ™Ë†بةأÃ™Ë†اžحرارة¦ اžآžا¦أÃ™Ë†تÃ™Å بساž¦فاصžÃ˜Å¸",
+tn:"اžبرد،اžرطÃ™Ë†بةÃ™Ë†žااžسخا ةÃ™Å زÃ™Å دÃ™Ë†اžÃ™Ë†جÃ™Å عةÃ™Ë†žااžتÃ™Å ب˜سÃ˜Å¸",
+en:"Docold,humidity,orheatincreasejointpainorstiffness?",
+options:{
+fr:["Non","Parfois","Souvent","TrÃƒ¨ssouvent"],
+ar:["žا","أحÃ™Å ا ¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","¦رات","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["No","Sometimes","Often","Veryoften"],
+},
+},
+{
+id:"tms_need_recovery",
+fr:"Avez-vousbesoind'untempsderÃƒ©cupÃƒ©rationimportantaprÃƒ¨sleposteÃƒ causededouleursphysiques?",
+ar:"¡žتحتاجإž°Ã™Ë†šتاسترجاع¦¡¦بعداžع¦žبسببآžا¦جسدÃ™Å ةÃ˜Å¸",
+tn:"تحتاجÃ™Ë†šتراحةÃ™Æ’بÃ™Å ربعداžشÃ™Å فتبسببÃ™Ë†جÃ™Å عةاžبد Ã˜Å¸",
+en:"Doyouneedsignificantrecoverytimeaftertheshiftbecauseofphysicalpain?",
+options:{
+fr:["Non","Unpeu","Souvent","TrÃƒ¨ssouvent"],
+ar:["žا","šžÃ™Å ž¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","شÃ™Ë†Ã™Å ة","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["No","Alittle","Often","Veryoften"],
+},
+},
+{
+id:"tms_symptom_reporting",
+fr:"Avez-vousdÃƒ©jÃƒ signalÃƒ©cesdouleursauresponsable,Ãƒ lamÃƒ©decinedutravailouÃƒ unecollÃƒ¨gue/uncollÃƒ¨gue?",
+ar:"¡žسبšأ أخبرتاž¦سؤÃ™Ë†žأÃ™Ë†طباžشغžأÃ™Ë†ز¦Ã™Å ž¹اب¡ذ¡اžآžا¦Ã˜Å¸",
+tn:"حÃ™Æ’Ã™Å تšبžعž°اžÃ™Ë†جÃ™Å عةžž¦سؤÃ™Ë†ž،طباžشغž،Ã™Ë†žاز¦Ã™Å ž/ز¦Ã™Å žةÃ˜Å¸",
+en:"Haveyoureportedthesepainsymptomstoasupervisor,occupationalhealth,oracolleague?",
+reverse:true,
+options:{
+fr:["Ouiclairement","OuibriÃƒ¨vement","Nonmaispossible","Nonjamais"],
+ar:[" ع¦بÃ™Ë†ضÃ™Ë†ح"," ع¦باختصار","žاžÃ™Æ’ ¦¦Ã™Æ’ ","žاأبد¹ا"],
+tn:["إÃ™Å بÃ™Ë†ضÃ™Ë†ح","إÃ™Å شÃ™Ë†Ã™Å ة","žاأ¦ا¦¦Ã™Æ’ ","žاأبد¹ا"],
+en:["Yesclearly","Yesbriefly","Nobutpossible","Nonever"],
+},
+},
+{
+id:"tms_priority_segment",
+fr:"QuelsegmentcorporelvoussembleleplusprioritaireÃƒ analyserendÃƒ©tail?",
+ar:"أÃ™Å جزء¦ اžجس¦Ã™Å بدÃ™Ë†žÃ™Æ’اžأÃ™Æ’ثرأÃ™Ë†žÃ™Ë†Ã™Å ةžžتحžÃ™Å žÃ˜Å¸",
+tn:"ش Ã™Ë†ةأÃ™Æ’ثربžاصةفÃ™Å اžبد žاز¦ حžžÃ™Ë†¡اباžتفصÃ™Å žÃ˜Å¸",
+en:"Whichbodysegmentseemsmostimportanttoanalyzeindetail?",
+options:{
+fr:["Main/poignet","Ãƒ€°paule/cou","Dos/tronc","Jambes/pieds"],
+ar:["اžÃ™Å د/اž¦عص¦","اžÃ™Æ’تف/اžرšبة","اžظ¡ر/اžجذع","اžساšا /اžšد¦ا "],
+tn:["اžÃ™Å د/اž¦عص¦","اžÃ™Æ’تاف/اžرšبة","اžظ¡ر/اžبد ","اžساšÃ™Å  /اžصÃ™Ë†ابع"],
+en:["Hand/wrist","Shoulder/neck","Back/trunk","Legs/feet"],
+},
+},
+],
+},
+
+organization:{
+dimension:"Organisation",
+questions:[
+{
+id:"org_repetition_cycles",
+fr:"LesmÃƒªmesgestesserÃƒ©pÃƒ¨tent-ilssurdescyclescourtssansvariationsuffisante?",
+ar:"¡žتتÃ™Æ’رر فساžحرÃ™Æ’اتفÃ™Å دÃ™Ë†راتšصÃ™Å رةدÃ™Ë† ت Ã™Ë†Ã™Å عÃ™Æ’افÃ™Ã˜Å¸",
+tn:" فساžحرÃ™Æ’اتتتعاÃ™Ë†دفÃ™Å سÃ™Å Ã™Æ’žاتšصÃ™Å رة¦ غÃ™Å رتبدÃ™Å žÃ™Æ’افÃ™Å Ã˜Å¸",
+en:"Arethesamegesturesrepeatedinshortcycleswithoutenoughvariation?",
+options:{
+fr:["Rarement","Parfois","Souvent","Encontinu"],
+ar:[" ادر¹ا","أحÃ™Å ا ¹ا","غاžب¹ا","باست¦رار"],
+tn:[" ادر","¦رات","برشة","طÃ™Ë†žاžÃ™Ë†šت"],
+en:["Rarely","Sometimes","Often","Continuously"],
+},
+},
+{
+id:"org_cycle_margin",
+fr:"Letempsdecyclelaisse-t-ilunemargesuffisantepourajusterlegestesansaccÃƒ©lÃƒ©rationexcessive?",
+ar:"¡žÃ™Ë†šتاžدÃ™Ë†رةÃ™Å س¦حب¡ا¦شÃ™Æ’افÃ™žتعدÃ™Å žاžحرÃ™Æ’ةدÃ™Ë† تسرÃ™Å ع¦فرطÃ˜Å¸",
+tn:"Ã™Ë†šتاžسÃ™Å Ã™Æ’žÃ™Å عطÃ™Å Ã™Æ’¡ا¦شتبدžاžحرÃ™Æ’ة¦ غÃ™Å ر¦اتجرÃ™Å برشةÃ˜Å¸",
+en:"Doescycletimeleaveenoughmargintoadjustgestureswithoutexcessiveacceleration?",
+reverse:true,
+options:{
+fr:["Ouitotalement","PlutÃƒ´toui","Peu","Pasdutout"],
+ar:[" ع¦ت¦ا¦¹ا"," ع¦إž°حد¦ا","šžÃ™Å ž","žاأبد¹ا"],
+tn:["إÃ™Å برشة","إÃ™Å شÃ™Ë†Ã™Å ة","šžÃ™Å ž","žاأبد¹ا"],
+en:["Yesfully","Ratheryes","Little","Notatall"],
+},
+},
+{
+id:"org_force",
+fr:"LatÃƒ¢cheexige-t-elleuneffortdeprise,traction,pression,maintienoumanipulationdetissulourd?",
+ar:"¡žتتطžباž¦¡¦ةšÃ™Ë†ةفÃ™Å اžšبضأÃ™Ë†اžسحبأÃ™Ë†اžضغطأÃ™Ë†اžتثبÃ™Å تأÃ™Ë†اžتعا¦ž¦عš¦اشثšÃ™Å žÃ˜Å¸",
+tn:"اžخد¦ةتطžبšÃ™Ë†ةفÃ™Å اž¦سÃ™Æ’،اžجر˜،اžضغط،اžتثبÃ™Å ت،Ã™Ë†žااžتعا¦ž¦عš¦اشثšÃ™Å žÃ˜Å¸",
+en:"Doesthetaskrequiregripping,pulling,pressing,holding,orhandlingheavyfabric?",
+options:{
+fr:["Non","Faible","ModÃƒ©rÃƒ©","Important"],
+ar:["žا","ضعÃ™Å ف","¦تÃ™Ë†سط","¦¡¦"],
+tn:["žا","ضعÃ™Å ف","¦تÃ™Ë†سط","šÃ™Ë†Ã™Å "],
+en:["No","Low","Moderate","High"],
+},
+},
+{
+id:"org_material_variability",
+fr:"LavariabilitÃƒ©destissus,dimensionsoucommandesoblige-t-elleÃƒ changersouventdegestesoud'organisation?",
+ar:"¡žاختžافاžš¦اشأÃ™Ë†اžأبعادأÃ™Ë†اžطžباتÃ™Å فرضتغÃ™Å Ã™Å ر¹ا¦تÃ™Æ’رر¹افÃ™Å اžحرÃ™Æ’اتأÃ™Ë†اžت ظÃ™Å ¦Ã˜Å¸",
+tn:"اختžافاžš¦اش،اžšÃ™Å اسات،Ã™Ë†žااžÃ™Æ’Ã™Ë†¦Ã™Ë† داتÃ™Å فرضتبدÃ™Å žاžحرÃ™Æ’اتÃ™Ë†اžت ظÃ™Å ¦Ã˜Å¸",
+en:"Doesvariabilityinfabrics,dimensions,orordersrequirefrequentchangesingesturesororganization?",
+options:{
+fr:["Non","Unpeu","Souvent","TrÃƒ¨ssouvent"],
+ar:["žا","šžÃ™Å ž¹ا","غاžب¹ا","دائ¦¹اتšرÃ™Å ب¹ا"],
+tn:["žا","شÃ™Ë†Ã™Å ة","برشة","دÃ™Å ¦اتšرÃ™Å ب¹ا"],
+en:["No","Alittle","Often","Veryoften"],
+},
+},
+{
+id:"org_rotation",
+fr:"Existe-t-ilunerotationrÃƒ©elledestÃƒ¢chesrÃƒ©duisantlarÃƒ©pÃƒ©titivitÃƒ©dumÃƒªmesegmentcorporel?",
+ar:"¡žتÃ™Ë†جد¦داÃ™Ë†رةحšÃ™Å šÃ™Å ةžž¦¡ا¦تšžžاžضغطعž° فساžجزء¦ اžجس¦Ã˜Å¸",
+tn:"ف¦اrotationحšÃ™Å šÃ™Å ةت šصاžضغطعž° فسبžاصةفÃ™Å اžبد Ã˜Å¸",
+en:"Isthererealtaskrotationreducingloadonthesamebodysegment?",
+reverse:true,
+options:{
+fr:["OuirÃƒ©guliÃƒ¨rement","Parfois","Rarement","Jamais"],
+ar:[" ع¦با تظا¦","أحÃ™Å ا ¹ا"," ادر¹ا","أبد¹ا"],
+tn:["إÃ™Å با تظا¦","¦رات"," ادر","žا"],
+en:["Yesregularly","Sometimes","Rarely","Never"],
+},
+},
+],
+},
+
+fatigue:{
+dimension:"Fatigue",
+questions:Array.from({length:20},(_,i)=>{
+const fr =[
+"QuelestvotreniveaudefatiguegÃƒ©nÃƒ©raleenfindeposte?",
+"Laconcentrationcontinueprovoque-t-elleunefatiguementale?",
+"Lespausespermettent-ellesunerÃƒ©cupÃƒ©rationsuffisantedesmains,Ãƒ©paules,dosetattention?",
+"Lafatiguedutravailinfluence-t-ellelesommeiloularÃƒ©cupÃƒ©rationhorstravail?",
+"Enfindeposte,observez-vousunralentissementouplusd'erreurs?",
+"Lafatigueaugmente-t-elleavecladurÃƒ©eduposte?",
+"Avez-vousbesoind'uneffortsupplÃƒ©mentairepourmaintenirlaqualitÃƒ©enfindejournÃƒ©e?",
+"Lafatiguerend-ellelesgestesplusimprÃƒ©cis?",
+"Lafatigueprovoque-t-ellecrispationmusculaireoutensions?",
+"Lafatiguediminue-t-ellevotrevigilancesurlesdÃƒ©tailsqualitÃƒ©?",
+"Lespausessont-ellesplacÃƒ©esaubonmomentparrapportauxpicsdefatigue?",
+"LarÃƒ©cupÃƒ©rationentredeuxjournÃƒ©esdetravailest-ellesuffisante?",
+"Lafatigueest-elleplusfortelorsdescommandescomplexesouvariables?",
+"Lafatiguesemanifeste-t-ellepardouleurs,lourdeursoupertedevitesse?",
+"Ressentez-vousunefatiguevisuelleliÃƒ©eauxdÃƒ©tails,couturesoudÃƒ©fauts?",
+"Lafatigueaugmente-t-ellequandlatempÃƒ©rature,lebruitoul'Ãƒ©clairagesontdÃƒ©favorables?",
+"Lafatigueoblige-t-elleÃƒ modifiervotrepostureouvotremaniÃƒ¨redetravailler?",
+"Lafatigueest-ellediscutÃƒ©eoupriseencompteparl'organisation?",
+"Lafindesemaineest-elleplusdifficilequeledÃƒ©butdesemaine?",
+"Avez-vousunestratÃƒ©giepersonnellepourrÃƒ©cupÃƒ©rerourÃƒ©duirelafatiguependantleposte?",
+][i];
+
+return {
+id:`fatigue_q_${i+1}`,
+type:"fatigue",
+dimension:"Fatigue",
+fr,
+ar:fr,
+tn:fr,
+en:fr,
+reverse:[2,10,11,17,19].includes(i),
+options:{
+fr:["Non/faible","Unpeu","Souvent","TrÃƒ¨sfortement"],
+ar:["žا/ضعÃ™Å ف","šžÃ™Å ž¹ا","غاžب¹ا","بšÃ™Ë†ة"],
+tn:["žا/ضعÃ™Å ف","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No/low","Alittle","Often","Verystrongly"],
+},
+};
+}),
+},
+
+psychosocial:{
+dimension:"RPS",
+questions:Array.from({length:20},(_,i)=>{
+const fr =[
+"LapressiontemporelleliÃƒ©eauxdÃƒ©lais,cadencesouurgencesdeproductionest-elleimportante?",
+"Lapeurdel'erreuroududÃƒ©fautqualitÃƒ©oblige-t-elleÃƒ resterconstammentvigilante/vigilant?",
+"Avez-vousassezdemargedemanÃ…€œuvrepouradapterlamÃƒ©thode,lapostureoul'ordredesgestes?",
+"LesoutiendescollÃƒ¨guesouresponsablesest-ilsuffisantencasdedifficultÃƒ©?",
+"VotreeffortrÃƒ©el,vosajustementsetvotreprÃƒ©cisionsont-ilsreconnus?",
+"LesobjectifsdequantitÃƒ©,qualitÃƒ©etdÃƒ©laisont-ilsclairsetstables?",
+"Ressentez-vousunconflitentrevitesse,qualitÃƒ©,sÃƒ©curitÃƒ©etconfort?",
+"Lesremarques,urgencesoucontrÃƒ´lesaugmentent-ilslatensionÃƒ©motionnelle?",
+"Pouvez-voussignalerunedifficultÃƒ©sanspeurd'ÃƒªtrejugÃƒ©e/jugÃƒ©?",
+"LesresponsabilitÃƒ©ssont-ellescohÃƒ©rentesaveclesmoyensdisponibles?",
+"LesimprÃƒ©vussont-ilsgÃƒ©rÃƒ©savecsoutienplutÃƒ´tqu'avecpression?",
+"الفريقيعاونبعضهوقتاللحظاتالصعيبة؟",
+"Leschangementsdeconsignessont-ilsexpliquÃƒ©sclairement?",
+"تحسروحكتنجمتخدمخدمتكبالباهي؟",
+"LetravailrÃƒ©elinvisibleest-ilreconnuparl'encadrement?",
+"LescontraintesqualitÃƒ©gÃƒ©nÃƒ¨rent-ellesunechargementaleimportante?",
+"LasurveillanceoulecontrÃƒ´lepermanentaugmente-t-illestress?",
+"Existe-t-ilunepossibilitÃƒ©dediscuterdesdifficultÃƒ©sduposte?",
+"المتطلباتالمتناقضةتعملتعبولاإحباط؟",
+"مستوىالستراسالعامفيالبوستمقبولبالنسبةليك؟",
+][i];
+
+return {
+id:`rps_q_${i+1}`,
+type:"psychosocial",
+dimension:"RPS",
+fr,
+ar:fr,
+tn:fr,
+en:fr,
+reverse:[2,3,4,5,8,11,12,13,14,17,19].includes(i),
+options:{
+fr:["Non/faible","Unpeu","Souvent","TrÃƒ¨sfortement"],
+ar:["žا/ضعÃ™Å ف","šžÃ™Å ž¹ا","غاžب¹ا","بšÃ™Ë†ة"],
+tn:["žا/ضعÃ™Å ف","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No/low","Alittle","Often","Verystrongly"],
+},
+};
+}),
+},
+
+environment:{
+dimension:"Environnement",
+questions:Array.from({length:20},(_,i)=>{
+const fr =[
+"L'Ãƒ©clairagepermet-ildevoirclairementdÃƒ©tails,coutures,repÃƒ¨res,dÃƒ©fautsoulignesdecoupe?",
+"Ya-t-ildesombres,refletsouÃƒ©blouissementsquiobligentÃƒ modifierlaposture?",
+"Lefroid,lachaleuroulesvariationsdetempÃƒ©raturegÃƒªnent-ilslesgestesfins?",
+"Lebruit,lesinterruptionsoul'ambiancedel'atelieraugmentent-ilslatension?",
+"L'espacedisponiblepermet-ild'accÃƒ©derauxoutils,tissusoupiÃƒ¨cessansgestescontraints?",
+"L'Ãƒ©tatdesoutils,tables,machinesouaccessoiresfacilite-t-illetravail?",
+"Lahauteurduplandetravailest-elleadaptÃƒ©eÃƒ latÃƒ¢cheetÃƒ lapersonne?",
+"LadistanceentrematiÃƒ¨re,outiletzonedetravailÃƒ©vite-t-ellelesatteintesexcessives?",
+"LesiÃƒ¨geoul'appuidisponiblepermet-iluneposturestableetconfortable?",
+"Lesol,lespassagesetleszonesdestockagerÃƒ©duisent-ilslesdÃƒ©placementsinutiles?",
+"Lesoutilssont-ilsplacÃƒ©sdemaniÃƒ¨reÃƒ Ãƒ©vitertorsionsetextensionsdubras?",
+"LaqualitÃƒ©del'air,poussiÃƒ¨reoufibresgÃƒªnent-elleslarespirationoulaconcentration?",
+"LatempÃƒ©ratureaffecte-t-elleladextÃƒ©ritÃƒ©desdoigtsoulasouplessearticulaire?",
+"Lepostepermet-ild'alternerdebout/assisquandc'estnÃƒ©cessaire?",
+"LessourcesdebruitempÃƒªchent-elleslacommunicationouaugmentent-elleslavigilance?",
+"LesmachinesouÃƒ©quipementsvibrent-ilsoucrÃƒ©ent-ilsdescontraintessupplÃƒ©mentaires?",
+"LeszonesderangementÃƒ©vitent-elleslesportsoumanipulationsinutiles?",
+"L'environnementpermet-ildetravaillersanspressionvisuelleexcessive?",
+"Leposteest-ilsuffisammentrÃƒ©glableselonlatailleoulesprÃƒ©fÃƒ©rencesdel'opÃƒ©ratrice/opÃƒ©rateur?",
+"L'environnementglobaldupostefavorise-t-ilunerÃƒ©alisationsÃƒ»reetconfortable?",
+][i];
+
+return {
+id:`env_q_${i+1}`,
+type:"environment",
+dimension:"Environnement",
+fr,
+ar:fr,
+tn:fr,
+en:fr,
+reverse:[0,4,5,6,7,8,9,10,13,16,18,19].includes(i),
+options:{
+fr:["Non/faible","Unpeu","Souvent","TrÃƒ¨sfortement"],
+ar:["žا/ضعÃ™Å ف","šžÃ™Å ž¹ا","غاžب¹ا","بšÃ™Ë†ة"],
+tn:["žا/ضعÃ™Å ف","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No/low","Alittle","Often","Verystrongly"],
+},
+};
+}),
+},
+
+prescritReel:{
+dimension:"Prescrit/RÃƒ©el",
+questions:Array.from({length:20},(_,i)=>{
+const fr =[
+"Existe-t-ilunÃƒ©cartentrelafiched'opÃƒ©rationprÃƒ©vueetlamaniÃƒ¨rerÃƒ©elledefaireletravail?",
+"LesexigencesqualitÃƒ©entraÃƒ®nent-ellesdesreprises,contrÃƒ´lesvisuelsoumicro-ajustementsnonprÃƒ©vus?",
+"LavariabilitÃƒ©destissus,dimensionsoucommandesmodifie-t-ellelesgestesetletempsrÃƒ©el?",
+"Ya-t-ildesgestes,contrÃƒ´les,correctionsoudÃƒ©placementsnÃƒ©cessairesmaisnoninscritsdanslafiche?",
+"LetempsrÃƒ©eldÃƒ©passe-t-illetempsprescritÃƒ causedelavariabilitÃƒ©oudelaqualitÃƒ©?",
+"L'opÃƒ©ratrice/opÃƒ©rateurdoit-elle/iladapterlamÃƒ©thodepouratteindrelaqualitÃƒ©attendue?",
+"LesinstructionsÃƒ©critesdÃƒ©crivent-ellessuffisammentlesdifficultÃƒ©srÃƒ©ellesrencontrÃƒ©es?",
+"LesalÃƒ©asmatiÃƒ¨re,machineoucommandesont-ilsprisencomptedansletempsprÃƒ©vu?",
+"Lesmicro-ajustementsdetissuoudepiÃƒ¨cesont-ilsvisiblesdanslafiched'opÃƒ©ration?",
+"Lafichetient-ellecomptedesdiffÃƒ©rencesentredÃƒ©butetfindeposte?",
+"LescorrectionsqualitÃƒ©ajoutent-ellesunechargenonmesurÃƒ©e?",
+"LetravailrÃƒ©eldemande-t-ilplusdeprÃƒ©cisionquecequiestÃƒ©crit?",
+"LesdÃƒ©placementsetrecherchesd'outilssont-ilsinclusdansletempsprescrit?",
+"LespausesnÃƒ©cessairesÃƒ larÃƒ©cupÃƒ©rationsont-ellescompatiblesavecleprescrit?",
+"LamÃƒ©thodeprescriteest-elleapplicableavectouslestypesdetissusoucommandes?",
+"LesÃƒ©cartsobservÃƒ©ssont-ilsdiscutÃƒ©saveclesopÃƒ©ratrices/opÃƒ©rateurs?",
+"L'expÃƒ©rienceindividuellemodifie-t-ellefortementlamaniÃƒ¨rerÃƒ©elledefaire?",
+"LaqualitÃƒ©finaledÃƒ©pend-elled'astucesoudesavoir-fairenonformalisÃƒ©s?",
+"Leprescritpermet-ildecomprendrelescontraintesTMSrÃƒ©elles?",
+"LesÃƒ©cartsprescrit/rÃƒ©elsont-ilsutilisÃƒ©spouramÃƒ©liorerlamÃƒ©thodedetravail?",
+][i];
+
+return {
+id:`pr_q_${i+1}`,
+type:"prescritReel",
+dimension:"Prescrit/RÃƒ©el",
+fr,
+ar:fr,
+tn:fr,
+en:fr,
+reverse:[6,7,8,9,13,14,15,18,19].includes(i),
+options:{
+fr:["Non/faible","Unpeu","Souvent","TrÃƒ¨sfortement"],
+ar:["žا/ضعÃ™Å ف","šžÃ™Å ž¹ا","غاžب¹ا","بšÃ™Ë†ة"],
+tn:["žا/ضعÃ™Å ف","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No/low","Alittle","Often","Verystrongly"],
+},
+};
+}),
+},
+fatigueRecovery:{
+dimension:"Fatigue",
+questions:Array.from({length:20},(_,i)=>{
+const fr =[
+"QuelestvotreniveaudefatiguegÃƒ©nÃƒ©raleenfindeposte?",
+"Laconcentrationcontinueprovoque-t-elleunefatiguementale?",
+"Lespausespermettent-ellesunerÃƒ©cupÃƒ©rationsuffisantedesmains,Ãƒ©paules,dosetattention?",
+"Lafatiguedutravailinfluence-t-ellelesommeiloularÃƒ©cupÃƒ©rationhorstravail?",
+"Enfindeposte,observez-vousunralentissementouplusd'erreurs?",
+"Lafatigueaugmente-t-elleavecladurÃƒ©eduposte?",
+"Avez-vousbesoind'uneffortsupplÃƒ©mentairepourmaintenirlaqualitÃƒ©enfindejournÃƒ©e?",
+"Lafatiguerend-ellelesgestesplusimprÃƒ©cis?",
+"Lafatigueprovoque-t-ellecrispationmusculaireoutensions?",
+"Lafatiguediminue-t-ellevotrevigilancesurlesdÃƒ©tailsqualitÃƒ©?",
+"Lespausessont-ellesplacÃƒ©esaubonmomentparrapportauxpicsdefatigue?",
+"LarÃƒ©cupÃƒ©rationentredeuxjournÃƒ©esdetravailest-ellesuffisante?",
+"Lafatigueest-elleplusfortelorsdescommandescomplexesouvariables?",
+"Lafatiguesemanifeste-t-ellepardouleurs,lourdeursoupertedevitesse?",
+"Ressentez-vousunefatiguevisuelleliÃƒ©eauxdÃƒ©tails,couturesoudÃƒ©fauts?",
+"Lafatigueaugmente-t-ellequandlatempÃƒ©rature,lebruitoul'Ãƒ©clairagesontdÃƒ©favorables?",
+"Lafatigueoblige-t-elleÃƒ modifiervotrepostureouvotremaniÃƒ¨redetravailler?",
+"Lafatigueest-ellediscutÃƒ©eoupriseencompteparl'organisation?",
+"Lafindesemaineest-elleplusdifficilequeledÃƒ©butdesemaine?",
+"Avez-vousunestratÃƒ©giepersonnellepourrÃƒ©cupÃƒ©rerourÃƒ©duirelafatiguependantleposte?",
+][i];
+return {
+id:`fatigue_q_${i+1}`,
+type:"fatigue",
+dimension:"Fatigue",
+fr,
+ar:fr,
+tn:fr,
+en:fr,
+reverse:[2,10,11,17,19].includes(i),
+options:{
+fr:["Non/faible","Unpeu","Souvent","TrÃƒ¨sfortement"],
+ar:["žا/ضعÃ™Å ف","šžÃ™Å ž¹ا","غاžب¹ا","بšÃ™Ë†ة"],
+tn:["žا/ضعÃ™Å ف","شÃ™Ë†Ã™Å ة","برشة","برشةبرشة"],
+en:["No/low","Alittle","Often","Verystrongly"],
+},
+};
+}),
+},
+
+};
+
+const QUESTION_BANK =Object.entries(QUESTION_GROUPS).flatMap(([type,group])=>
+group.questions.map((q,index)=>({
+...q,
+type,
+dimension:q.dimension||group.dimension,
+id:q.id||`${type}_${index+1}`,
+}))
+);
+functiongetQuestionnaireLevel(score){
+if (score>=75)return"veryHigh";
+if (score>=55)return"high";
+if (score>=30)return"medium";
+return"low";
+}
+
+functionscoreQuestion(question,optionIndex){
+if (optionIndex==null)return0;
+const raw =Number(optionIndex||0);
+return question.reverse?3-raw:raw;
+}
+
+function DonutGauge({P,value=0,label="Score",color}){
+const safeValue =Math.max(0,Math.min(100,Number(value||0)));
+const radius =58;
+const stroke =12;
+const size =150;
+const center =size/2;
+const circumference =2*Math.PI*radius;
+const offset =circumference-(safeValue/100)*circumference;
+const gaugeColor =color||scoreColor(P,safeValue);
+
+return (
+<divstyle={{display:"grid",placeItems:"center"}}>
+<svgwidth={size}height={size}viewBox={`00${size}${size}`}>
+<circle
+cx={center}
+cy={center}
+r={radius}
+fill="none"
+stroke={P.oliveSoft}
+strokeWidth={stroke}
+/>
+<circle
+cx={center}
+cy={center}
+r={radius}
+fill="none"
+stroke={gaugeColor}
+strokeWidth={stroke}
+strokeLinecap="round"
+strokeDasharray={circumference}
+strokeDashoffset={offset}
+transform={`rotate(-90${center}${center})`}
+style={{
+transition:"stroke-dashoffset0.35sease",
+filter:`drop-shadow(008px${gaugeColor}66)`,
+}}
+/>
+<text
+x={center}
+y={center-4}
+textAnchor="middle"
+fill={P.ink}
+fontSize="28"
+fontWeight="900"
+>
+{safeValue}
+</text>
+<text
+x={center}
+y={center+22}
+textAnchor="middle"
+fill={P.muted}
+fontSize="11"
+fontWeight="700"
+>
+{label}
+</text>
+</svg>
+</div>
+);
+}
+
+/*============================================================
+QUESTIONNAIREANALYSISENGINE
+Fineinterpretation+conclusions+tables+PowerBIdataset
+============================================================*/
+
+const QUESTIONNAIRE_ANALYSIS_RULES ={
+tms:{
+label:"TMS/douleurscorporelles",
+conclusionHigh:
+"LequestionnaireindiqueuneexpositionTMSimportante.LessymptÃƒ´mesdÃƒ©clarÃƒ©ssuggÃƒ¨rentunechargebiomÃƒ©caniqueÃƒ©levÃƒ©e,avecrisqued'installationoud'aggravationdesdouleurssil'organisationetlepostenesontpasadaptÃƒ©s.",
+conclusionMedium:
+"LequestionnaireindiquedessignauxTMSmodÃƒ©rÃƒ©s.LessymptÃƒ´mesnesontpasencorecritiques,maisilsdoiventÃƒªtresurveillÃƒ©s,surtoutsilarÃƒ©pÃƒ©titivitÃƒ©,lafatigueoulescontraintesposturalesaugmentent.",
+conclusionLow:
+"LequestionnaireindiqueunniveauTMSfaible.LeposteresteÃƒ surveiller,notammentencasdechangementdecadence,detissu,decommandeoud'organisation.",
+indicators:[
+"Douleursegmentaire",
+"FrÃƒ©quencedessymptÃƒ´mes",
+"PersistanceaprÃƒ¨sleposte",
+"GÃƒªnefonctionnelle",
+"BesoinderÃƒ©cupÃƒ©ration",
+],
+},
+organization:{
+label:"Organisationdutravail",
+conclusionHigh:
+"LesrÃƒ©ponsesmontrentuneorganisationfortementcontraignante:cadence,rÃƒ©pÃƒ©titivitÃƒ©,variabilitÃƒ©,manquedemargedemanÃ…€œuvreourotationinsuffisante.CesfacteurspeuventamplifierlesTMSetrÃƒ©duirelaqualitÃƒ©rÃƒ©elledutravail.",
+conclusionMedium:
+"L'organisationprÃƒ©sentedescontraintesmodÃƒ©rÃƒ©es.Certainesmargesexistent,maislespicsdecharge,lavariabilitÃƒ©oulemanquederotationpeuventcrÃƒ©erdessituationsÃƒ risque.",
+conclusionLow:
+"L'organisationsembleglobalementmaÃƒ®trisÃƒ©e.IlfautmaintenirlesmargesdemanÃ…€œuvre,laclartÃƒ©desobjectifsetlapossibilitÃƒ©demicro-pauses.",
+indicators:[
+"Cadence",
+"RÃƒ©pÃƒ©titivitÃƒ©",
+"MargedemanÃƒ€¦‚¬œuvre",
+"Rotation",
+"Formation",
+"ChargerÃƒ©elle",
+],
+},
+fatigue:{
+label:"Fatigue/rÃƒ©cupÃƒ©ration",
+conclusionHigh:
+"LafatiguedÃƒ©clarÃƒ©eestÃƒ©levÃƒ©e.EllepeutproduireunedÃƒ©rivebiomÃƒ©caniqueenfindeposte:gestesmoinsprÃƒ©cis,crispation,ralentissement,erreursetaugmentationdesdouleurs.",
+conclusionMedium:
+"LafatigueestprÃƒ©sentemaisencorepartiellementmaÃƒ®trisÃƒ©e.Lespauses,larÃƒ©cupÃƒ©rationetl'alternancedestÃƒ¢chesdoiventÃƒªtreoptimisÃƒ©es.",
+conclusionLow:
+"LeniveaudefatiguedÃƒ©clarÃƒ©restefaible.LesstratÃƒ©giesderÃƒ©cupÃƒ©rationsemblentsuffisantes,maisdoiventÃƒªtresuivieslongitudinalement.",
+indicators:[
+"FatiguegÃƒ©nÃƒ©rale",
+"Fatiguecognitive",
+"RÃƒ©cupÃƒ©ration",
+"Sommeil",
+"DÃƒ©rivefindeposte",
+],
+},
+psychosocial:{
+label:"RPS/psychosocial",
+conclusionHigh:
+"LesrÃƒ©ponsesindiquentunechargepsychosocialeÃƒ©levÃƒ©e:pressiontemporelle,vigilanceconstante,conflitqualitÃƒ©/cadence,reconnaissanceousoutieninsuffisant.Cesfacteurspeuventrenforcerlatensionmusculaireetlafatigue.",
+conclusionMedium:
+"LescontraintespsychosocialessontmodÃƒ©rÃƒ©es.EllesdoiventÃƒªtretraitÃƒ©esavantqu'ellesnedeviennentdesfacteursaggravantsdesTMS.",
+conclusionLow:
+"LeniveaupsychosocialdÃƒ©clarÃƒ©estfaible.Lesressourcescollectives,laclartÃƒ©desobjectifsetl'autonomiesemblentsuffisantes.",
+indicators:[
+"Demandepsychologique",
+"Autonomie",
+"Soutiensocial",
+"Reconnaissance",
+"ConflitsdecritÃƒ¨res",
+],
+},
+environment:{
+label:"Environnementphysique",
+conclusionHigh:
+"L'environnementphysiquesembledÃƒ©favorable:Ãƒ©clairage,tempÃƒ©rature,bruit,espaceououtilspeuventimposerdescompensationsposturalesetaugmenterlafatigue.",
+conclusionMedium:
+"L'environnementprÃƒ©sentedescontraintesponctuelles.EllesdoiventÃƒªtrecorrigÃƒ©esavantqu'ellesnesecombinentaveclacadenceetlespostures.",
+conclusionLow:
+"L'environnementphysiquesembleglobalementcompatibleavecl'activitÃƒ©.IlfautmaintenirlaqualitÃƒ©del'Ãƒ©clairage,desoutilsetdel'espace.",
+indicators:[
+"Ãƒ€°clairage",
+"Bruit",
+"TempÃƒ©rature",
+"Espace",
+"Outils",
+"RÃƒ©glabilitÃƒ©",
+],
+},
+prescritReel:{
+label:"PrescritvsrÃƒ©el",
+conclusionHigh:
+"L'Ãƒ©cartentreletravailprescritetletravailrÃƒ©elestimportant.Lafiched'opÃƒ©rationnesemblepascouvrirlesajustements,reprises,contrÃƒ´lesqualitÃƒ©etvariabilitÃƒ©srÃƒ©ellementnÃƒ©cessaires.",
+conclusionMedium:
+"UnÃƒ©cartprescrit/rÃƒ©elexistemaisrestemodÃƒ©rÃƒ©.IldoitÃƒªtredocumentÃƒ©avecchronoanalyse,observationvidÃƒ©oetcomparaisondessÃƒ©quences.",
+conclusionLow:
+"L'Ãƒ©cartprescrit/rÃƒ©elsemblefaible.Lafiched'opÃƒ©rationparaÃƒ®trelativementcohÃƒ©renteavecl'activitÃƒ©rÃƒ©elleobservÃƒ©e.",
+indicators:[
+"Ãƒ€°cartmÃƒ©thode",
+"TempsrÃƒ©el",
+"Travailinvisible",
+"Micro-ajustements",
+"VariabilitÃƒ©tissu/commande",
+],
+},
+};
+
+function QuestionnaireBarTable({P,title,rows=[]}){
+return (
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>{title}</div>
+
+<divstyle={{display:"grid",gap:10}}>
+{rows.map((row,index)=>{
+const value =row.score??row.value??0;
+
+return (
+<divkey={row.type||row.dimension||row.label||index}>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:10,color:P.muted,fontSize:12,marginBottom:6}}>
+<span>{row.label||row.dimension||row.type||"Item"}</span>
+<strongstyle={{color:scoreColor(P,value)}}>{value}/100</strong>
+</div>
+
+<divstyle={{height:10,background:P.oliveSoft,borderRadius:999,overflow:"hidden"}}>
+<div
+style={{
+width:`${Math.max(0,Math.min(100,value))}%`,
+height:"100%",
+background:scoreColor(P,value),
+}}
+/>
+</div>
+
+<divstyle={{marginTop:4,color:P.muted,fontSize:10}}>
+Réponses:{row.answered??0}/{row.total_questions??0}-Complétude:{row.completion_rate??0}%
+</div>
+</div>
+);
+})}
+</div>
+</div>
+);
+}
+function QuestionnaireRadarSchema({P,items=[]}){
+const size =260;
+const center =size/2;
+const radius =92;
+const safeItems =items.length?items:[];
+const points =safeItems.map((item,index)=>{
+const angle =-Math.PI/2+(index*2*Math.PI)/Math.max(1,safeItems.length);
+const valueRadius =radius*((item.score||0)/100);
+return {
+...item,
+x:center+Math.cos(angle)*valueRadius,
+y:center+Math.sin(angle)*valueRadius,
+lx:center+Math.cos(angle)*(radius+28),
+ly:center+Math.sin(angle)*(radius+28),
+};
+});
+
+const polygon =points.map((p)=>`${p.x},${p.y}`).join("");
+
+return (
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>SchÃƒ©maradardesfamillesderisques</div>
+
+<svgwidth="100%"viewBox={`00${size}${size}`}style={{maxHeight:300}}>
+{[25,50,75,100].map((level)=>(
+<circle
+key={level}
+cx={center}
+cy={center}
+r={(radius*level)/100}
+fill="none"
+stroke={P.border}
+strokeDasharray="44"
+/>
+))}
+
+{points.map((p)=>(
+<linekey={`axis-${p.type}`}x1={center}y1={center}x2={p.lx}y2={p.ly}stroke={P.border}/>
+))}
+
+<polygon
+points={polygon}
+fill={`${P.electric||"#22d3ee"}22`}
+stroke={P.electric||"#22d3ee"}
+strokeWidth="2"
+/>
+
+{points.map((p)=>(
+<gkey={p.type}>
+<circlecx={p.x}cy={p.y}r="4"fill={scoreColor(P,p.score)}/>
+<textx={p.lx}y={p.ly}fill={P.muted}fontSize="10"textAnchor="middle">
+{p.label}
+</text>
+</g>
+))}
+</svg>
+</div>
+);
+}
+
+function QuestionnaireConclusionPanel({P,analysis}){
+return (
+<divstyle={{display:"grid",gap:14}}>
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"center"}}>
+<div>
+<divstyle={{color:P.muted,fontSize:12,fontWeight:800}}>Conclusionglobale</div>
+<divstyle={{marginTop:6,color:P.ink,fontSize:22,fontWeight:900}}>
+Scoreglobalquestionnaire:{""}
+<spanstyle={{color:scoreColor(P,analysis.globalScore)}}>{analysis.globalScore}/100</span>
+</div>
+</div>
+
+<DonutGauge
+P={P}
+value={analysis.globalScore}
+label="Global"
+color={scoreColor(P,analysis.globalScore)}
+/>
+</div>
+</div>
+
+<divstyle={{display:"grid",gap:10}}>
+{analysis.typeScores.map((item)=>(
+<div
+key={item.type}
+style={{
+borderRadius:16,
+background:`${scoreColor(P,item.score)}12`,
+border:`1pxsolid${scoreColor(P,item.score)}55`,
+padding:14,
+}}
+>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:12}}>
+<strongstyle={{color:P.ink}}>{item.label}</strong>
+<spanstyle={{color:scoreColor(P,item.score),fontWeight:900}}>
+{item.score}/100
+</span>
+</div>
+<divstyle={{marginTop:8,color:P.muted,fontSize:12,lineHeight:1.7}}>
+{item.conclusion}
+</div>
+</div>
+))}
+</div>
+
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>Recommandationsprioritaires</div>
+<divstyle={{display:"grid",gap:8}}>
+{analysis.recommendations.slice(0,12).map((rec,index)=>(
+<divkey={rec}style={{display:"flex",gap:10,color:P.ink,lineHeight:1.5}}>
+<spanstyle={{color:P.electric,fontWeight:900}}>{index+1}.</span>
+<span>{rec}</span>
+</div>
+))}
+</div>
+</div>
+</div>
+);
+}
+
+
+functionquestionnaireLevelMeta(score,t){
+const level =getQuestionnaireLevel(score);
+
+const map ={
+low:{
+label:t.low,
+color:"#16a34a",
+bg:"#dcfce7",
+border:"#86efac",
+action:
+"Niveaufaible:surveillancesimple,maintiendesbonnespratiquesetsuivipÃƒ©riodique.",
+},
+medium:{
+label:t.medium,
+color:"#d97706",
+bg:"#fef3c7",
+border:"#facc15",
+action:
+"NiveaumodÃƒ©rÃƒ©:analyseciblÃƒ©eduposte,Ãƒ©changeopÃƒ©ratrice/opÃƒ©rateuretcorrectionsrapides.",
+},
+high:{
+label:t.high,
+color:"#dc2626",
+bg:"#fee2e2",
+border:"#fca5a5",
+action:
+"NiveauÃƒ©levÃƒ©:prioritÃƒ©prÃƒ©vention,observationterrain,analysevidÃƒ©oetpland‚¬„¢action.",
+},
+veryHigh:{
+label:t.veryHigh,
+color:"#db2777",
+bg:"#fce7f3",
+border:"#f9a8d4",
+action:
+"NiveautrÃƒ¨sÃƒ©levÃƒ©:alerteergonomique,investigationapprofondieetmesuresrapides.",
+},
+};
+
+return map[level]||map.low;
+}
+
+functionbuildQuestionnaireResult({answers={},selectedType="global"}){
+const activeQuestions =
+selectedType==="global"
+?QUESTION_BANK
+:QUESTION_BANK.filter((q)=>q.type===selectedType);
+
+const scoredQuestions =activeQuestions.map((question)=>{
+const optionIndex =answers[question.id];
+const rawScore =optionIndex==null?0:scoreQuestion(question,optionIndex);
+const pct =Math.round((rawScore/3)*100);
+
+return {
+...question,
+optionIndex,
+rawScore,
+pct,
+answered:optionIndex!=null,
+};
+});
+
+const answeredQuestions =scoredQuestions.filter((q)=>q.answered);
+
+const globalScore =answeredQuestions.length
+?Math.round(
+(answeredQuestions.reduce((sum,q)=>sum+q.rawScore,0)/
+(answeredQuestions.length*3))*
+100
+)
+:0;
+
+const dimensions =Object.values(
+scoredQuestions.reduce((acc,question)=>{
+const key =question.dimension||question.type||"Global";
+
+if (!acc[key]){
+acc[key]={
+dimension:key,
+total:0,
+max:0,
+answered:0,
+totalQuestions:0,
+};
+}
+
+acc[key].totalQuestions+=1;
+
+if (question.answered){
+acc[key].total+=question.rawScore;
+acc[key].max+=3;
+acc[key].answered+=1;
+}
+
+return acc;
+},{})
+).map((dimension)=>({
+...dimension,
+score:dimension.max?Math.round((dimension.total/dimension.max)*100):0,
+completion:dimension.totalQuestions
+?Math.round((dimension.answered/dimension.totalQuestions)*100)
+:0,
+}));
+
+const prioritySignals =scoredQuestions
+.filter((q)=>q.answered&&q.pct>=67)
+.sort((a,b)=>b.pct-a.pct)
+.slice(0,10);
+
+return {
+activeQuestions,
+scoredQuestions,
+answeredQuestions,
+globalScore,
+completion:activeQuestions.length
+?Math.round((answeredQuestions.length/activeQuestions.length)*100)
+:0,
+dimensions,
+prioritySignals,
+};
+}
+
+function QuestionnaireMediaEvidencePanel(){
+const mediaItems =[
+{
+id:"video-demo",
+type:"video",
+title:"VidÃƒ©odÃƒ©monstrationTMS",
+subtitle:"Capsulelocalepourcroiserquestionnaire,vidÃƒ©oetactivitÃƒ©rÃƒ©elle.",
+src:"/reference-media/tms-demo-local.mp4",
+},
+{
+id:"body-map",
+type:"image",
+title:"CartecorporellerÃƒ©elle",
+subtitle:"Supportvisuelpourlocaliserlessegmentsdouloureux.",
+src:"/reference-media/body-map/human-body-real.png.jpg",
+},
+{
+id:"manifestation",
+type:"image",
+title:"ManifestationTMS",
+subtitle:"IllustrationdessymptÃƒ´mesetzonescorporelles.",
+src:"/reference-media/tms-manifestation.jpg",
+},
+{
+id:"diagnostic",
+type:"image",
+title:"DiagnosticTMS",
+subtitle:"Supportdelectureclinique/ergonomiqueprudente.",
+src:"/reference-media/visuel-diagnostic.png",
+},
+{
+id:"comparison",
+type:"image",
+title:"Prescrit/rÃƒ©el",
+subtitle:"SupportpourexpliquerlesÃƒ©cartsd‚¬„¢activitÃƒ©.",
+src:"/reference-media/visuel-comparaison.png",
+},
+{
+id:"bi",
+type:"image",
+title:"CockpitBI",
+subtitle:"SupportdereportingdÃƒ©cisionnel.",
+src:"/reference-media/visuel-bi.png",
+},
+];
+
+const uniqueItems =mediaItems.filter(
+(item,index,arr)=>
+arr.findIndex((candidate)=>candidate.src===item.src)===index
+);
+
+return (
+<div
+style={{
+display:"grid",
+gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",
+gap:14,
+}}
+>
+{uniqueItems.map((item)=>(
+<div
+key={item.id}
+style={{
+border:"1pxsolid#dbe4f0",
+borderRadius:20,
+overflow:"hidden",
+background:"#ffffff",
+boxShadow:"014px34pxrgba(15,23,42,0.08)",
+}}
+>
+<div
+style={{
+height:170,
+background:item.type==="video"?"#020617":"#f8fbff",
+overflow:"hidden",
+}}
+>
+{item.type==="video"?(
+<video
+src={item.src}
+controls
+muted
+preload="metadata"
+style={{
+width:"100%",
+height:"100%",
+objectFit:"cover",
+display:"block",
+}}
+/>
+):(
+<img
+src={item.src}
+alt={item.title}
+loading="lazy"
+style={{
+width:"100%",
+height:"100%",
+objectFit:"cover",
+display:"block",
+}}
+/>
+)}
+</div>
+
+<divstyle={{padding:12}}>
+<div
+style={{
+color:"#0f2a56",
+fontSize:14,
+fontWeight:900,
+}}
+>
+{item.title}
+</div>
+<div
+style={{
+marginTop:6,
+color:"#475569",
+fontSize:12,
+lineHeight:1.45,
+}}
+>
+{item.subtitle}
+</div>
+</div>
+</div>
+))}
+</div>
+);
+}
+
+functionexportQuestionnaireJson(payload){
+const blob =newBlob([JSON.stringify(payload,null,2)],{
+type:"application/json;charset=utf-8",
+});
+
+const url =URL.createObjectURL(blob);
+const anchor =document.createElement("a");
+
+anchor.href=url;
+anchor.download="questionnaire-ergoai-tms-scientifique.json";
+anchor.click();
+
+URL.revokeObjectURL(url);
+}
+
+function QuestionnaireGodMode({P=APP_THEME}){
+const[lang,setLang]=React.useState("fr");
+const[selectedType,setSelectedType]=React.useState("global");
+const[answers,setAnswers]=React.useState({});
+const[operator,setOperator]=React.useState({
+firstName:"",
+lastName:"",
+gender:"",
+age:"",
+matricule:"",
+station:"",
+workshop:"",
+seniority:"",
+shift:"",
+contract:"",
+dominantHand:"",
+medicalHistory:"",
+task:"",
+date:newDate().toISOString().slice(0,10),
+});
+
+const t =QUESTIONNAIRE_I18N[lang]||QUESTIONNAIRE_I18N.fr;
+
+const result =React.useMemo(
+()=>buildQuestionnaireResult({answers,selectedType}),
+[answers,selectedType]
+);
+
+const globalMeta =questionnaireLevelMeta(result.globalScore,t);
+
+const activeQuestions =
+selectedType==="global"
+?QUESTION_BANK
+:QUESTION_BANK.filter((q)=>q.type===selectedType);
+
+const payload ={
+generatedAt:newDate().toISOString(),
+language:lang,
+questionnaireType:selectedType,
+operator,
+score:result.globalScore,
+completion:result.completion,
+interpretation:globalMeta.label,
+dimensions:result.dimensions,
+prioritySignals:result.prioritySignals.map((q)=>({
+id:q.id,
+dimension:q.dimension,
+score:q.pct,
+question:q[lang]||q.fr,
+})),
+answers,
+};
+
+return (
+<DesktopPageFrame
+title={t.title}
+subtitle={t.subtitle}
+right={
+<divclassName="ergo-actions"style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+<button
+type="button"
+onClick={()=>exportQuestionnaireJson(payload)}
+style={primaryButtonStyle()}
+>
+ExportJSON
+</button>
+
+<button
+type="button"
+onClick={()=>setAnswers({})}
+style={ghostButtonStyle()}
+>
+{t.reset}
+</button>
+</div>
+}
+>
+<divdir={t.dir}style={{display:"grid",gap:18}}>
+<ShellCard
+title="Ãƒ€°chellescientifiqued‚¬„¢Ãƒ©valuation"
+subtitle="QuestionnairededÃƒ©pistageergonomique:aideÃƒ l‚¬„¢analyse,pasdiagnosticmÃƒ©dical."
+>
+<div
+style={{
+display:"grid",
+gridTemplateColumns:"180px1fr",
+gap:18,
+alignItems:"center",
+}}
+>
+<DonutGauge
+P={P}
+value={result.globalScore}
+label="/100"
+color={globalMeta.color}
+/>
+
+<div>
+<div
+style={{
+display:"inline-flex",
+padding:"7px12px",
+borderRadius:999,
+background:globalMeta.bg,
+color:globalMeta.color,
+fontWeight:900,
+border:`1pxsolid${globalMeta.border}`,
+}}
+>
+{t.interpretation}:{globalMeta.label}
+</div>
+
+<div
+style={{
+marginTop:14,
+display:"grid",
+gridTemplateColumns:"repeat(4,minmax(0,1fr))",
+gap:10,
+}}
+>
+{[
+["0Ãƒ¢€š¬‚¬œ29",t.low,"#16a34a"],
+["30Ãƒ¢€š¬‚¬œ54",t.medium,"#d97706"],
+["55Ãƒ¢€š¬‚¬œ74",t.high,"#dc2626"],
+["75Ãƒ¢€š¬‚¬œ100",t.veryHigh,"#db2777"],
+].map(([range,label,color])=>(
+<div
+key={range}
+style={{
+border:`1pxsolid${color}`,
+borderRadius:16,
+padding:12,
+background:`${color}14`,
+}}
+>
+<strongstyle={{color}}>{range}</strong>
+<div
+style={{
+marginTop:4,
+fontSize:12,
+fontWeight:900,
+color:"#17243d",
+}}
+>
+{label}
+</div>
+</div>
+))}
+</div>
+
+<pstyle={{color:"#475569",lineHeight:1.55,marginTop:14}}>
+{globalMeta.action}
+</p>
+
+<pstyle={{color:"#64748b",fontSize:12,lineHeight:1.5}}>
+ComplÃƒ©tion:<strong>{result.completion}%</strong>·Questions
+rÃƒ©pondues:<strong>{result.answeredQuestions.length}</strong>/{""}
+<strong>{activeQuestions.length}</strong>
+</p>
+</div>
+</div>
+</ShellCard>
+
+<ShellCard
+title={t.operatorInfo}
+subtitle="DonnÃƒ©esutilespourrelierquestionnaire,poste,tÃƒ¢cheetanalysevidÃƒ©o."
+>
+<div
+style={{
+display:"grid",
+gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",
+gap:12,
+}}
+>
+{Object.entries(t.fields).map(([key,label])=>(
+<labelkey={key}style={{display:"grid",gap:6}}>
+<span
+style={{
+color:"#475569",
+fontSize:12,
+fontWeight:800,
+}}
+>
+{label}
+</span>
+<input
+value={operator[key]||""}
+onChange={(event)=>
+setOperator((prev)=>({
+...prev,
+[key]:event.target.value,
+}))
+}
+style={inputStyle()}
+/>
+</label>
+))}
+</div>
+</ShellCard>
+
+<ShellCard
+title="ParamÃƒ¨tresduquestionnaire"
+subtitle="SÃƒ©lectiondelalangue,dutypedequestionnaireettraÃƒ§abilitÃƒ©."
+>
+<div
+style={{
+display:"grid",
+gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",
+gap:12,
+}}
+>
+<labelstyle={{display:"grid",gap:6}}>
+<spanstyle={{color:"#475569",fontSize:12,fontWeight:800}}>
+{t.language}
+</span>
+<select
+value={lang}
+onChange={(event)=>setLang(event.target.value)}
+style={inputStyle()}
+>
+<optionvalue="fr">FranÃƒ§ais</option>
+<optionvalue="ar">ÃƒËœÃ‚§Ãƒ„¢‚¬Å¾ÃƒËœÃ‚¹ÃƒËœÃ‚±ÃƒËœÃ‚¨Ãƒ„¢Ã… ÃƒËœÃ‚©</option>
+<optionvalue="tn">ÃƒËœÃ‚ªÃƒ„¢Ã‹€ Ãƒ„¢‚¬ ÃƒËœÃ‚³Ãƒ„¢Ã… </option>
+<optionvalue="en">English</option>
+<optionvalue="eng">ENG</option>
+</select>
+</label>
+
+<labelstyle={{display:"grid",gap:6}}>
+<spanstyle={{color:"#475569",fontSize:12,fontWeight:800}}>
+{t.questionnaireType}
+</span>
+<select
+value={selectedType}
+onChange={(event)=>{
+setSelectedType(event.target.value);
+setAnswers({});
+}}
+style={inputStyle()}
+>
+{Object.entries(t.types).map(([key,label])=>(
+<optionkey={key}value={key}>
+{label}
+</option>
+))}
+</select>
+</label>
+</div>
+</ShellCard>
+
+<ShellCard
+title={t.dimensionScore}
+subtitle="Profilpardimension:TMS,fatigue,RPS,environnement,organisation,prescrit/rÃƒ©el."
+>
+<divstyle={{display:"grid",gap:12}}>
+{result.dimensions.map((dimension)=>{
+const meta =questionnaireLevelMeta(dimension.score,t);
+
+return (
+<divkey={dimension.dimension}>
+<div
+style={{
+display:"flex",
+justifyContent:"space-between",
+gap:12,
+marginBottom:6,
+color:"#0f2a56",
+fontWeight:900,
+}}
+>
+<span>{dimension.dimension}</span>
+<spanstyle={{color:meta.color}}>
+{dimension.score}/100·{meta.label}
+</span>
+</div>
+
+<div
+style={{
+height:12,
+borderRadius:999,
+background:"#e2e8f0",
+overflow:"hidden",
+}}
+>
+<div
+style={{
+width:`${dimension.score}%`,
+height:"100%",
+background:meta.color,
+borderRadius:999,
+}}
+/>
+</div>
+</div>
+);
+})}
+</div>
+</ShellCard>
+
+<ShellCard
+title="Questionsscientifiques"
+subtitle="Ãƒ€°chelle0‚¬€œ3transformÃƒ©eenscore0‚¬€œ100,avecinversionautomatiquedesitemsprotecteurs."
+>
+<divstyle={{display:"grid",gap:14}}>
+{activeQuestions.map((question,index)=>{
+const options =question.options?.[lang]||question.options?.fr||[];
+const current =answers[question.id];
+
+return (
+<div
+key={question.id}
+style={{
+border:"1pxsolid#dbe4f0",
+background:"#ffffff",
+borderRadius:18,
+padding:14,
+boxShadow:"010px24pxrgba(15,23,42,0.05)",
+}}
+>
+<div
+style={{
+display:"flex",
+justifyContent:"space-between",
+gap:12,
+marginBottom:10,
+}}
+>
+<strongstyle={{color:"#0f2a56"}}>
+{index+1}.{question[lang]||question.fr}
+</strong>
+
+<span
+style={{
+color:question.reverse?"#0d8c7a":"#64748b",
+fontSize:11,
+fontWeight:900,
+whiteSpace:"nowrap",
+}}
+>
+{question.dimension}
+{question.reverse?"·itemprotecteur":""}
+</span>
+</div>
+
+<div
+style={{
+display:"grid",
+gridTemplateColumns:"repeat(4,minmax(0,1fr))",
+gap:8,
+}}
+>
+{options.map((option,optionIndex)=>{
+const active =current===optionIndex;
+const score =Math.round(
+(scoreQuestion(question,optionIndex)/3)*100
+);
+const meta =questionnaireLevelMeta(score,t);
+
+return (
+<button
+key={option}
+type="button"
+onClick={()=>
+setAnswers((prev)=>({
+...prev,
+[question.id]:optionIndex,
+}))
+}
+style={{
+border:active
+?`2pxsolid${meta.color}`
+:"1pxsolid#dbe4f0",
+background:active?meta.bg:"#f8fafc",
+color:active?meta.color:"#17243d",
+borderRadius:14,
+padding:"10px8px",
+fontWeight:850,
+cursor:"pointer",
+minHeight:54,
+}}
+>
+<div>{option}</div>
+<divstyle={{marginTop:4,fontSize:11}}>
+{score}/100
+</div>
+</button>
+);
+})}
+</div>
+</div>
+);
+})}
+</div>
+</ShellCard>
+
+<ShellCard
+title="Signauxprioritaires"
+subtitle="ItemscritiquesÃƒ discuterenentretienetÃƒ croiseraveclavidÃƒ©o."
+>
+<divstyle={{display:"grid",gap:10}}>
+{result.prioritySignals.length?(
+result.prioritySignals.map((question)=>(
+<div
+key={question.id}
+style={{
+border:"1pxsolid#fecaca",
+background:"#fff7f7",
+borderRadius:16,
+padding:12,
+color:"#17243d",
+}}
+>
+<strongstyle={{color:"#991b1b"}}>
+{question.dimension}·{question.pct}/100
+</strong>
+<divstyle={{marginTop:6}}>
+{question[lang]||question.fr}
+</div>
+</div>
+))
+):(
+<divstyle={{color:"#475569"}}>
+AucunsignalprioritairedÃƒ©tectÃƒ©pourlemoment.
+</div>
+)}
+</div>
+</ShellCard>
+
+<ShellCard
+title="Photos&vidÃƒ©osdedÃƒ©monstration"
+subtitle="SupportsvisuelspourexpliquerTMS,posture,fatigueetprescrit/rÃƒ©el."
+>
+<QuestionnaireMediaEvidencePanel/>
+</ShellCard>
+</div>
+</DesktopPageFrame>
+);
+}
+
+functiontoCsv(rows=[]){
+const cols =Array.from(
+rows.reduce((set,row)=>{
+Object.keys(row||{}).forEach((key)=>set.add(key));
+return set;
+},newSet())
+);
+
+const esc =(value)=>{
+const text =String(value??"");
+return `"${text.replace(/"/g,'""')}"`;
+};
+
+return [cols.join(","),...rows.map((row)=>cols.map((col)=>esc(row[col])).join(","))].join("\n");
+}
+
+functiondownloadTextFile(filename,content,mime="text/plain;charset=utf-8"){
+if (typeofwindow==="undefined")return;
+const blob =newBlob([content],{type:mime});
+const url =URL.createObjectURL(blob);
+const a =document.createElement("a");
+a.href=url;
+a.download=filename;
+a.click();
+URL.revokeObjectURL(url);
+}
+
+function QuestionnairePowerBIPanel({P,analysis}){
+return (
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:8}}>
+PowerBI-datasetquestionnaire
+</div>
+
+<divstyle={{color:P.muted,fontSize:12,lineHeight:1.7,marginBottom:12}}>
+ExportstructurÃƒ©pourPowerBI:lignesdequestions,scoresparfamille,scorespardimension,
+opÃƒ©ratrice/opÃƒ©rateur,poste,atelier,shiftetdate.Ãƒ‚¬importerdansPowerBIDesktopviaCSVouJSON.
+</div>
+
+<divstyle={{display:"flex",gap:8,flexWrap:"wrap"}}>
+<SmallButton
+P={P}
+onClick={()=>
+downloadTextFile(
+"questionnaire_powerbi_dataset.csv",
+toCsv(analysis.powerBiRows),
+"text/csv;charset=utf-8"
+)
+}
+>
+TÃƒ©lÃƒ©chargerCSVPowerBI
+</SmallButton>
+
+<SmallButton
+P={P}
+onClick={()=>
+downloadTextFile(
+"questionnaire_powerbi_dataset.json",
+JSON.stringify(analysis.powerBiRows,null,2),
+"application/json;charset=utf-8"
+)
+}
+>
+TÃƒ©lÃƒ©chargerJSONPowerBI
+</SmallButton>
+</div>
+
+<divstyle={{marginTop:14,overflow:"auto",border:`1pxsolid${P.border}`,borderRadius:12}}>
+<tablestyle={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
+<thead>
+<trstyle={{background:P.card}}>
+{["operator_name","station","question_type","dimension","score_0_100","completion_rate"].map((col)=>(
+<thkey={col}style={{padding:8,color:P.muted,textAlign:"left",borderBottom:`1pxsolid${P.border}`}}>
+{col}
+</th>
+))}
+</tr>
+</thead>
+<tbody>
+{analysis.powerBiRows.slice(0,12).map((row,index)=>(
+<trkey={index}>
+{["operator_name","station","question_type","dimension","score_0_100","completion_rate"].map((col)=>(
+<tdkey={col}style={{padding:8,color:P.ink,borderBottom:`1pxsolid${P.border}`}}>
+{row[col]??""}
+</td>
+))}
+</tr>
+))}
+</tbody>
+</table>
+</div>
+</div>
+);
+}
+
+/*============================================================
+EXPERTERGONOMICSQUESTIONNAIREENGINE
+Addsscientificscoringwithoutdeletingyourquestionnaire.
+============================================================*/
+
+functionclampScore(value,min=0,max=100){
+return Math.max(min,Math.min(max,Number(value||0)));
+}
+
+functionscoreToBand(score){
+if (score>=75)return {label:"TrÃƒ¨sÃƒ©levÃƒ©",tone:"CRITICAL"};
+if (score>=55)return {label:"Ãƒ€°levÃƒ©",tone:"HIGH"};
+if (score>=30)return {label:"ModÃƒ©rÃƒ©",tone:"MEDIUM"};
+return {label:"Faible",tone:"LOW"};
+}
+
+functioncomputeDimensionScores(questions,answers){
+const groups ={};
+
+questions.forEach((q)=>{
+const key =q.dimension||q.type||"Global";
+groups[key]=groups[key]||{total:0,max:0,answered:0,items:[]};
+
+if (answers[q.id]!=null){
+const raw =scoreQuestion(q,answers[q.id]);
+const pct =Math.round((raw/3)*100);
+
+groups[key].total+=raw;
+groups[key].max+=3;
+groups[key].answered+=1;
+groups[key].items.push({...q,raw,pct});
+}
+});
+
+return Object.entries(groups).map(([dimension,data])=>({
+dimension,
+score:data.max?Math.round((data.total/data.max)*100):0,
+answered:data.answered,
+criticalItems:data.items.filter((i)=>i.pct>=67),
+}));
+}
+
+functioninferBodySegments(questions,answers){
+const map ={
+"Poignet/main":["wrist","finger","grip","main","poignet","doigts"],
+"Ãƒ€°paule/cou":["shoulder","neck","Ãƒ©paule","cou"],
+"Dos/tronc":["back","trunk","dos","tronc"],
+"Jambes/station":["lower_limb","legs","jambes","debout","assis"],
+};
+
+return Object.entries(map)
+.map(([segment,keywords])=>{
+const related =questions.filter((q)=>
+keywords.some((k)=>String(q.id).toLowerCase().includes(k))
+);
+
+const answered =related.filter((q)=>answers[q.id]!=null);
+
+const score =answered.length
+?Math.round(
+(answered.reduce((sum,q)=>sum+scoreQuestion(q,answers[q.id]),0)/
+(answered.length*3))*
+100
+)
+:0;
+
+return {
+segment,
+score,
+band:scoreToBand(score).label,
+};
+})
+.sort((a,b)=>b.score-a.score);
+}
+
+functionestimateErgonomicIndices({globalScore,dimensions,segments}){
+const tms =dimensions.find((d)=>d.dimension==="TMS")?.score||0;
+const org =dimensions.find((d)=>d.dimension==="Organisation")?.score||0;
+const fatigue =dimensions.find((d)=>d.dimension==="Fatigue")?.score||0;
+const rps =dimensions.find((d)=>d.dimension==="RPS")?.score||0;
+
+const wrist =segments.find((s)=>s.segment.includes("Poignet"))?.score||0;
+const shoulder =segments.find((s)=>s.segment.includes("Ãƒ€°paule"))?.score||0;
+const back =segments.find((s)=>s.segment.includes("Dos"))?.score||0;
+
+const rula =Math.min(7,Math.max(1,Math.round((wrist*0.35+shoulder*0.4+tms*0.25)/14)));
+const reba =Math.min(15,Math.max(1,Math.round((back*0.35+tms*0.3+org*0.2+fatigue*0.15)/7)));
+const ocra =Number(((wrist*0.45+org*0.25+fatigue*0.3)/25).toFixed(1));
+const fatigueDrift =clampScore(Math.round(fatigue*0.55+org*0.2+rps*0.25));
+const composite =clampScore(Math.round(globalScore*0.45+tms*0.25+fatigue*0.15+rps*0.15));
+
+return {
+rula,
+reba,
+ocra,
+fatigueDrift,
+composite,
+compositeBand:scoreToBand(composite).label,
+};
+}
+
+functionanalyzeQuestionnaireResultsUltra({answers,questions,operatorInfo,questionnaireType}){
+const answered =questions.filter((q)=>answers[q.id]!=null);
+const globalScore =answered.length
+?Math.round(
+(answered.reduce((sum,q)=>sum+scoreQuestion(q,answers[q.id]),0)/
+(answered.length*3))*
+100
+)
+:0;
+
+const dimensions =computeDimensionScores(questions,answers);
+const segments =inferBodySegments(questions,answers);
+const indices =estimateErgonomicIndices({globalScore,dimensions,segments});
+
+const priorityActions =[
+indices.composite>=55&&"ObserverlatÃƒ¢cherÃƒ©elleenvidÃƒ©oetcompareraveclaficheprescrite.",
+segments[0]?.score>=55&&`Prioriserlesegment:${segments[0].segment}.`,
+indices.fatigueDrift>=55&&"Ajoutermicro-pausesactivesetsuivifatiguedÃƒ©but/findeposte.",
+indices.rula>=5&&"Analyserposturepoignet/Ãƒ©paule/couavecgrilleRULA.",
+indices.reba>=7&&"Analysertronc,manutentionetcontraintesglobalesavecgrilleREBA.",
+indices.ocra>=3&&"ObjectiverrÃƒ©pÃƒ©titivitÃƒ©,rÃƒ©cupÃƒ©rationetforceaveclogiqueOCRA.",
+].filter(Boolean);
+
+return {
+generatedAt:newDate().toISOString(),
+questionnaireType,
+operatorInfo,
+globalScore,
+globalBand:scoreToBand(globalScore).label,
+completion:questions.length?Math.round((answered.length/questions.length)*100):0,
+dimensions,
+segments,
+indices,
+priorityActions,
+conclusion:
+indices.composite>=75
+?"Niveaud‚¬„¢alertetrÃƒ¨sÃƒ©levÃƒ©:investigationergonomiqueapprofondierecommandÃƒ©e."
+:indices.composite>=55
+?"NiveauderisqueÃƒ©levÃƒ©:pland‚¬„¢actionprioritairerecommandÃƒ©."
+:indices.composite>=30
+?"NiveaumodÃƒ©rÃƒ©:surveillanceetcorrectionsciblÃƒ©esrecommandÃƒ©es."
+:"Niveaufaible:maintiendesbonnespratiquesetsuivipÃƒ©riodique.",
+};
+}
+
+function ExpertQuestionnairePanel({P,analysis}){
+return (
+<divstyle={{display:"grid",gap:14}}>
+<divstyle={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:12}}>
+<KPIP={P}title="Composite"value={`${analysis.indices.composite}/100`}color={scoreColor(P,analysis.indices.composite)}helper={analysis.indices.compositeBand}/>
+<KPIP={P}title="RULAestimÃƒ©"value={analysis.indices.rula}color={scoreColor(P,analysis.indices.rula*14)}helper="Indiceprobable"/>
+<KPIP={P}title="REBAestimÃƒ©"value={analysis.indices.reba}color={scoreColor(P,analysis.indices.reba*7)}helper="Indiceprobable"/>
+<KPIP={P}title="OCRAestimÃƒ©"value={analysis.indices.ocra}color={scoreColor(P,analysis.indices.ocra*25)}helper="RÃƒ©pÃƒ©titivitÃƒ©"/>
+<KPIP={P}title="Fatiguedrift"value={`${analysis.indices.fatigueDrift}/100`}color={scoreColor(P,analysis.indices.fatigueDrift)}helper="DÃƒ©riveprobable"/>
+</div>
+
+<divstyle={{display:"grid",gridTemplateColumns:"1fr1fr",gap:14}}>
+<divstyle={{border:`1pxsolid${P.border}`,borderRadius:18,background:P.paper,padding:14}}>
+<strongstyle={{color:P.ink}}>Segmentscorporelsprioritaires</strong>
+<divstyle={{display:"grid",gap:10,marginTop:12}}>
+{analysis.segments.map((s)=>(
+<Metrickey={s.segment}P={P}label={s.segment}value={`${s.score}/100·${s.band}`}accent={scoreColor(P,s.score)}/>
+))}
+</div>
+</div>
+
+<divstyle={{border:`1pxsolid${P.border}`,borderRadius:18,background:P.paper,padding:14}}>
+<strongstyle={{color:P.ink}}>Actionsprioritaires</strong>
+<divstyle={{display:"grid",gap:10,marginTop:12}}>
+{analysis.priorityActions.length?analysis.priorityActions.map((a,i)=>(
+<divkey={a}style={{color:P.ink,lineHeight:1.5}}>
+<strongstyle={{color:P.electric}}>{i+1}.</strong>{a}
+</div>
+)):(
+<divstyle={{color:P.muted}}>AucuneactioncritiquedÃƒ©tectÃƒ©epourlemoment.</div>
+)}
+</div>
+</div>
+</div>
+
+<divstyle={{border:`1pxsolid${P.border}`,borderRadius:18,background:P.paper,padding:14}}>
+<strongstyle={{color:P.ink}}>Conclusionergonomique</strong>
+<pstyle={{color:P.muted,lineHeight:1.65}}>{analysis.conclusion}</p>
+</div>
+</div>
+);
+}
+
+/*============================================================
+QUESTIONNAIREANALYSISENGINE
+Fineinterpretation+conclusions+tables+PowerBIdataset
+============================================================*/
+
+
+functionsanitizeFilePart(value){
+return String(value||"")
+.trim()
+.replace(/[^\p{L}\p{N}_-]+/gu,"-")
+.replace(/^-+|-+$/g,"")
+.slice(0,60)||"questionnaire";
+}
+
+functionbuildQuestionnairePayload({
+lang,
+questionnaireType,
+operatorInfo,
+globalScore,
+level,
+dict,
+dimensionScores,
+answers,
+visibleQuestions,
+questionnaireAnalysis,
+}){
+return {
+language:lang,
+questionnaireType,
+operatorInfo,
+globalScore,
+level:dict[level],
+dimensionScores,
+answers,
+answeredCount:visibleQuestions.filter((q)=>answers[q.id]!==undefined).length,
+totalQuestions:visibleQuestions.length,
+unansweredQuestionIds:visibleQuestions
+.filter((q)=>answers[q.id]===undefined)
+.map((q)=>q.id),
+questionnaireAnalysis,
+generated_at:newDate().toISOString(),
+};
+}
+
+functionvalidateQuestionnairePayload(payload,visibleQuestions,dict,lang){
+const missingFields =[];
+const requiredOperatorFields =["firstName","lastName","age","matricule","station","workshop","task","date"];
+
+requiredOperatorFields.forEach((field)=>{
+if (!String(payload.operatorInfo?.[field]??"").trim()){
+missingFields.push(dict.fields?.[field]||field);
+}
+});
+
+const unanswered =visibleQuestions.filter((question)=>payload.answers?.[question.id]===undefined);
+
+if (unanswered.length>0){
+missingFields.push(
+lang==="ar"
+?`${unanswered.length}سؤاžدÃ™Ë† إجابة`
+:lang==="tn"
+?`${unanswered.length}souelmazeltmajawbtechalih`
+:lang==="en"
+?`${unanswered.length}unansweredquestion(s)`
+:`${unanswered.length}question(s)sansrÃƒ©ponse`
+);
+}
+
+return {
+isValid:missingFields.length===0,
+missingFields,
+};
+}
+
+functiondownloadQuestionnaireTextFile(filename,content,mimeType="text/plain;charset=utf-8"){
+if (typeofdocument==="undefined")return;
+
+const blob =newBlob([content],{type:mimeType});
+const url =URL.createObjectURL(blob);
+const anchor =document.createElement("a");
+
+anchor.href=url;
+anchor.download=filename;
+document.body.appendChild(anchor);
+anchor.click();
+anchor.remove();
+URL.revokeObjectURL(url);
+}
+
+functioncsvCell(value){
+const text =value==null?"":String(value);
+return `"${text.replace(/"/g,'""')}"`;
+}
+
+functionbuildQuestionnaireCsv({lang,operatorInfo,answers,visibleQuestions}){
+const header =[
+"question_id",
+"dimension",
+"question_fr",
+"question_ar",
+"question_tn",
+"question_en",
+"selected_score_0_3",
+"selected_answer",
+"language",
+"operator_matricule",
+"operator_name",
+"station",
+"date",
+];
+
+const rows =visibleQuestions.map((q)=>{
+const selected =answers[q.id];
+const optionList =q.options?.[lang]||q.options?.fr||[];
+return [
+q.id,
+q.dimension,
+q.fr,
+q.ar,
+q.tn,
+q.en,
+selected==null?"":scoreQuestion(q,selected),
+selected==null?"":optionList[selected],
+lang,
+operatorInfo.matricule,
+`${operatorInfo.firstName||""}${operatorInfo.lastName||""}`.trim(),
+operatorInfo.station,
+operatorInfo.date,
+];
+});
+
+return [header,...rows].map((row)=>row.map(csvCell).join(";")).join("\n");
+}
+
+functionbuildExcelHtml({payload,lang,answers,visibleQuestions,logoDataUrl="",evaluatorSignature=""}){
+const escapeHtml =(value)=>
+String(value??"")
+.replace(/&/g,"&amp;")
+.replace(/</g,"&lt;")
+.replace(/>/g,"&gt;")
+.replace(/"/g,"&quot;");
+
+const rows =visibleQuestions
+.map((q)=>{
+const selected =answers[q.id];
+const optionList =q.options?.[lang]||q.options?.fr||[];
+return `
+<tr>
+<td>${escapeHtml(q.id)}</td>
+<td>${escapeHtml(q.dimension)}</td>
+<td>${escapeHtml(q.fr)}</td>
+<td>${escapeHtml(q.ar)}</td>
+<td>${escapeHtml(q.tn)}</td>
+<td>${escapeHtml(q.en)}</td>
+<td>${escapeHtml(selected==null?"":scoreQuestion(q,selected))}</td>
+<td>${escapeHtml(selected==null?"":optionList[selected])}</td>
+</tr>`;
+})
+.join("");
+
+return `<!doctypehtml>
+<html>
+<head>
+<metacharset="utf-8"/>
+<style>
+body{font-family:Arial,sans-serif;}
+table{border-collapse:collapse;width:100%;}
+th,td{border:1pxsolid#999;padding:8px;vertical-align:top;}
+th{background:#eef2ff;}
+</style>
+</head>
+<body>
+<h2>Ergonomicquestionnaireexport</h2>
+<p><strong>Operator:</strong>${escapeHtml(payload.operatorInfo.firstName)}${escapeHtml(payload.operatorInfo.lastName)}</p>
+<p><strong>Score:</strong>${escapeHtml(payload.globalScore)}/100‚¬€${escapeHtml(payload.level)}</p>
+<p><strong>Generated:</strong>${escapeHtml(payload.generated_at)}</p>
+<table>
+<thead>
+<tr>
+<th>ID</th><th>Dimension</th><th>FR</th><th>AR</th><th>TN</th><th>EN</th><th>Score0-3</th><th>Answer</th>
+</tr>
+</thead>
+<tbody>${rows}</tbody>
+</table>
+</body>
+</html>`;
+}
+
+functionbuildQuestionnairePdfHtml({payload,lang,answers,visibleQuestions,logoDataUrl="",evaluatorSignature=""}){
+const escapeHtml =(value)=>
+String(value??"")
+.replace(/&/g,"&amp;")
+.replace(/</g,"&lt;")
+.replace(/>/g,"&gt;")
+.replace(/"/g,"&quot;");
+
+const dir =lang==="ar"?"rtl":"ltr";
+const title =
+lang==="ar"
+?"تšرÃ™Å راžتšÃ™Å Ã™Å ¦اžأرغÃ™Ë† Ã™Ë†¦Ã™Å "
+:lang==="tn"
+?"Rapportevaluationergonomique"
+:lang==="en"
+?"Ergonomicevaluationreport"
+:"Rapportd'Ãƒ©valuationergonomique";
+
+const rows =visibleQuestions
+.map((q,index)=>{
+const selected =answers[q.id];
+const optionList =q.options?.[lang]||q.options?.fr||[];
+return `
+<tr>
+<td>${index+1}</td>
+<td>${escapeHtml(q.dimension)}</td>
+<td>${escapeHtml(q[lang]||q.fr)}</td>
+<td>${escapeHtml(selected==null?"":`${scoreQuestion(q,selected)}/3`)}</td>
+<td>${escapeHtml(selected==null?"":optionList[selected])}</td>
+</tr>`;
+})
+.join("");
+
+const dimensions =(payload.dimensionScores||[])
+.map(
+(item)=>`
+<tr>
+<td>${escapeHtml(item.dimension)}</td>
+<td>${escapeHtml(item.value)}/100</td>
+</tr>`
+)
+.join("");
+
+return `<!doctypehtml>
+<htmldir="${dir}">
+<head>
+<metacharset="utf-8"/>
+<title>${escapeHtml(title)}</title>
+<style>
+@page{size:A4;margin:14mm;}
+body{font-family:Arial,"SegoeUI",sans-serif;color:#111827;line-height:1.45;}
+h1{font-size:22px;margin:008px;}
+.header{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:2pxsolid#e5e7eb;padding-bottom:10px;margin-bottom:14px;}
+.logo{max-width:128px;max-height:70px;object-fit:contain;}
+.signature{display:grid;grid-template-columns:1fr1fr;gap:18px;margin-top:26px;page-break-inside:avoid;}
+.signature-box{min-height:72px;border:1pxsolid#9ca3af;border-radius:10px;padding:10px;}
+h2{font-size:15px;margin:20px08px;}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px0;}
+.box{border:1pxsolid#d1d5db;border-radius:10px;padding:10px;background:#f9fafb;}
+.score{font-size:28px;font-weight:800;}
+table{border-collapse:collapse;width:100%;margin-top:8px;font-size:11px;}
+th,td{border:1pxsolid#d1d5db;padding:6px;vertical-align:top;}
+th{background:#eef2ff;text-align:start;}
+.footer{margin-top:18px;font-size:10px;color:#6b7280;}
+@mediaprint{.no-print{display:none;}}
+</style>
+</head>
+<body>
+<buttonclass="no-print"onclick="window.print()"style="padding:10px14px;margin-bottom:12px;border:1pxsolid#d1d5db;border-radius:8px;background:white;cursor:pointer;">Print/PDF</button>
+<divclass="header">
+<div>
+<h1>${escapeHtml(title)}</h1>
+<div>${escapeHtml(payload.operatorInfo?.workshop||"")}</div>
+</div>
+${safeLogo?`<imgclass="logo"src="${safeLogo}"alt="Logo"/>`:""}
+</div>
+<divclass="box">
+<divclass="score">${escapeHtml(payload.globalScore)}/100</div>
+<div><strong>${escapeHtml(payload.level)}</strong></div>
+<div>${escapeHtml(payload.generated_at)}</div>
+</div>
+
+<h2>${escapeHtml(lang==="ar"?"¦عžÃ™Ë†¦اتاžعا¦ž":lang==="en"?"Operatorinformation":"InformationsopÃƒ©rateur")}</h2>
+<divclass="meta">
+<divclass="box"><strong>Nom:</strong>${escapeHtml(payload.operatorInfo.firstName)}${escapeHtml(payload.operatorInfo.lastName)}</div>
+<divclass="box"><strong>Matricule:</strong>${escapeHtml(payload.operatorInfo.matricule)}</div>
+<divclass="box"><strong>Poste:</strong>${escapeHtml(payload.operatorInfo.station)}</div>
+<divclass="box"><strong>Atelier:</strong>${escapeHtml(payload.operatorInfo.workshop)}</div>
+</div>
+
+<h2>${escapeHtml(lang==="ar"?"اž تائجحسباžبعد":lang==="en"?"Scoresbydimension":"Scorespardimension")}</h2>
+<table>
+<thead><tr><th>Dimension</th><th>Score</th></tr></thead>
+<tbody>${dimensions}</tbody>
+</table>
+
+<h2>${escapeHtml(lang==="ar"?"إجاباتاžاستبÃ™Å ا ":lang==="en"?"Questionnaireanswers":"RÃƒ©ponsesquestionnaire")}</h2>
+<table>
+<thead>
+<tr>
+<th>#</th><th>Dimension</th><th>Question</th><th>Score0-3</th><th>RÃƒ©ponse</th>
+</tr>
+</thead>
+<tbody>${rows}</tbody>
+</table>
+
+<divclass="signature">
+<divclass="signature-box">
+<strong>${escapeHtml(lang==="ar"?"اž¦šÃ™Å ˜¦":lang==="en"?"Evaluator":"Ãƒ€°valuateur")}:</strong><br/>
+${safeSignature}
+</div>
+<divclass="signature-box">
+<strong>${escapeHtml(lang==="ar"?"اžإ¦ضاء":lang==="en"?"Signature":"Signature")}:</strong>
+</div>
+</div>
+
+<divclass="footer">
+QuestionnaireergonomiquemultilingueFR/AR/EN/TN.CerapportaidelaprÃƒ©ventionTMSetneremplacepasundiagnosticmÃƒ©dical.
+</div>
+</body>
+</html>`;
+}
+
+functionopenQuestionnairePrintWindow(html){
+if (typeofwindow==="undefined")return;
+
+const printWindow =window.open("","_blank","noopener,noreferrer,width=1000,height=800");
+
+if (!printWindow){
+downloadQuestionnaireTextFile("rapport-questionnaire.html",html,"text/html;charset=utf-8");
+return;
+}
+
+printWindow.document.open();
+printWindow.document.write(html);
+printWindow.document.close();
+printWindow.focus();
+}
+
+
+/*============================================================
+NEXT.JSSAFEWRAPPERS
+Thesewrappersprevent"Elementtypeisinvalid"whenthismodule
+isusedstandalonewithouttheoriginaldesktopshellcomponents.
+============================================================*/
+
+function DesktopPageFrame({title,subtitle,right,children}){
+return (
+<main
+style={{
+minHeight:"100vh",
+padding:"clamp(14px,3vw,32px)",
+background:"var(--ergo-bg,#f6f8fb)",
+color:"var(--ergo-ink,#0f172a)",
+}}
+>
+<header
+style={{
+display:"flex",
+justifyContent:"space-between",
+alignItems:"flex-start",
+gap:16,
+marginBottom:18,
+flexWrap:"wrap",
+}}
+>
+<div>
+<h1style={{margin:0,fontSize:"clamp(24px,4vw,42px)",fontWeight:900}}>
+{title}
+</h1>
+{subtitle?(
+<pstyle={{margin:"8px00",color:"#64748b",maxWidth:900,lineHeight:1.6}}>
+{subtitle}
+</p>
+):null}
+</div>
+{right?<div>{right}</div>:null}
+</header>
+{children}
+</main>
+);
+}
+
+function ShellCard({title,subtitle,children}){
+return (
+<section
+style={{
+borderRadius:22,
+border:"1pxsolidrgba(148,163,184,0.35)",
+background:"rgba(255,255,255,0.94)",
+boxShadow:"018px60pxrgba(15,23,42,0.08)",
+padding:"clamp(14px,2.5vw,24px)",
+overflow:"hidden",
+}}
+>
+{(title||subtitle)?(
+<divstyle={{marginBottom:16}}>
+{title?<h2style={{margin:0,fontSize:20,fontWeight:900}}>{title}</h2>:null}
+{subtitle?(
+<pstyle={{margin:"6px00",color:"#64748b",lineHeight:1.55}}>{subtitle}</p>
+):null}
+</div>
+):null}
+{children}
+</section>
+);
+}
+
+functionprimaryButtonStyle(){
+return {
+border:"0",
+borderRadius:14,
+padding:"10px14px",
+fontWeight:900,
+cursor:"pointer",
+color:"#ffffff",
+background:"linear-gradient(135deg,#2563eb,#7c3aed)",
+boxShadow:"010px24pxrgba(37,99,235,0.22)",
+};
+}
+
+functionghostButtonStyle(){
+return {
+border:"1pxsolidrgba(148,163,184,0.45)",
+borderRadius:14,
+padding:"10px14px",
+fontWeight:900,
+cursor:"pointer",
+color:"#0f172a",
+background:"rgba(255,255,255,0.86)",
+};
+}
+
+function MultilingualQuestionnaireModule({
+P=LIGHT,
+operatorName="JouidaAbir",
+station="Coupetextile/assemblagerideaux",
+}){
+const[lang,setLang]=useState("fr");
+const[questionnaireType,setQuestionnaireType]=useState("global");
+const[answers,setAnswers]=useState({});
+const[operatorInfo,setOperatorInfo]=useState({
+firstName:"Fatima",
+lastName:"B.",
+gender:"Femme",
+age:34,
+matricule:"SBM-OP-014",
+station,
+workshop:"AtelierrideauxpersonnalisÃƒ©s",
+seniority:"6ans",
+shift:"Matin",
+contract:"CDI",
+dominantHand:"Droite",
+medicalHistory:"Douleurspoignetdroitintermittentes",
+task:"Coupetextile/assemblagerideaux",
+date:"13/04/2026",
+});
+
+const[apiStatus,setApiStatus]=useState("");
+const[logoDataUrl,setLogoDataUrl]=useState("");
+const[evaluatorSignature,setEvaluatorSignature]=useState("");
+
+const dict =QUESTIONNAIRE_I18N[lang]||QUESTIONNAIRE_I18N.fr;
+const storageKey ="ergo-questionnaire-4lang-state-v1";
+
+useEffect(()=>{
+if (typeofwindow==="undefined")return;
+
+try{
+const saved =window.localStorage.getItem(storageKey);
+if (!saved)return;
+
+const parsed =JSON.parse(saved);
+if (parsed.lang&&QUESTIONNAIRE_I18N[parsed.lang])setLang(parsed.lang);
+if (parsed.questionnaireType)setQuestionnaireType(parsed.questionnaireType);
+if (parsed.answers&&typeofparsed.answers==="object")setAnswers(parsed.answers);
+if (parsed.operatorInfo&&typeofparsed.operatorInfo==="object"){
+setOperatorInfo((prev)=>({...prev,...parsed.operatorInfo}));
+}
+if (typeofparsed.logoDataUrl==="string")setLogoDataUrl(parsed.logoDataUrl);
+if (typeofparsed.evaluatorSignature==="string")setEvaluatorSignature(parsed.evaluatorSignature);
+}catch(error){
+console.warn("CannotrestorequestionnairelocalStoragestate.",error);
+}
+},[]);
+
+useEffect(()=>{
+if (typeofwindow==="undefined")return;
+
+try{
+window.localStorage.setItem(
+storageKey,
+JSON.stringify({lang,questionnaireType,answers,operatorInfo,logoDataUrl,evaluatorSignature})
+);
+}catch(error){
+console.warn("CannotsavequestionnairelocalStoragestate.",error);
+}
+},[lang,questionnaireType,answers,operatorInfo,logoDataUrl,evaluatorSignature]);
+
+const visibleQuestions =useMemo(()=>{
+if (questionnaireType==="global")return QUESTION_BANK;
+return QUESTION_BANK.filter((q)=>q.type===questionnaireType);
+},[questionnaireType]);
+
+const globalScore =useMemo(()=>{
+if (!visibleQuestions.length)return0;
+const max =visibleQuestions.length*3;
+const total =visibleQuestions.reduce(
+(sum,q)=>sum+scoreQuestion(q,answers[q.id]),
+0
+);
+return Math.round((total/max)*100);
+},[answers,visibleQuestions]);
+
+const level =getQuestionnaireLevel(globalScore);
+const color =scoreColor(P,globalScore);
+
+const dimensionScores =useMemo(()=>{
+const groups ={};
+visibleQuestions.forEach((q)=>{
+groups[q.dimension]=groups[q.dimension]||{total:0,count:0};
+groups[q.dimension].total+=scoreQuestion(q,answers[q.id]);
+groups[q.dimension].count+=1;
+});
+
+return Object.entries(groups).map(([dimension,item])=>({
+dimension,
+value:Math.round((item.total/Math.max(1,item.count*3))*100),
+}));
+},[answers,visibleQuestions]);
+const questionnaireAnalysis =useMemo(
+()=>
+analyzeQuestionnaireResultsUltra({
+answers,
+questions:visibleQuestions,
+operatorInfo,
+questionnaireType,
+}),
+[answers,visibleQuestions,operatorInfo,questionnaireType]
+);
+
+
+
+functionupdateOperatorField(key,value){
+setOperatorInfo((prev)=>({
+...prev,
+[key]:value,
+}));
+}
+
+functiongetPayload(){
+const payload =buildQuestionnairePayload({
+lang,
+questionnaireType,
+operatorInfo,
+globalScore,
+level,
+dict,
+dimensionScores,
+answers,
+visibleQuestions,
+questionnaireAnalysis,
+});
+
+return {
+...payload,
+reportBranding:{
+hasLogo:Boolean(logoDataUrl),
+evaluatorSignature,
+},
+};
+}
+
+functionexportSummary(){
+const payload =getPayload();
+const filename =`${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.json`;
+downloadQuestionnaireTextFile(filename,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
+
+if (typeofnavigator!=="undefined"&&navigator.clipboard){
+navigator.clipboard.writeText(JSON.stringify(payload,null,2)).catch(()=>{});
+}
+}
+
+functionexportCsv(){
+const csv ="\ufeff"+buildQuestionnaireCsv({
+lang,
+operatorInfo,
+answers,
+visibleQuestions,
+});
+const filename =`${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.csv`;
+downloadQuestionnaireTextFile(filename,csv,"text/csv;charset=utf-8");
+}
+
+functionexportExcel(){
+const payload =getPayload();
+const html =buildExcelHtml({payload,lang,answers,visibleQuestions,logoDataUrl,evaluatorSignature});
+const filename =`${sanitizeFilePart(operatorInfo.matricule)}-${sanitizeFilePart(questionnaireType)}.xls`;
+downloadQuestionnaireTextFile(filename,html,"application/vnd.ms-excel;charset=utf-8");
+}
+
+functionexportPdfReport(){
+const payload =getPayload();
+const html =buildQuestionnairePdfHtml({
+payload,
+lang,
+answers,
+visibleQuestions,
+logoDataUrl,
+evaluatorSignature,
+});
+openQuestionnairePrintWindow(html);
+}
+
+functionclearSavedQuestionnaire(){
+setAnswers({});
+setApiStatus("");
+setLogoDataUrl("");
+setEvaluatorSignature("");
+if (typeofwindow!=="undefined"){
+window.localStorage.removeItem(storageKey);
+}
+}
+
+asyncfunctionsubmitToBackend(){
+const payload =getPayload();
+const validation =validateQuestionnairePayload(payload,visibleQuestions,dict,lang);
+
+if (!validation.isValid){
+const message =
+lang==="ar"
+?`Ã™Å رج°إÃ™Æ’¦اžاžبÃ™Å ا اتšبžاžإرساž:\n-${validation.missingFields.join("\n-")}`
+:lang==="tn"
+?`Kammellesdonnees9ball'envoi:\n-${validation.missingFields.join("\n-")}`
+:lang==="en"
+?`Pleasecompletetheformbeforesending:\n-${validation.missingFields.join("\n-")}`
+:`VeuillezcomplÃƒ©terleformulaireavantl'envoi:\n-${validation.missingFields.join("\n-")}`;
+
+setApiStatus(message);
+alert(message);
+return;
+}
+
+const endpoint =
+typeofwindow!=="undefined"&&window.ERGONOMICS_API_URL
+?window.ERGONOMICS_API_URL
+:"/api/ergonomics/questionnaire";
+
+try{
+setApiStatus(lang==="en"?"Sending...":lang==="ar"?"جاراžإرساž...":lang==="tn"?"Jaril'envoi...":"Envoiencours...");
+
+const response =awaitfetch(endpoint,{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify(payload),
+});
+
+const result =awaitresponse.json().catch(()=>({}));
+
+if (!response.ok){
+thrownewError(result?.error||`HTTP${response.status}`);
+}
+
+const successMessage =
+lang==="ar"
+?"ت¦حفظاžاستبÃ™Å ا ب جاح."
+:lang==="tn"
+?"Questionnairetsajelbnajah."
+:lang==="en"
+?"Questionnairesavedsuccessfully."
+:"QuestionnaireenregistrÃƒ©avecsuccÃƒ¨s.";
+
+setApiStatus(`${successMessage}${result?.id?`ID:${result.id}`:""}`);
+alert(successMessage);
+}catch(error){
+console.error(error);
+const failureMessage =
+lang==="ar"
+?"تعذرحفظاžاستبÃ™Å ا .ت¦ت زÃ™Å ž سخةJSONبدž¹ا¦ ذžÃ™Æ’."
+:lang==="tn"
+?"Manajmnechnsajlou.HabbetnabackupJSON."
+:lang==="en"
+?"Couldnotsave.AJSONbackupwasdownloadedinstead."
+:"Enregistrementimpossible.UnesauvegardeJSONaÃƒ©tÃƒ©tÃƒ©lÃƒ©chargÃƒ©e.";
+
+setApiStatus(`${failureMessage}${error.message||""}`);
+alert(failureMessage);
+exportSummary();
+}
+}
+
+
+
+return (
+<Card
+P={P}
+title={dict.title}
+subtitle={dict.subtitle}
+icon={<IconChecklist/>}
+style={{...layerStyle(P,1,`${P.electric}22`)}}
+right={
+<divstyle={{display:"flex",gap:8,flexWrap:"wrap"}}>
+<select
+value={lang}
+onChange={(e)=>setLang(e.target.value==="eng"?"en":e.target.value)}
+style={{
+borderRadius:12,
+padding:"10px12px",
+background:P.paper,
+color:P.ink,
+border:`1pxsolid${P.border}`,
+fontWeight:700,
+}}
+>
+<optionvalue="fr">FranÃƒ§ais</option>
+<optionvalue="ar">اžعربÃ™Å ة</option>
+<optionvalue="tn">تÃ™Ë† سÃ™Å </option>
+<optionvalue="en">English</option>
+<optionvalue="eng">ENG</option>
+</select>
+
+<select
+value={questionnaireType}
+onChange={(e)=>setQuestionnaireType(e.target.value)}
+style={{
+borderRadius:12,
+padding:"10px12px",
+background:P.paper,
+color:P.ink,
+border:`1pxsolid${P.border}`,
+fontWeight:700,
+minWidth:230,
+}}
+>
+{Object.entries(dict.types).map(([key,label])=>(
+<optionkey={key}value={key}>
+{label}
+</option>
+))}
+</select>
+
+<SmallButtonP={P}onClick={clearSavedQuestionnaire}>
+{dict.reset}
+</SmallButton>
+
+<SmallButton
+P={P}
+onClick={exportSummary}
+tone="primary"
+icon={<IconDownload/>}
+>
+JSON
+</SmallButton>
+
+<SmallButtonP={P}onClick={exportCsv}icon={<IconDownload/>}>
+CSV
+</SmallButton>
+
+<SmallButtonP={P}onClick={exportExcel}icon={<IconDownload/>}>
+Excel
+</SmallButton>
+
+<SmallButtonP={P}onClick={exportPdfReport}icon={<IconFile/>}>
+PDF
+</SmallButton>
+
+<SmallButtonP={P}onClick={submitToBackend}tone="primary">
+API
+</SmallButton>
+</div>
+}
+>
+<style>{`
+.ergo-questionnaire-rootinput,
+.ergo-questionnaire-rootselect,
+.ergo-questionnaire-rootbutton{
+max-width:100%;
+}
+
+@media(max-width:920px){
+.ergo-questionnaire-grid{
+grid-template-columns:1fr!important;
+}
+
+.ergo-operator-fields{
+grid-template-columns:1fr!important;
+}
+
+.ergo-actions{
+width:100%;
+}
+
+.ergo-actions>*{
+flex:11140px;
+}
+}
+
+@media(max-width:560px){
+.ergo-questionnaire-root{
+gap:12px!important;
+}
+
+.ergo-question-card{
+padding:12px!important;
+}
+
+.ergo-question-head{
+flex-direction:column;
+align-items:stretch;
+}
+
+.ergo-choice{
+width:100%;
+border-radius:14px!important;
+text-align:start;
+}
+}
+`}</style>
+<divclassName="ergo-questionnaire-root"dir={dict.dir}style={{display:"grid",gap:18}}>
+<divclassName="ergo-questionnaire-grid"style={{display:"grid",gridTemplateColumns:"0.9fr1.1fr",gap:18}}>
+<div
+style={{
+borderRadius:20,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:16,
+}}
+>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>
+{dict.operatorInfo}
+</div>
+
+<divclassName="ergo-operator-fields"style={{display:"grid",gridTemplateColumns:"1fr1fr",gap:10}}>
+{Object.entries(dict.fields).map(([key,label])=>(
+<labelkey={key}style={{display:"grid",gap:6}}>
+<spanstyle={{color:P.muted,fontSize:11,fontWeight:800}}>
+{label}
+</span>
+<input
+value={operatorInfo[key]||""}
+onChange={(e)=>updateOperatorField(key,e.target.value)}
+style={{
+padding:"10px12px",
+borderRadius:12,
+border:`1pxsolid${P.border}`,
+background:P.card,
+color:P.ink,
+outline:"none",
+fontWeight:700,
+}}
+/>
+</label>
+))}
+</div>
+
+<divstyle={{display:"grid",gap:10,marginTop:14}}>
+<labelstyle={{display:"grid",gap:6}}>
+<spanstyle={{color:P.muted,fontSize:11,fontWeight:800}}>
+{lang==="ar"?"شعاراž¦ؤسسةžžتšرÃ™Å رPDF":lang==="tn"?"Logomta3l'entrepriselelPDF":lang==="en"?"CompanylogoforPDF":"LogoentreprisepourPDF"}
+</span>
+<input
+type="file"
+accept="image/*"
+onChange={(event)=>updateLogoFromFile(event.target.files?.[0])}
+style={{
+padding:"10px12px",
+borderRadius:12,
+border:`1pxsolid${P.border}`,
+background:P.card,
+color:P.ink,
+outline:"none",
+fontWeight:700,
+}}
+/>
+</label>
+
+<labelstyle={{display:"grid",gap:6}}>
+<spanstyle={{color:P.muted,fontSize:11,fontWeight:800}}>
+{lang==="ar"?"اس¦Ã™Ë†تÃ™Ë†šÃ™Å عاž¦šÃ™Å ˜¦":lang==="tn"?"Esmwsignaturemta3l'evaluateur":lang==="en"?"Evaluatorname/signature":"Nom/signatureÃƒ©valuateur"}
+</span>
+<input
+value={evaluatorSignature}
+onChange={(event)=>setEvaluatorSignature(event.target.value)}
+placeholder={operatorName||"Ergonome/HSE"}
+style={{
+padding:"10px12px",
+borderRadius:12,
+border:`1pxsolid${P.border}`,
+background:P.card,
+color:P.ink,
+outline:"none",
+fontWeight:700,
+}}
+/>
+</label>
+</div>
+</div>
+
+<divstyle={{display:"grid",gap:14}}>
+<div
+style={{
+borderRadius:20,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:16,
+}}
+>
+<Metric
+P={P}
+label={dict.questionnaireType}
+value={dict.types[questionnaireType]}
+/>
+<Metric
+P={P}
+label={dict.score}
+value={`${globalScore}/100`}
+accent={color}
+/>
+<Metric
+P={P}
+label={dict.interpretation}
+value={dict[level]}
+accent={color}
+/>
+
+<divstyle={{marginTop:16}}>
+<DonutGauge
+P={P}
+value={globalScore}
+label={dict.score}
+color={color}
+/>
+</div>
+</div>
+
+<div
+style={{
+borderRadius:20,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:16,
+}}
+>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>
+{dict.dimensionScore}
+</div>
+
+<divstyle={{display:"grid",gap:10}}>
+{dimensionScores.map((item)=>(
+<divkey={item.dimension}>
+<div
+style={{
+display:"flex",
+justifyContent:"space-between",
+color:P.muted,
+fontSize:12,
+marginBottom:6,
+}}
+>
+<span>{item.dimension}</span>
+<strongstyle={{color:scoreColor(P,item.value)}}>
+{item.value}/100
+</strong>
+</div>
+<div
+style={{
+height:10,
+background:P.oliveSoft,
+borderRadius:999,
+overflow:"hidden",
+}}
+>
+<div
+style={{
+width:`${item.value}%`,
+height:"100%",
+background:scoreColor(P,item.value),
+}}
+/>
+</div>
+</div>
+))}
+</div>
+</div>
+</div>
+</div>
+
+<div
+style={{
+borderRadius:18,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:14,
+color:P.ink,
+}}
+>
+<divstyle={{fontWeight:900,marginBottom:6}}>{dict.scaleTitle}</div>
+<divstyle={{color:P.muted,fontSize:13,fontWeight:700}}>
+{dict.scaleHelp}
+</div>
+</div>
+
+{apiStatus?(
+<div
+style={{
+borderRadius:14,
+background:P.card,
+border:`1pxsolid${P.border}`,
+padding:12,
+color:P.ink,
+whiteSpace:"pre-wrap",
+fontWeight:700,
+}}
+>
+{apiStatus}
+</div>
+):null}
+
+<divstyle={{display:"grid",gap:10}}>
+{visibleQuestions.map((q,index)=>{
+const optionList =q.options[lang]||q.options.fr;
+const selected =answers[q.id];
+
+return (
+<div
+key={q.id}
+className="ergo-question-card"
+style={{
+borderRadius:18,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:14,
+}}
+>
+<divclassName="ergo-question-head"style={{display:"flex",justifyContent:"space-between",gap:10,marginBottom:10}}>
+<div>
+<divstyle={{color:P.muted,fontSize:11,fontWeight:800}}>
+{q.dimension}
+</div>
+<divstyle={{color:P.ink,fontWeight:800,marginTop:4}}>
+{index+1}.{q[lang]||q.fr}
+</div>
+</div>
+
+<divstyle={{color:scoreColor(P,scoreQuestion(q,selected)*33),fontWeight:900}}>
+{selected!=null?`${scoreQuestion(q,selected)}/3`:"-"}
+</div>
+</div>
+
+<divstyle={{display:"flex",gap:8,flexWrap:"wrap"}}>
+{optionList.map((option,optionIndex)=>{
+const active =selected===optionIndex;
+
+return (
+<button
+key={option}
+type="button"
+onClick={()=>
+setAnswers((prev)=>({
+...prev,
+[q.id]:optionIndex,
+}))
+}
+className="ergo-choice"
+style={{
+padding:"9px11px",
+borderRadius:999,
+border:`1pxsolid${active?P.olive:P.border}`,
+background:active?P.olive:P.card,
+color:active?"white":P.ink,
+cursor:"pointer",
+fontWeight:700,
+fontSize:12,
+}}
+>
+{scoreQuestion(q,optionIndex)}/3·{option}
+</button>
+);
+})}
+</div>
+</div>
+);
+})}
+</div>
+</div>
+</Card>
+);
+}
+function PreventionROIModule({P}){
+const[inputs,setInputs]=useState({
+operators:32,
+monthlyAbsenceDays:18,
+dailyCostTnd:85,
+interventionCostTnd:4500,
+expectedReductionPercent:28,
+productivityGainPercent:6,
+monthlyProductionValueTnd:42000,
+});
+
+const roi =useMemo(()=>{
+const absenceCost =
+Number(inputs.monthlyAbsenceDays||0)*
+Number(inputs.dailyCostTnd||0);
+
+const reductionSaving =
+absenceCost*
+(Number(inputs.expectedReductionPercent||0)/100);
+
+const productivityGain =
+Number(inputs.monthlyProductionValueTnd||0)*
+(Number(inputs.productivityGainPercent||0)/100);
+
+const monthlySaving =reductionSaving+productivityGain;
+const annualSaving =monthlySaving*12;
+const investment =Number(inputs.interventionCostTnd||0);
+const roiPercent =investment>0?Math.round(((annualSaving-investment)/investment)*100):0;
+const paybackMonths =monthlySaving>0?investment/monthlySaving:0;
+
+return {
+absenceCost,
+reductionSaving,
+productivityGain,
+monthlySaving,
+annualSaving,
+roiPercent,
+paybackMonths,
+};
+},[inputs]);
+
+functionupdateInput(key,value){
+setInputs((prev)=>({
+...prev,
+[key]:Number(value||0),
+}));
+}
+
+const fields =[
+["operators","Nombred'opÃƒ©ratrices"],
+["monthlyAbsenceDays","Joursd'absence/mois"],
+["dailyCostTnd","CoÃƒ»tjournalierestimÃƒ©TND"],
+["interventionCostTnd","CoÃƒ»tinterventionTND"],
+["expectedReductionPercent","RÃƒ©ductionattendueabsence%"],
+["productivityGainPercent","GainproductivitÃƒ©%"],
+["monthlyProductionValueTnd","ValeurproductionmensuelleTND"],
+];
+
+
+
+return (
+<Card
+P={P}
+title="ROIPrÃƒ©ventionTMS-AdaptÃƒ©contextetunisien"
+subtitle="Estimationprudente:absentÃƒ©isme,productivitÃƒ©,interventionergonomiqueetretoursurprÃƒ©vention."
+icon={<IconChart/>}
+style={{...layerStyle(P,1,`${P.amber}24`)}}
+>
+<divstyle={{display:"grid",gridTemplateColumns:"1fr1fr",gap:18}}>
+<divstyle={{display:"grid",gap:10}}>
+{fields.map(([key,label])=>(
+<label
+key={key}
+style={{
+display:"grid",
+gap:6,
+borderRadius:16,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:12,
+}}
+>
+<spanstyle={{color:P.muted,fontSize:12,fontWeight:700}}>{label}</span>
+<input
+type="number"
+value={inputs[key]}
+onChange={(e)=>updateInput(key,e.target.value)}
+style={{
+width:"100%",
+padding:"10px12px",
+borderRadius:12,
+border:`1pxsolid${P.border}`,
+background:P.card,
+color:P.ink,
+outline:"none",
+fontWeight:800,
+}}
+/>
+</label>
+))}
+</div>
+
+<divstyle={{display:"grid",gap:14}}>
+<divstyle={{display:"grid",gridTemplateColumns:"1fr1fr",gap:12}}>
+<KPIP={P}title="Ãƒ€°conomiemensuelle"value={`${Math.round(roi.monthlySaving)}TND`}color={P.ok}helper="AbsencerÃƒ©duite+productivitÃƒ©"/>
+<KPIP={P}title="Ãƒ€°conomieannuelle"value={`${Math.round(roi.annualSaving)}TND`}color={P.electric}helper="Projection12mois"/>
+<KPIP={P}title="ROIannuel"value={`${roi.roiPercent}%`}color={roi.roiPercent>=0?P.ok:P.danger}helper="RetoursurprÃƒ©vention"/>
+<KPIP={P}title="Payback"value={`${roi.paybackMonths.toFixed(1)}mois`}color={P.warn}helper="DÃƒ©laid'amortissement"/>
+</div>
+
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>
+DÃƒ©compositiondugain
+</div>
+
+<MetricP={P}label="CoÃƒ»tabsencemensuelestimÃƒ©"value={`${Math.round(roi.absenceCost)}TND`}/>
+<MetricP={P}label="Ãƒ€°conomieparrÃƒ©ductionabsence"value={`${Math.round(roi.reductionSaving)}TND/mois`}accent={P.ok}/>
+<MetricP={P}label="GainproductivitÃƒ©estimÃƒ©"value={`${Math.round(roi.productivityGain)}TND/mois`}accent={P.electric}/>
+<MetricP={P}label="CoÃƒ»tintervention"value={`${Math.round(inputs.interventionCostTnd)}TND`}accent={P.warn}/>
+
+<divstyle={{marginTop:14,color:P.muted,fontSize:12,lineHeight:1.7}}>
+Lectureprudente:cemoduleneremplacepasunecomptabilitÃƒ©RH/finance.IlsertÃƒ objectiverunordredegrandeurpourdiscuterlesactionsdeprÃƒ©ventionTMSdansunePMEtextiletunisienne.
+</div>
+</div>
+</div>
+</div>
+</Card>
+);
+}
+
+function ComplianceAndStandardsModule({P}){
+const standards =[
+{
+name:"ISO11226",
+title:"Posturesstatiques",
+status:"ÃƒÆ’Ã‚¬surveiller",
+score:68,
+note:"FlexiondutroncetmaintienprolongÃƒ©possiblesselonposte.",
+},
+{
+name:"ISO11228",
+title:"Manutentionmanuelle",
+status:"Partiel",
+score:54,
+note:"DonnÃƒ©espoids/frÃƒ©quencenÃƒ©cessairespourcalculrobuste.",
+},
+{
+name:"RULA/REBA",
+title:"PosturesmembressupÃƒ©rieurs",
+status:"Critique",
+score:82,
+note:"Poignets,Ãƒ©paulesettroncenprioritÃƒ©.",
+},
+{
+name:"OCRA",
+title:"RÃƒ©pÃƒ©titivitÃƒ©",
+status:"Ãƒ€°levÃƒ©",
+score:76,
+note:"FrÃƒ©quencegestesfinsetrÃƒ©cupÃƒ©rationÃƒ objectiver.",
+},
+];
+
+
+
+return (
+<Card
+P={P}
+title="ConformitÃƒ©ergonomique&standards"
+subtitle="LecturesynthÃƒ©tiqueISO/RULA/REBA/OCRApourorienterlaprÃƒ©vention."
+icon={<IconShield/>}
+style={{...layerStyle(P,1,`${P.electric}18`)}}
+>
+<divstyle={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:12}}>
+{standards.map((item)=>(
+<div
+key={item.name}
+style={{
+borderRadius:18,
+background:P.paper,
+border:`1pxsolid${P.border}`,
+padding:14,
+}}
+>
+<divstyle={{display:"flex",justifyContent:"space-between",gap:8}}>
+<strongstyle={{color:P.ink}}>{item.name}</strong>
+<SeverityBadge
+P={P}
+risk={item.score>=80?"HIGH":item.score>=60?"MEDIUM":"LOW"}
+/>
+</div>
+<divstyle={{marginTop:8,color:P.muted,fontSize:12}}>{item.title}</div>
+<divstyle={{marginTop:12,fontSize:28,fontWeight:900,color:scoreColor(P,item.score)}}>
+{item.score}
+</div>
+<divstyle={{marginTop:8,color:P.muted,fontSize:12,lineHeight:1.6}}>
+{item.note}
+</div>
+</div>
+))}
+</div>
+</Card>
+);
+}
+
+function ExecutiveSynthesisModule({P,questionnaireScore=0,roiPercent=0}){
+const priorities =[
+"RÃƒ©duireladÃƒ©viationdupoignetparadaptationhauteur/outils.",
+"LimiterlaflexiondutroncparrapprochementmatiÃƒ¨reetrehausseduplan.",
+"Introduiremicro-pausesactivesetrotationcontrÃƒ´lÃƒ©e.",
+"Documenterleprescrit/rÃƒ©elpourobjectiverlesÃƒ©cartsdecadenceetqualitÃƒ©.",
+];
+
+
+
+return (
+<Card
+P={P}
+title="SynthÃƒ¨seexÃƒ©cutiveergonomie/TMS"
+subtitle="RÃƒ©sumÃƒ©dÃƒ©cisionnelpourdirection,RH,productionetprÃƒ©vention."
+icon={<IconFile/>}
+style={{...layerStyle(P,2,`${P.royal}20`)}}
+>
+<divstyle={{display:"grid",gridTemplateColumns:"0.9fr1.1fr",gap:18}}>
+<divstyle={{display:"grid",gridTemplateColumns:"1fr1fr",gap:12}}>
+<KPIP={P}title="Scorequestionnaire"value={`${questionnaireScore}/100`}color={scoreColor(P,questionnaireScore)}helper="Auto-Ãƒ©valuationopÃƒ©ratrice"/>
+<KPIP={P}title="ROIprÃƒ©vention"value={`${roiPercent}%`}color={roiPercent>=0?P.ok:P.danger}helper="Projectionannuelle"/>
+<KPIP={P}title="PrioritÃƒ©s"value="4"color={P.warn}helper="ActionsimmÃƒ©diates"/>
+<KPIP={P}title="DÃƒ©cision"value="Agir"color={P.electric}helper="PrÃƒ©ventionrecommandÃƒ©e"/>
+</div>
+
+<divstyle={{borderRadius:18,background:P.paper,border:`1pxsolid${P.border}`,padding:16}}>
+<divstyle={{fontWeight:900,color:P.ink,marginBottom:12}}>PrioritÃƒ©srecommandÃƒ©es</div>
+<divstyle={{display:"grid",gap:10}}>
+{priorities.map((item,index)=>(
+<divkey={item}style={{display:"flex",gap:10,color:P.ink,lineHeight:1.5}}>
+<spanstyle={{color:P.electric,fontWeight:900}}>{index+1}.</span>
+<span>{item}</span>
+</div>
+))}
+</div>
+</div>
+</div>
+</Card>
+);
+}
+
+
+function QuestionnaireModule({P=LIGHT,operatorName,station}){
+return (
+<MultilingualQuestionnaireModule
+P={P}
+operatorName={operatorName}
+station={station}
+/>
+);
+}
+/*============================================================
+EXPORTS
+============================================================*/
+
+export{MultilingualQuestionnaireModule,
+LIGHT,
+DARK,
+IconShield,
+IconBolt,
+IconStar,
+IconMoon,
+IconChart,
+IconBody,
+IconFile,
+IconRefresh,
+IconSearch,
+IconDownload,
+IconCopy,
+IconCompare,
+IconClock,
+IconPlus,
+IconImage,
+IconChecklist,
+IconTarget,
+IconLayers,
+IconNav,
+IconSun,
+IconExpand,
+IconClose,
+scoreColor,
+getRiskColor,
+normalizeExecutiveAnalysis,
+getRiskRank,
+clamp,
+layerStyle,
+holographicTextStyle,
+monoMetricStyle,
+kineticParticleGradient,
+Card,
+KPI,
+DonutGauge,
+Metric,
+Pill,
+SeverityBadge,
+SmallButton,
+EmptyHint,
+SegmentExposureTable,
+BodySchema,
+DeepTechBackground,
+HolographicHeader,
+QuantumTwinPanel,
+DNASpiralHistory,
+StressMannequins,
+SimulationRoadmap,
+PremiumSectionTitle,
+PremiumQuickStats,
+PremiumFloatingAlert,
+PremiumMediaCarousel,
+VideoAndPrescritBlock,
+QuestionnaireModule,
+PreventionROIModule,
+ComplianceAndStandardsModule,
+ExecutiveSynthesisModule,
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+exportdefaultQuestionnaireModule;
+
+
+
+
+
+
+
+

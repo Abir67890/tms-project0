@@ -1,0 +1,28 @@
+﻿"use client";
+
+import dynamic from "next/dynamic";
+
+function Loading() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        color: "white",
+        background: "#050704",
+      }}
+    >
+      Chargement du cockpit...
+    </div>
+  );
+}
+
+const DesktopAppClient = dynamic(() => import("../DesktopAppClient"), {
+  ssr: false,
+  loading: () => <Loading />,
+});
+
+export default function CockpitPage() {
+  return <DesktopAppClient />;
+}

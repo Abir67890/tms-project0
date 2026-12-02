@@ -1,0 +1,527 @@
+﻿"use client";
+
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls, useGLTF, Html } from "@react-three/drei";
+import {
+  computePostureRisk,
+  generateDemoMetrics,
+  getRiskColor,
+} from "./PoseRiskEngine";
+
+const C = {
+  bg: "#070A12",
+  panel: "rgba(12, 18, 32, 0.78)",
+  border: "rgba(215, 255, 54, 0.18)",
+  text: "#EAFBFF",
+  muted: "rgba(234, 251, 255, 0.68)",
+  green: "#36f5a2",
+  lime: "#d7ff36",
+  cyan: "#55d7ff",
+  red: "#ff3b6b",
+  amber: "#ffb020",
+};
+
+function SophiaModel({ risk }) {
+  const group = useRef();
+  const { scene } = useGLTF("/models/avatar_ergonomie.glb");
+
+  useFrame((state) => {
+    if (!group.current) return;
+    group.current.rotation.y = Math.sin(state.clock.elapsedTime * 0.45) * 0.08;
+  });
+
+  useEffect(() => {
+    scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.frustumCulled = true;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
+  }, [scene]);
+
+  return (
+    <group ref={group} scale={1.25} position={[0, -1.35, 0]}>
+      <primitive object={scene} />
+      <Html position={[0, 2.55, 0]} center>
+        <div
+          style={{
+            padding: "8px 12px",
+            borderRadius: 999,
+            background: "rgba(0,0,0,0.62)",
+            color: risk.color,
+            border: `1px solid ${risk.color}`,
+            fontWeight: 900,
+            whiteSpace: "nowrap",
+          }}
+        >
+          Sophia 3D · {risk.globalScore}/100
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+function Sophia3DScene({ risk }) {
+  return (
+    <Canvas
+      dpr={[0.75, 1]}
+      camera={{ position: [0, 1.2, 5.2], fov: 42 }}
+      gl={{
+        antialias: false,
+        alpha: true,
+        powerPreference: "low-power",
+        preserveDrawingBuffer: false,
+        failIfMajorPerformanceCaveat: false,
+      }}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+      }}
+      onCreated={({ gl }) => {
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+        gl.setClearColor(0x000000, 0);
+      }}
+    >
+      <ambientLight intensity={1.6} />
+      <directionalLight position={[3, 4, 4]} intensity={1.4} />
+      <pointLight position={[-3, 2, 3]} intensity={0.8} color={risk.color} />
+
+      <Suspense
+        fallback={
+          <Html center>
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 18,
+                background: "rgba(0,0,0,0.68)",
+                color: "#EAFBFF",
+                border: "1px solid rgba(255,255,255,0.18)",
+              }}
+            >
+              Chargement Sophia 3D...
+            </div>
+          </Html>
+        }
+      >
+        <SophiaModel risk={risk} />
+      </Suspense>
+
+      <OrbitControls
+        enablePan={false}
+        enableZoom={true}
+        enableDamping={false}
+        minDistance={3}
+        maxDistance={7}
+        target={[0, 0.35, 0]}
+      />
+    </Canvas>
+  );
+}
+
+function MetricCard({ label, value, unit, tone }) {
+  return (
+    <div
+      style={{
+        padding: 16,
+        borderRadius: 22,
+        background:
+          "linear-gradient(145deg, rgba(255,255,255,0.08), rgba(255,255,255,0.025))",
+        border: "1px solid rgba(255,255,255,0.1)",
+      }}
+    >
+      <div style={{ color: C.muted, fontSize: 12 }}>{label}</div>
+      <div
+        style={{
+          marginTop: 8,
+          display: "flex",
+          alignItems: "baseline",
+          gap: 6,
+          color: tone || C.text,
+        }}
+      >
+        <strong style={{ fontSize: 30 }}>{value}</strong>
+        <span style={{ fontSize: 13, color: C.muted }}>{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function SegmentBar({ item }) {
+  const color = getRiskColor(item.value);
+
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+        <span>{item.name}</span>
+        <span style={{ color }}>{item.value}/100 · {item.angle}°</span>
+      </div>
+
+      <div
+        style={{
+          height: 10,
+          borderRadius: 999,
+          background: "rgba(255,255,255,0.08)",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            width: `${item.value}%`,
+            height: "100%",
+            borderRadius: 999,
+            background: `linear-gradient(90deg, ${color}, rgba(255,255,255,0.75))`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function BodyRiskSchema({ risk }) {
+  const zones = [
+    { id: "Cou", score: risk.segments[1]?.value || 0 },
+    { id: "Dos", score: risk.segments[0]?.value || 0 },
+    { id: "Bras", score: risk.segments[2]?.value || 0 },
+    { id: "Poignet", score: risk.segments[3]?.value || 0 },
+  ];
+
+  return (
+    <div
+      style={{
+        padding: 20,
+        borderRadius: 26,
+        background:
+          "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))",
+        border: `1px solid ${C.border}`,
+      }}
+    >
+      <div style={{ color: C.lime, fontSize: 12, marginBottom: 12 }}>
+        Analyse posture
+      </div>
+      <div style={{ display: "grid", gap: 12 }}>
+        {zones.map((z) => (
+          <div key={z.id} style={{ display: "flex", justifyContent: "space-between" }}>
+            <span>{z.id}</span>
+            <span style={{ color: getRiskColor(z.score), fontWeight: 900 }}>
+              {z.score}/100
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function WebARPostureCoach() {
+  const videoRef = useRef(null);
+  const rafRef = useRef(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [metrics, setMetrics] = useState({
+    backAngle: 20,
+    neckAngle: 15,
+    armElevation: 35,
+    wristDeviation: 12,
+  });
+
+  const risk = useMemo(() => computePostureRisk(metrics), [metrics]);
+
+  useEffect(() => {
+    let stream;
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "environment",
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+          },
+          audio: false,
+        });
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          setCameraReady(true);
+        }
+      } catch (error) {
+        setCameraError("Camera non disponible. Vérifie les permissions du navigateur.");
+      }
+    }
+
+    startCamera();
+
+    return () => {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    function loop(t) {
+      setMetrics(generateDemoMetrics(t));
+      rafRef.current = requestAnimationFrame(loop);
+    }
+
+    rafRef.current = requestAnimationFrame(loop);
+
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 20% 0%, rgba(215,255,54,0.12), transparent 34%), radial-gradient(circle at 88% 12%, rgba(85,215,255,0.16), transparent 32%), #070A12",
+        color: C.text,
+        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+        padding: 24,
+      }}
+    >
+      <section style={{ maxWidth: 1440, margin: "0 auto", display: "grid", gap: 20 }}>
+        <header
+          style={{
+            padding: 22,
+            borderRadius: 30,
+            background:
+              "linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.025))",
+            border: `1px solid ${C.border}`,
+          }}
+        >
+          <div style={{ color: C.lime, fontSize: 12, letterSpacing: 1.4 }}>
+            ERGOAI_TMS · SOPHIA 3D · IA
+          </div>
+
+          <h1
+            style={{
+              margin: "10px 0 8px",
+              fontSize: "clamp(32px, 5vw, 68px)",
+              lineHeight: 0.95,
+              letterSpacing: -2,
+            }}
+          >
+            AR Ergonomic Posture Coach
+          </h1>
+
+          <p style={{ maxWidth: 900, margin: 0, color: C.muted, fontSize: 16, lineHeight: 1.7 }}>
+            Camera active / Camera en attente · Sophia 3D · Score TMS · Analyse posture · Actions recommandées.
+          </p>
+        </header>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1.45fr) minmax(340px, 0.8fr)",
+            gap: 20,
+          }}
+        >
+          <section
+            style={{
+              position: "relative",
+              minHeight: 640,
+              borderRadius: 34,
+              overflow: "hidden",
+              border: `1px solid ${C.border}`,
+              background: "#05070D",
+            }}
+          >
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                opacity: cameraReady ? 0.35 : 0.08,
+                transform: "scaleX(-1)",
+              }}
+            />
+
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background:
+                  "linear-gradient(180deg, rgba(7,10,18,0.10), rgba(7,10,18,0.78))",
+              }}
+            />
+
+            <Sophia3DScene risk={risk} />
+
+            <div
+              style={{
+                position: "absolute",
+                top: 18,
+                left: 18,
+                display: "flex",
+                gap: 10,
+                zIndex: 4,
+              }}
+            >
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.46)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  color: cameraReady ? C.green : C.amber,
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                {cameraReady ? "Camera active" : "Camera en attente"}
+              </div>
+
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.46)",
+                  border: `1px solid ${risk.color}`,
+                  color: risk.color,
+                  fontWeight: 800,
+                  fontSize: 13,
+                }}
+              >
+                Sophia 3D · {risk.label}
+              </div>
+            </div>
+
+            <div
+              style={{
+                position: "absolute",
+                left: 18,
+                right: 18,
+                bottom: 18,
+                display: "grid",
+                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                gap: 12,
+                zIndex: 4,
+              }}
+            >
+              <MetricCard label="Score TMS" value={risk.globalScore} unit="/100" tone={risk.color} />
+              <MetricCard label="Dos" value={Math.round(metrics.backAngle)} unit="degrés" tone={getRiskColor(risk.segments[0]?.value || 0)} />
+              <MetricCard label="Cou" value={Math.round(metrics.neckAngle)} unit="degrés" tone={getRiskColor(risk.segments[1]?.value || 0)} />
+              <MetricCard label="Bras" value={Math.round(metrics.armElevation)} unit="degrés" tone={getRiskColor(risk.segments[2]?.value || 0)} />
+            </div>
+
+            {cameraError ? (
+              <div
+                style={{
+                  position: "absolute",
+                  top: 74,
+                  left: 18,
+                  right: 18,
+                  padding: 14,
+                  borderRadius: 18,
+                  background: "rgba(255,59,107,0.13)",
+                  border: "1px solid rgba(255,59,107,0.38)",
+                  color: "#ffdce5",
+                  zIndex: 5,
+                }}
+              >
+                {cameraError}
+              </div>
+            ) : null}
+          </section>
+
+          <aside style={{ display: "grid", gap: 20 }}>
+            <div
+              style={{
+                padding: 22,
+                borderRadius: 30,
+                background: C.panel,
+                border: `1px solid ${C.border}`,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 14 }}>
+                <div>
+                  <div style={{ color: C.lime, fontSize: 12 }}>Score TMS</div>
+                  <h2 style={{ margin: "6px 0 0", fontSize: 26 }}>Analyse posture</h2>
+                </div>
+
+                <div
+                  style={{
+                    width: 82,
+                    height: 82,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    background: `conic-gradient(${risk.color} ${risk.globalScore}%, rgba(255,255,255,0.08) 0)`,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 62,
+                      height: 62,
+                      borderRadius: "50%",
+                      background: "#080C15",
+                      display: "grid",
+                      placeItems: "center",
+                      fontWeight: 900,
+                      color: risk.color,
+                    }}
+                  >
+                    {risk.globalScore}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 22, display: "grid", gap: 16 }}>
+                {risk.segments.map((item) => (
+                  <SegmentBar key={item.name} item={item} />
+                ))}
+              </div>
+            </div>
+
+            <BodyRiskSchema risk={risk} />
+
+            <div
+              style={{
+                padding: 22,
+                borderRadius: 30,
+                background:
+                  "linear-gradient(145deg, rgba(215,255,54,0.08), rgba(85,215,255,0.055))",
+                border: `1px solid ${C.border}`,
+              }}
+            >
+              <div style={{ color: C.lime, fontSize: 12 }}>Actions recommandées</div>
+              <h2 style={{ margin: "6px 0 14px", fontSize: 24 }}>
+                Correction ergonomique
+              </h2>
+
+              <div style={{ display: "grid", gap: 10 }}>
+                {risk.corrections.map((item, index) => (
+                  <div
+                    key={index}
+                    style={{
+                      padding: 14,
+                      borderRadius: 18,
+                      background: "rgba(0,0,0,0.22)",
+                      border: "1px solid rgba(255,255,255,0.1)",
+                      lineHeight: 1.55,
+                    }}
+                  >
+                    {index + 1}. {item}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+useGLTF.preload("/models/avatar_ergonomie.glb");

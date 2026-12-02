@@ -1,0 +1,17 @@
+﻿export default function ErrorPage({ statusCode }) {
+  return (
+    <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, fontFamily: "Inter, system-ui, sans-serif" }}>
+      <section style={{ maxWidth: 680 }}>
+        <div style={{ color: "#2563eb", fontWeight: 900 }}>ErgoAI TMS Cockpit</div>
+        <h1>Erreur {statusCode || ""}</h1>
+        <p>Une erreur a été interceptée par le fallback Next.js.</p>
+        <a href="/" style={{ color: "#2563eb", fontWeight: 800 }}>Retour au cockpit</a>
+      </section>
+    </main>
+  );
+}
+
+ErrorPage.getInitialProps = ({ res, err }) => {
+  const statusCode = res?.statusCode || err?.statusCode || 404;
+  return { statusCode };
+};

@@ -1,0 +1,190 @@
+﻿"use client";
+
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import QuestionnaireProModule from "../components/QuestionnaireProModule";
+
+const QuestionnaireBIMultilang = dynamic(
+  () => import("../../src/modules/questionnaire-bi-multilang/QuestionnaireBIMultilang"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        style={{
+          minHeight: 260,
+          display: "grid",
+          placeItems: "center",
+          borderRadius: 28,
+          background: "rgba(6,16,25,.88)",
+          color: "#ecfeff",
+          border: "1px solid rgba(34,211,238,.22)",
+          fontFamily: "Inter, system-ui, sans-serif",
+        }}
+      >
+        Chargement du questionnaire BI multilingue...
+      </div>
+    ),
+  }
+);
+
+export default function QuestionnairePage() {
+  const [tab, setTab] = useState("current");
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at top left, rgba(34,211,238,.16), transparent 34%), radial-gradient(circle at top right, rgba(163,230,53,.12), transparent 32%), linear-gradient(135deg, #061019 0%, #0f172a 48%, #111827 100%)",
+        color: "#ecfeff",
+        fontFamily: "Inter, system-ui, sans-serif",
+        padding: 22,
+      }}
+    >
+      <header
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
+          marginBottom: 22,
+          padding: 16,
+          borderRadius: 26,
+          border: "1px solid rgba(255,255,255,.14)",
+          background: "rgba(6,16,25,.86)",
+          backdropFilter: "blur(18px)",
+          boxShadow: "0 22px 70px rgba(0,0,0,.35)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 14,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 900,
+                color: "#a3e635",
+                letterSpacing: ".08em",
+                textTransform: "uppercase",
+              }}
+            >
+              SBM Tunisie · Questionnaire TMS · BI · Psychologie du travail
+            </div>
+
+            <h1
+              style={{
+                margin: "6px 0 0",
+                fontSize: "clamp(24px, 3vw, 42px)",
+                letterSpacing: "-.045em",
+              }}
+            >
+              Questionnaire unifié
+            </h1>
+
+            <p
+              style={{
+                margin: "8px 0 0",
+                color: "rgba(236,254,255,.72)",
+                maxWidth: 900,
+                lineHeight: 1.55,
+              }}
+            >
+              Les données existantes sont conservées. L’extension avancée ajoute
+              le multilingue, les dimensions RPS, satisfaction, engagement,
+              stress, burnout, ambiances physiques, prescrit/réel, organisation,
+              schémas et figures.
+            </p>
+          </div>
+
+          <nav
+            style={{
+              display: "flex",
+              gap: 8,
+              padding: 6,
+              borderRadius: 18,
+              background: "rgba(255,255,255,.07)",
+              border: "1px solid rgba(255,255,255,.12)",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setTab("current")}
+              style={tabButton(tab === "current")}
+            >
+              Données actuelles
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab("advanced")}
+              style={tabButton(tab === "advanced")}
+            >
+              BI multilingue avancé
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {tab === "current" ? (
+        <section>
+          <InfoBanner
+            title="Données actuelles conservées"
+            text="Cette partie affiche ton questionnaire existant avec ses informations intéressantes. Rien n’est supprimé."
+          />
+          <QuestionnaireProModule />
+        </section>
+      ) : (
+        <section>
+          <InfoBanner
+            title="Extension BI multilingue avancée"
+            text="Cette partie ajoute les questions en FR / EN / AR / TN, les indicateurs analytiques, les schémas et les nouvelles dimensions ergonomiques et psychosociales."
+          />
+          <QuestionnaireBIMultilang />
+        </section>
+      )}
+    </main>
+  );
+}
+
+function InfoBanner({ title, text }) {
+  return (
+    <aside
+      style={{
+        marginBottom: 18,
+        padding: 18,
+        borderRadius: 24,
+        border: "1px solid rgba(34,211,238,.26)",
+        background:
+          "linear-gradient(135deg, rgba(34,211,238,.10), rgba(163,230,53,.07))",
+      }}
+    >
+      <strong style={{ display: "block", fontSize: 17, marginBottom: 6 }}>
+        {title}
+      </strong>
+      <span style={{ color: "rgba(236,254,255,.76)", lineHeight: 1.55 }}>
+        {text}
+      </span>
+    </aside>
+  );
+}
+
+function tabButton(active) {
+  return {
+    border: "0",
+    cursor: "pointer",
+    padding: "11px 14px",
+    borderRadius: 14,
+    fontWeight: 900,
+    color: active ? "#061019" : "#ecfeff",
+    background: active
+      ? "linear-gradient(135deg, #22d3ee, #a3e635)"
+      : "transparent",
+    boxShadow: active ? "0 10px 28px rgba(34,211,238,.18)" : "none",
+  };
+}

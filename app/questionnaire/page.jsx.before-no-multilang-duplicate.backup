@@ -1,0 +1,175 @@
+﻿"use client";
+
+import { useState } from "react";
+import dynamic from "next/dynamic";
+import QuestionnaireProModule from "../components/QuestionnaireProModule";
+import QuestionnaireScientificModelsWorkbench from "../components/QuestionnaireScientificModelsWorkbench";
+
+const QuestionnaireBIMultilang = dynamic(
+  () => import("../../src/modules/questionnaire-bi-multilang/QuestionnaireBIMultilang"),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        style={{
+          minHeight: 260,
+          display: "grid",
+          placeItems: "center",
+          borderRadius: 24,
+          background: "#f8f5ec",
+          color: "#172033",
+          border: "1px solid rgba(23,32,51,.12)",
+          fontFamily: "Inter, system-ui, sans-serif",
+        }}
+      >
+        Chargement du questionnaire multilingue...
+      </div>
+    ),
+  }
+);
+
+export default function QuestionnairePage() {
+  const [tab, setTab] = useState("models");
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: 22,
+        color: "#172033",
+        fontFamily: "Inter, system-ui, sans-serif",
+        background:
+          "radial-gradient(circle at top left, rgba(205,222,255,.75), transparent 34%), linear-gradient(135deg, #f8f5ec 0%, #f3efe4 52%, #fbfaf6 100%)",
+      }}
+    >
+      <header
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 50,
+          marginBottom: 22,
+          padding: 18,
+          borderRadius: 26,
+          border: "1px solid rgba(23,32,51,.12)",
+          background: "rgba(248,245,236,.86)",
+          backdropFilter: "blur(18px)",
+          boxShadow: "0 18px 55px rgba(23,32,51,.12)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            gap: 16,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 950,
+                color: "#5d6472",
+                letterSpacing: ".12em",
+                textTransform: "uppercase",
+              }}
+            >
+              SBM Tunisie · Questionnaire ergonomique · modèles scientifiques
+            </div>
+
+            <h1
+              style={{
+                margin: "7px 0 0",
+                fontSize: "clamp(25px, 3.5vw, 44px)",
+                lineHeight: 1,
+                letterSpacing: "-.05em",
+                color: "#111827",
+              }}
+            >
+              Modèles théoriques, questionnaires et échelles d’évaluation
+            </h1>
+          </div>
+
+          <nav
+            style={{
+              display: "flex",
+              gap: 8,
+              padding: 6,
+              borderRadius: 18,
+              background: "rgba(255,255,255,.65)",
+              border: "1px solid rgba(23,32,51,.10)",
+              flexWrap: "wrap",
+            }}
+          >
+            <button type="button" onClick={() => setTab("models")} style={tabButton(tab === "models")}>
+              Démonstration active
+            </button>
+            <button type="button" onClick={() => setTab("current")} style={tabButton(tab === "current")}>
+              Questionnaire actuel
+            </button>
+            <button type="button" onClick={() => setTab("multi")} style={tabButton(tab === "multi")}>
+              Multilingue
+            </button>
+          </nav>
+        </div>
+      </header>
+
+      {tab === "models" && <QuestionnaireScientificModelsWorkbench />}
+
+      {tab === "current" && (
+        <section>
+          <InfoBanner
+            title="Questionnaire actuel"
+            text="Cette partie conserve les données et les items déjà présents, sans duplication avec la démonstration scientifique."
+          />
+          <QuestionnaireProModule />
+        </section>
+      )}
+
+      {tab === "multi" && (
+        <section>
+          <InfoBanner
+            title="Questionnaire multilingue"
+            text="Cette partie conserve la version FR / EN / AR / TN. La démonstration scientifique reste dans l’onglet dédié."
+          />
+          <QuestionnaireBIMultilang />
+        </section>
+      )}
+    </main>
+  );
+}
+
+function InfoBanner({ title, text }) {
+  return (
+    <aside
+      style={{
+        marginBottom: 18,
+        padding: 18,
+        borderRadius: 24,
+        border: "1px solid rgba(23,32,51,.12)",
+        background: "rgba(255,255,255,.66)",
+      }}
+    >
+      <strong style={{ display: "block", fontSize: 17, marginBottom: 6 }}>
+        {title}
+      </strong>
+      <span style={{ color: "#4b5563", lineHeight: 1.55 }}>
+        {text}
+      </span>
+    </aside>
+  );
+}
+
+function tabButton(active) {
+  return {
+    border: "0",
+    cursor: "pointer",
+    padding: "11px 14px",
+    borderRadius: 14,
+    fontWeight: 950,
+    color: active ? "#fff" : "#172033",
+    background: active ? "#172033" : "transparent",
+    boxShadow: active ? "0 10px 24px rgba(23,32,51,.18)" : "none",
+  };
+}

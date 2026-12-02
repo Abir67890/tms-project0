@@ -1,0 +1,70 @@
+﻿
+function MultilangQuestionnaireBridge() {
+  return (
+    <a
+      href="/questionnaire-bi-multilang"
+      style={{
+        position: "fixed",
+        right: 22,
+        bottom: 22,
+        zIndex: 9999,
+        width: 340,
+        padding: "16px 18px",
+        borderRadius: 24,
+        textDecoration: "none",
+        color: "#ecfeff",
+        border: "1px solid rgba(34,211,238,.38)",
+        background:
+          "linear-gradient(135deg, rgba(6,16,25,.96), rgba(15,23,42,.94))",
+        boxShadow:
+          "0 24px 70px rgba(0,0,0,.42), 0 0 34px rgba(34,211,238,.18)",
+        fontFamily: "Inter, system-ui, sans-serif",
+      }}
+    >
+      <div style={{ fontWeight: 950, fontSize: 15, marginBottom: 6 }}>
+        🌍 Questionnaire BI multilingue avancé
+      </div>
+      <div
+        style={{
+          fontSize: 12,
+          lineHeight: 1.5,
+          color: "rgba(236,254,255,.74)",
+          marginBottom: 12,
+        }}
+      >
+        Ouvrir la version enrichie : FR / EN / AR / TN, satisfaction,
+        engagement, stress, burnout, ambiances physiques, prescrit/réel,
+        organisation, schémas et figures.
+      </div>
+      <div
+        style={{
+          display: "inline-flex",
+          padding: "9px 12px",
+          borderRadius: 14,
+          color: "#061019",
+          fontWeight: 950,
+          background: "linear-gradient(135deg, #22d3ee, #a3e635)",
+        }}
+      >
+        Ouvrir →
+      </div>
+    </a>
+  );
+}
+
+"use client";
+import QuestionnaireProModule from "../components/QuestionnaireProModule";
+
+function PageOriginal() {
+  return <QuestionnaireProModule />;
+}
+
+
+export default function Page() {
+  return (
+    <>
+      <PageOriginal />
+      <MultilangQuestionnaireBridge />
+    </>
+  );
+}

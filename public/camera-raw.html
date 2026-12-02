@@ -1,0 +1,154 @@
+﻿<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Raw Camera Test</title>
+  <style>
+    body {
+      margin: 0;
+      background: #05070b;
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 24px;
+    }
+    video {
+      width: 100%;
+      max-width: 900px;
+      background: #000;
+      border: 2px solid #45e7ff;
+      border-radius: 18px;
+    }
+    button, select {
+      padding: 12px;
+      margin: 8px 8px 8px 0;
+      border-radius: 10px;
+      font-weight: bold;
+    }
+    #status {
+      margin: 16px 0;
+      padding: 12px;
+      background: #111827;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      color: #f5d061;
+    }
+  </style>
+</head>
+<body>
+  <h1>Raw Camera Test - Sans React / Sans MediaPipe</h1>
+
+  <button onclick="detect()">Détecter caméras</button>
+  <select id="cams"></select>
+  <button onclick="openCam()">Ouvrir caméra</button>
+  <button onclick="stopCam()">Stop</button>
+
+  <div id="status">Prêt.</div>
+
+  <video id="video" autoplay muted playsinline controls></video>
+
+  <canvas id="canvas" width="320" height="180" style="display:none"></canvas>
+
+  <script>
+    const video = document.getElementById("video");
+    const cams = document.getElementById("cams");
+    const statusBox = document.getElementById("status");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    let stream = null;
+
+    function status(msg) {
+      statusBox.textContent = msg;
+      console.log(msg);
+    }
+
+    function stopCam() {
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      status("Caméra arrêtée.");
+    }
+
+    async function detect() {
+      try {
+        status("Permission caméra...");
+        const temp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        temp.getTracks().forEach(t => t.stop());
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cameras = devices.filter(d => d.kind === "videoinput");
+
+        cams.innerHTML = "";
+        cameras.forEach((cam, i) => {
+          const opt = document.createElement("option");
+          opt.value = cam.deviceId;
+          opt.textContent = cam.label || `Caméra ${i + 1}`;
+          cams.appendChild(opt);
+        });
+
+        status(`${cameras.length} caméra(s): ${cameras.map(c => c.label).join(" | ")}`);
+      } catch (e) {
+        status("Erreur détection: " + e.name + " · " + e.message);
+      }
+    }
+
+    async function openCam() {
+      try {
+        stopCam();
+
+        const deviceId = cams.value;
+        status("Ouverture caméra...");
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            deviceId: deviceId ? { exact: deviceId } : undefined,
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        const track = stream.getVideoTracks()[0];
+        const settings = track.getSettings();
+
+        status(
+          `ACTIVE: ${track.label} | ${settings.width}x${settings.height}@${settings.frameRate} | video=${video.videoWidth}x${video.videoHeight}`
+        );
+
+        setTimeout(checkBrightness, 1500);
+      } catch (e) {
+        status("Erreur ouverture: " + e.name + " · " + e.message);
+      }
+    }
+
+    function checkBrightness() {
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+        let sum = 0;
+        for (let i = 0; i < img.length; i += 4) {
+          sum += img[i] + img[i + 1] + img[i + 2];
+        }
+
+        const avg = Math.round(sum / (img.length / 4) / 3);
+
+        if (avg < 8) {
+          status(statusBox.textContent + " | IMAGE NOIRE détectée: luminosité moyenne = " + avg);
+        } else {
+          status(statusBox.textContent + " | Image OK: luminosité moyenne = " + avg);
+        }
+      } catch (e) {
+        status(statusBox.textContent + " | Test luminosité impossible: " + e.message);
+      }
+    }
+
+    detect();
+  </script>
+</body>
+</html>

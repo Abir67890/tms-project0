@@ -1,0 +1,1534 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg: "#05070B",
+  panel: "rgba(8,12,18,0.88)",
+  panel2: "rgba(14,20,32,0.92)",
+  soft: "rgba(255,255,255,0.055)",
+  line: "rgba(255,255,255,0.14)",
+  text: "#EEF5FF",
+  muted: "#9FB0C7",
+  accent: "#C7FF2E",
+  cyan: "#58E6FF",
+  green: "#00FF88",
+  yellow: "#FFD166",
+  orange: "#FF8A3D",
+  red: "#FF1744",
+  violet: "#B28CFF",
+  blue: "#60A5FA"
+};
+
+const workstations = [
+  {
+    id: "coupe",
+    name: "Coupe textile",
+    stations: "6 tables / 12 opérateurs",
+    operators: 12,
+    score: 88,
+    severity: 5,
+    frequency: 5,
+    ergonomic:
+      "Flexion du tronc, grande portée, manutention textile, variabilité des dimensions.",
+    quality:
+      "Erreurs dimensionnelles, mauvaise précision de coupe, tension sur matière, reprises.",
+    env: "Éclairage utile, espace de prise, stockage matière, zone de circulation.",
+    recommendation:
+      "Table réglable, support matière, réduction de portée, aide manutention légère.",
+    x: 60,
+    y: 80,
+    w: 240,
+    h: 120
+  },
+  {
+    id: "piquage",
+    name: "Piquage / couture",
+    stations: "6 machines / 6 opérateurs",
+    operators: 6,
+    score: 74,
+    severity: 4,
+    frequency: 4,
+    ergonomic:
+      "Posture assise prolongée, cou légèrement fléchi, précision main-poignet.",
+    quality:
+      "Défauts de couture, irrégularités, reprise due à fatigue visuelle / geste fin.",
+    env: "Hauteur siège, luminosité locale, appui avant-bras, organisation outils.",
+    recommendation:
+      "Réglage siège-table, appui avant-bras, éclairage local, cadence soutenable.",
+    x: 340,
+    y: 80,
+    w: 240,
+    h: 120
+  },
+  {
+    id: "repassage",
+    name: "Repassage",
+    stations: "4 tables / 4 opérateurs",
+    operators: 4,
+    score: 86,
+    severity: 5,
+    frequency: 4,
+    ergonomic:
+      "Station debout, chaleur, gestes répétitifs membres supérieurs, charge épaules.",
+    quality:
+      "Défauts de présentation, plis persistants, baisse de vigilance avec chaleur.",
+    env: "Température, ventilation, espace debout, support textile.",
+    recommendation:
+      "Gestion thermique, tapis antifatigue, support textile, alternance de tâches.",
+    x: 620,
+    y: 80,
+    w: 260,
+    h: 120
+  },
+  {
+    id: "finition",
+    name: "Finition",
+    stations: "Plusieurs postes / 8+ opérateurs",
+    operators: 8,
+    score: 71,
+    severity: 4,
+    frequency: 4,
+    ergonomic:
+      "Gestes répétitifs fins, manutention légère, attention visuelle soutenue.",
+    quality:
+      "Défauts d’assemblage final, oublis, défauts d’accessoires, rework.",
+    env: "Zone d’outils, visibilité, séquençage matière.",
+    recommendation:
+      "Kitting, poka-yoke visuel, support outillage, standard opératoire visuel.",
+    x: 60,
+    y: 250,
+    w: 240,
+    h: 120
+  },
+  {
+    id: "controle",
+    name: "Contrôle qualité",
+    stations: "3 tables / 2 opérateurs",
+    operators: 2,
+    score: 62,
+    severity: 3,
+    frequency: 4,
+    ergonomic:
+      "Fatigue visuelle, attention soutenue, station assise/debout prolongée.",
+    quality:
+      "Détection tardive des non-conformités, surcharge en fin de flux.",
+    env: "Contraste visuel, checklist, éclairage orienté, support produit.",
+    recommendation:
+      "Contrôle distribué en amont, référentiel visuel, double niveau de détection.",
+    x: 340,
+    y: 250,
+    w: 240,
+    h: 120
+  },
+  {
+    id: "emballage",
+    name: "Emballage",
+    stations: "1 machine / 1 opérateur",
+    operators: 1,
+    score: 67,
+    severity: 3,
+    frequency: 4,
+    ergonomic:
+      "Rotation tronc, manutention emballage, gestes répétitifs de conditionnement.",
+    quality:
+      "Risque d’erreur d’étiquetage, présentation finale non conforme.",
+    env: "Circulation, stockage cartons, hauteur de prise.",
+    recommendation:
+      "Organisation 5S, hauteur de prise optimale, séquençage de sortie.",
+    x: 620,
+    y: 250,
+    w: 260,
+    h: 120
+  }
+];
+
+const moduleCards = [
+  {
+    title: "Diagnostic systémique",
+    text:
+      "Relier qualité, ergonomie, organisation, environnement, gestes réels et standards.",
+    tag: "CORE",
+    score: 91
+  },
+  {
+    title: "Prescrit vs Réel",
+    text:
+      "Comparer cycle attendu, cadence prescrite, portée cible, posture théorique et activité réelle.",
+    tag: "FLOW",
+    score: 87
+  },
+  {
+    title: "Biomechanics × Quality",
+    text:
+      "Montrer comment la contrainte posturale influence les défauts, reprises et pertes de performance.",
+    tag: "LINK",
+    score: 89
+  },
+  {
+    title: "Environment & Ambient Risk",
+    text:
+      "Éclairage, température, circulation, espace, support matière, bruit, organisation visuelle.",
+    tag: "ENV",
+    score: 82
+  },
+  {
+    title: "Questionnaires & Feedback",
+    text:
+      "Nordic, Karasek, feedback opérateur, fatigue perçue et appropriation des recommandations.",
+    tag: "HUMAN",
+    score: 78
+  },
+  {
+    title: "ROI & Governance",
+    text:
+      "Décider avec coût de non-qualité, coût prévention, ROI, criticité et plan d’action.",
+    tag: "EXEC",
+    score: 80
+  }
+];
+
+const standards = [
+  {
+    code: "ISO 6385",
+    title: "Ergonomic principles in work systems",
+    note: "Conception globale du système de travail."
+  },
+  {
+    code: "ISO 11226",
+    title: "Static working postures",
+    note: "Analyse des postures statiques."
+  },
+  {
+    code: "ISO 11228",
+    title: "Manual handling",
+    note: "Manutention manuelle et contraintes physiques."
+  },
+  {
+    code: "RULA",
+    title: "Upper limb assessment",
+    note: "Cou, tronc, épaules, membres supérieurs."
+  },
+  {
+    code: "REBA",
+    title: "Entire body assessment",
+    note: "Évaluation posturale globale."
+  },
+  {
+    code: "OCRA",
+    title: "Repetitive actions index",
+    note: "Répétitivité et charge des membres supérieurs."
+  },
+  {
+    code: "NIOSH",
+    title: "Lifting equation",
+    note: "Appréciation manutention / levage."
+  },
+  {
+    code: "OWAS",
+    title: "Working posture analysis",
+    note: "Catégorisation posture / effort."
+  }
+];
+
+const maturityAxes = [
+  { label: "Qualité intégrée", value: 88 },
+  { label: "Ergonomie de poste", value: 83 },
+  { label: "Observation terrain", value: 91 },
+  { label: "Prescrit / Réel", value: 86 },
+  { label: "Ambiance & environnement", value: 74 },
+  { label: "Pilotage & ROI", value: 78 }
+];
+
+const prescritReelRows = [
+  {
+    dimension: "Cycle opératoire",
+    prescrit: "Séquence stable, temps standard, ordre défini.",
+    reel: "Variabilité selon tissu, ajustements fréquents, interruptions terrain.",
+    impact: "Instabilité qualité, fatigue cognitive, allongement cycle."
+  },
+  {
+    dimension: "Cadence",
+    prescrit: "Cadence cible soutenable.",
+    reel: "Accélérations ponctuelles, micro-rattrapage, pics de charge.",
+    impact: "Risque TMS + défauts + rework."
+  },
+  {
+    dimension: "Portée / espace de prise",
+    prescrit: "Zone proche et dégagée.",
+    reel: "Portées longues, matière encombrante, obstacles de circulation.",
+    impact: "Flexion tronc, perte de précision, temps additionnel."
+  },
+  {
+    dimension: "Posture",
+    prescrit: "Posture neutre / réglages adaptés.",
+    reel: "Compensations posturales selon dimensions et support matière.",
+    impact: "Charge biomécanique, fatigue, variabilité geste."
+  },
+  {
+    dimension: "Contrôle qualité",
+    prescrit: "Contrôle distribué dans le flux.",
+    reel: "Détection tardive ou concentrée en aval.",
+    impact: "Accumulation de non-conformités et reprises."
+  }
+];
+
+const actions = [
+  {
+    title: "Table réglable coupe",
+    impact: 9,
+    effort: 6,
+    owner: "Maintenance + Production",
+    priority: "P1"
+  },
+  {
+    title: "Support textile latéral",
+    impact: 8,
+    effort: 4,
+    owner: "Méthodes",
+    priority: "P1"
+  },
+  {
+    title: "Éclairage local couture",
+    impact: 7,
+    effort: 3,
+    owner: "Maintenance",
+    priority: "P1"
+  },
+  {
+    title: "Tapis antifatigue repassage",
+    impact: 6,
+    effort: 2,
+    owner: "HSE",
+    priority: "P2"
+  },
+  {
+    title: "Contrôle qualité distribué",
+    impact: 8,
+    effort: 5,
+    owner: "Qualité",
+    priority: "P1"
+  },
+  {
+    title: "Kitting finition",
+    impact: 6,
+    effort: 4,
+    owner: "Atelier",
+    priority: "P2"
+  }
+];
+
+const roadmap = [
+  {
+    phase: "0–2 semaines",
+    title: "Diagnostic terrain & priorisation",
+    items: [
+      "Observation vidéo et terrain",
+      "Validation des postes critiques",
+      "Mesures ambiance prioritaires",
+      "Arbitrage P1"
+    ]
+  },
+  {
+    phase: "2–6 semaines",
+    title: "Pilotes d’aménagement",
+    items: [
+      "Table réglable coupe",
+      "Support textile latéral",
+      "Éclairage local couture",
+      "Tapis antifatigue repassage"
+    ]
+  },
+  {
+    phase: "6–10 semaines",
+    title: "Standardisation & formation",
+    items: [
+      "Fiches visuelles opératoires",
+      "Formation chefs d’atelier",
+      "Contrôle qualité distribué",
+      "Retours opérateurs"
+    ]
+  },
+  {
+    phase: "10–16 semaines",
+    title: "Pilotage durable",
+    items: [
+      "Suivi KPI qualité × TMS",
+      "ROI prévention",
+      "Revues mensuelles",
+      "Capitalisation SBM"
+    ]
+  }
+];
+
+function avg(values) {
+  return Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
+}
+
+function scoreColor(score) {
+  if (score >= 81) return C.red;
+  if (score >= 61) return C.orange;
+  if (score >= 41) return C.yellow;
+  return C.green;
+}
+
+function scoreLabel(score) {
+  if (score >= 81) return "Critique";
+  if (score >= 61) return "Élevé";
+  if (score >= 41) return "Significatif";
+  if (score >= 21) return "Modéré";
+  return "Faible";
+}
+
+function exportJson(payload) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json"
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "quality_ergonomics_sbm_god_mode.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function polarPoint(cx, cy, r, angleDeg) {
+  const angle = (angleDeg - 90) * Math.PI / 180;
+  return {
+    x: cx + r * Math.cos(angle),
+    y: cy + r * Math.sin(angle)
+  };
+}
+
+export default function QualityErgonomicsSBMPage() {
+  const [selectedZoneId, setSelectedZoneId] = useState("coupe");
+
+  const selectedZone = useMemo(
+    () => workstations.find((zone) => zone.id === selectedZoneId) || workstations[0],
+    [selectedZoneId]
+  );
+
+  const overallScore = useMemo(() => avg(workstations.map((w) => w.score)), []);
+  const executivePayload = useMemo(() => {
+    return {
+      title: "Quality Ergonomics SBM God Mode",
+      generatedAt: new Date().toISOString(),
+      overallScore,
+      workstations,
+      moduleCards,
+      standards,
+      maturityAxes,
+      prescritReelRows,
+      actions,
+      roadmap
+    };
+  }, [overallScore]);
+
+  return (
+    <main className="qe-shell">
+      <style>{`
+        * { box-sizing: border-box; }
+        body {
+          background:
+            radial-gradient(circle at top left, rgba(199,255,46,.10), transparent 34%),
+            radial-gradient(circle at top right, rgba(88,230,255,.12), transparent 30%),
+            linear-gradient(135deg, #05070B, #0A1020 52%, #05070B);
+        }
+
+        .qe-shell {
+          min-height: 100vh;
+          padding: 18px;
+          color: ${C.text};
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+
+        .qe-container {
+          max-width: 1600px;
+          margin: 0 auto;
+        }
+
+        .qe-topbar {
+          position: sticky;
+          top: 12px;
+          z-index: 50;
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+          align-items: center;
+          padding: 14px 18px;
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(8,12,18,.84);
+          backdrop-filter: blur(18px);
+          box-shadow: 0 20px 70px rgba(0,0,0,.32);
+          margin-bottom: 16px;
+        }
+
+        .qe-kicker {
+          color: ${C.accent};
+          font-size: 11px;
+          font-weight: 950;
+          letter-spacing: .12em;
+          text-transform: uppercase;
+        }
+
+        .qe-title {
+          margin: 5px 0 0;
+          font-size: clamp(28px, 4vw, 60px);
+          line-height: .96;
+          letter-spacing: -.05em;
+        }
+
+        .qe-subtitle {
+          color: ${C.muted};
+          margin-top: 10px;
+          line-height: 1.65;
+          max-width: 980px;
+          font-size: 14px;
+        }
+
+        .qe-btns {
+          display: flex;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .qe-btn, .qe-btn-accent {
+          border-radius: 14px;
+          padding: 10px 14px;
+          font-weight: 900;
+          cursor: pointer;
+          border: 1px solid ${C.line};
+          color: ${C.text};
+          background: ${C.soft};
+        }
+
+        .qe-btn-accent {
+          border-color: rgba(199,255,46,.44);
+          background: rgba(199,255,46,.14);
+          color: ${C.text};
+        }
+
+        .qe-card {
+          border: 1px solid ${C.line};
+          border-radius: 28px;
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+          box-shadow: 0 24px 80px rgba(0,0,0,.36);
+          overflow: hidden;
+        }
+
+        .qe-hero {
+          display: grid;
+          grid-template-columns: 1.3fr .95fr;
+          gap: 18px;
+          padding: 22px;
+          margin-bottom: 18px;
+        }
+
+        .qe-hero-right {
+          border: 1px solid ${C.line};
+          border-radius: 24px;
+          background: rgba(255,255,255,.04);
+          padding: 16px;
+        }
+
+        .qe-grid-2 {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 18px;
+          margin-bottom: 18px;
+        }
+
+        .qe-grid-3 {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 18px;
+          margin-bottom: 18px;
+        }
+
+        .qe-grid-4 {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+          margin-top: 18px;
+        }
+
+        .qe-section {
+          padding: 20px;
+        }
+
+        .qe-section-head {
+          margin-bottom: 14px;
+        }
+
+        .qe-section-title {
+          margin: 6px 0 4px;
+          font-size: 24px;
+          letter-spacing: -.03em;
+        }
+
+        .qe-section-text {
+          color: ${C.muted};
+          line-height: 1.65;
+          font-size: 13px;
+        }
+
+        .qe-kpi {
+          border: 1px solid ${C.line};
+          border-radius: 20px;
+          background: rgba(255,255,255,.05);
+          padding: 14px;
+        }
+
+        .qe-kpi span {
+          display: block;
+          color: ${C.muted};
+          font-size: 11px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+          margin-bottom: 8px;
+        }
+
+        .qe-kpi strong {
+          display: block;
+          font-size: 30px;
+          line-height: 1.05;
+        }
+
+        .qe-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 10px;
+          border-radius: 999px;
+          border: 1px solid ${C.line};
+          background: rgba(255,255,255,.06);
+          font-size: 11px;
+          font-weight: 900;
+        }
+
+        .qe-module {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.05);
+          padding: 16px;
+        }
+
+        .qe-module h4 {
+          margin: 8px 0 6px;
+          font-size: 17px;
+        }
+
+        .qe-module p {
+          color: ${C.muted};
+          font-size: 13px;
+          line-height: 1.55;
+          min-height: 58px;
+        }
+
+        .qe-blueprint {
+          width: 100%;
+          height: 440px;
+          border-radius: 24px;
+          border: 1px solid ${C.line};
+          background:
+            radial-gradient(circle at top left, rgba(88,230,255,.10), transparent 28%),
+            rgba(8,12,18,.62);
+        }
+
+        .qe-zone-list {
+          display: grid;
+          gap: 10px;
+        }
+
+        .qe-zone-row {
+          border: 1px solid ${C.line};
+          border-radius: 18px;
+          padding: 12px;
+          cursor: pointer;
+          background: rgba(255,255,255,.04);
+          transition: .18s ease;
+        }
+
+        .qe-zone-row.active {
+          border-color: ${C.accent};
+          background: rgba(199,255,46,.10);
+        }
+
+        .qe-zone-row strong {
+          display: block;
+          margin-bottom: 4px;
+          font-size: 14px;
+        }
+
+        .qe-zone-row span {
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.45;
+        }
+
+        .qe-detail-box {
+          margin-top: 12px;
+          display: grid;
+          gap: 8px;
+        }
+
+        .qe-detail-item {
+          border: 1px solid ${C.line};
+          border-radius: 16px;
+          background: rgba(255,255,255,.04);
+          padding: 12px;
+        }
+
+        .qe-detail-item b {
+          display: block;
+          font-size: 12px;
+          color: ${C.accent};
+          margin-bottom: 4px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+
+        .qe-table {
+          width: 100%;
+          border-collapse: collapse;
+          min-width: 860px;
+        }
+
+        .qe-table th {
+          text-align: left;
+          padding: 11px 10px;
+          border-bottom: 1px solid ${C.line};
+          color: ${C.accent};
+          font-size: 11px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+
+        .qe-table td {
+          padding: 11px 10px;
+          border-bottom: 1px solid ${C.line};
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.5;
+          vertical-align: top;
+        }
+
+        .qe-table td:first-child {
+          color: ${C.text};
+          font-weight: 900;
+        }
+
+        .qe-note {
+          border-left: 4px solid ${C.accent};
+          background: rgba(199,255,46,.08);
+          border-radius: 0 18px 18px 0;
+          padding: 14px 16px;
+          color: ${C.text};
+          line-height: 1.6;
+        }
+
+        .qe-standards {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .qe-standard {
+          border: 1px solid ${C.line};
+          border-radius: 18px;
+          background: rgba(255,255,255,.05);
+          padding: 14px;
+        }
+
+        .qe-standard code {
+          color: ${C.accent};
+          font-size: 12px;
+          font-weight: 950;
+        }
+
+        .qe-standard strong {
+          display: block;
+          margin-top: 8px;
+          margin-bottom: 6px;
+        }
+
+        .qe-standard p {
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .qe-roadmap {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .qe-roadmap-item {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.05);
+          padding: 16px;
+        }
+
+        .qe-roadmap-item h4 {
+          margin: 8px 0 8px;
+          font-size: 16px;
+        }
+
+        .qe-roadmap-item ul {
+          margin: 0;
+          padding-left: 16px;
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.55;
+        }
+
+        .qe-score-badge {
+          display: inline-flex;
+          padding: 5px 9px;
+          border-radius: 999px;
+          font-size: 11px;
+          font-weight: 950;
+          border: 1px solid ${C.line};
+          background: rgba(255,255,255,.06);
+        }
+
+        .qe-footer-space { height: 50px; }
+
+        @media (max-width: 1280px) {
+          .qe-hero,
+          .qe-grid-2,
+          .qe-grid-3,
+          .qe-roadmap,
+          .qe-standards {
+            grid-template-columns: 1fr;
+          }
+
+          .qe-grid-4 {
+            grid-template-columns: 1fr 1fr;
+          }
+        }
+
+        @media (max-width: 880px) {
+          .qe-topbar {
+            flex-direction: column;
+            align-items: stretch;
+          }
+
+          .qe-grid-4 {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        @media print {
+          body {
+            background: white !important;
+          }
+
+          .qe-shell {
+            padding: 0 !important;
+            background: white !important;
+          }
+
+          .qe-topbar {
+            position: static !important;
+            box-shadow: none !important;
+            background: white !important;
+          }
+
+          .qe-btns {
+            display: none !important;
+          }
+
+          .qe-card,
+          .qe-kpi,
+          .qe-module,
+          .qe-standard,
+          .qe-roadmap-item,
+          .qe-zone-row,
+          .qe-detail-item {
+            background: white !important;
+            box-shadow: none !important;
+            break-inside: avoid;
+          }
+        }
+      `}</style>
+
+      <div className="qe-container">
+        <header className="qe-topbar">
+          <div>
+            <div className="qe-kicker">Quality × Ergonomics SBM · Human-Centered Intelligence</div>
+            <h1 className="qe-title">Quality Ergonomics SBM · Ultra God Mode</h1>
+            <div className="qe-subtitle">
+              Une section beaucoup plus avancée, structurée et utile : architecture du système
+              qualité–ergonomie, cartographie des postes SBM, schémas analytiques, matrices de décision,
+              prescrit/réel, standards et plan d’action pilotable.
+            </div>
+          </div>
+
+          <div className="qe-btns">
+            <button className="qe-btn" type="button" onClick={() => exportJson(executivePayload)}>
+              Export JSON
+            </button>
+            <button className="qe-btn-accent" type="button" onClick={() => window.print()}>
+              Export PDF
+            </button>
+          </div>
+        </header>
+
+        <section className="qe-card qe-hero">
+          <div>
+            <div className="qe-kicker">Executive Ergonomics Intelligence</div>
+            <h2 className="qe-section-title" style={{ fontSize: 34, marginTop: 10 }}>
+              Relier qualité produit, travail réel, environnement et performance durable
+            </h2>
+            <p className="qe-section-text" style={{ fontSize: 14 }}>
+              Cette version transforme la section en véritable centre de pilotage : elle ne montre pas
+              seulement des cartes ou des textes, elle explique comment les défauts qualité, la fatigue,
+              la posture, la variabilité textile, l’organisation du flux et l’environnement de poste
+              interagissent. Le design reste premium, mais chaque schéma sert une décision.
+            </p>
+
+            <div className="qe-grid-4">
+              <KPI label="Composite quality–ergo risk" value={`${overallScore}/100`} color={scoreColor(overallScore)} />
+              <KPI label="Critical workstation" value="Coupe textile" color={C.red} />
+              <KPI label="Human-centered maturity" value="88%" color={C.accent} />
+              <KPI label="Priority actions" value="6 P1/P2" color={C.cyan} />
+            </div>
+          </div>
+
+          <div className="qe-hero-right">
+            <div className="qe-kicker">Key signals</div>
+            <div style={{ display: "grid", gap: 12, marginTop: 12 }}>
+              <Signal
+                title="Operator-centered"
+                text="Le poste est analysé du point de vue de l’usage réel, pas seulement du standard théorique."
+                color={C.accent}
+              />
+              <Signal
+                title="Quality linked to posture"
+                text="Les erreurs, reprises et variabilités sont reliées aux contraintes biomécaniques et organisationnelles."
+                color={C.cyan}
+              />
+              <Signal
+                title="Actionable diagrams"
+                text="Chaque schéma répond à une question précise : où agir, pourquoi, avec quelle priorité ?"
+                color={C.green}
+              />
+              <Signal
+                title="Decision-ready"
+                text="Les sorties sont conçues pour arbitrer aménagements, pilotes, standards, ROI et gouvernance."
+                color={C.orange}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="qe-card qe-section">
+          <SectionHead
+            eyebrow="System architecture"
+            title="Architecture qualité–ergonomie du système de travail"
+            text="Schéma analytique reliant activité réelle, environnement, poste, contrôle qualité, prévention et gouvernance."
+          />
+          <ArchitectureDiagram />
+        </section>
+
+        <section className="qe-grid-3">
+          {moduleCards.map((card) => (
+            <article key={card.title} className="qe-module">
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
+                <span className="qe-pill" style={{ color: card.score > 85 ? C.accent : C.cyan }}>{card.tag}</span>
+                <span className="qe-score-badge" style={{ color: scoreColor(card.score) }}>
+                  {card.score}%
+                </span>
+              </div>
+              <h4>{card.title}</h4>
+              <p>{card.text}</p>
+            </article>
+          ))}
+        </section>
+
+        <section className="qe-grid-2">
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="SBM Workstation map"
+              title="Cartographie des postes critiques SBM"
+              text="Plan logique des zones et lecture directe des postes les plus prioritaires."
+            />
+            <FactoryBlueprint
+              zones={workstations}
+              selectedId={selectedZoneId}
+              onSelect={setSelectedZoneId}
+            />
+          </article>
+
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Selected zone"
+              title={selectedZone.name}
+              text="Vue détaillée du poste sélectionné : contraintes, impacts qualité, ambiance et recommandations."
+            />
+            <div className="qe-zone-list">
+              {workstations.map((zone) => (
+                <div
+                  key={zone.id}
+                  className={`qe-zone-row ${selectedZoneId === zone.id ? "active" : ""}`}
+                  onClick={() => setSelectedZoneId(zone.id)}
+                >
+                  <strong>{zone.name}</strong>
+                  <span>{zone.stations} · score {zone.score}/100</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="qe-detail-box">
+              <DetailItem title="Contraintes ergonomiques" text={selectedZone.ergonomic} />
+              <DetailItem title="Impact qualité" text={selectedZone.quality} />
+              <DetailItem title="Facteurs d’ambiance / environnement" text={selectedZone.env} />
+              <DetailItem title="Recommandation principale" text={selectedZone.recommendation} />
+            </div>
+          </article>
+        </section>
+
+        <section className="qe-grid-2">
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Prescrit vs réel"
+              title="Schéma de divergence entre travail prescrit et travail réel"
+              text="Le schéma montre où les écarts apparaissent et comment ils produisent des défauts, de la fatigue et des reprises."
+            />
+            <PrescritReelBoard rows={prescritReelRows} />
+          </article>
+
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Ishikawa / 5M"
+              title="Causes systémiques des défauts qualité et TMS"
+              text="Un vrai diagramme cause-effet : Méthode, Main-d’œuvre, Matière, Matériel et Milieu."
+            />
+            <FishboneDiagram />
+          </article>
+        </section>
+
+        <section className="qe-grid-2">
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Risk matrix"
+              title="Matrice de criticité des postes"
+              text="Croisement fréquence × gravité pour visualiser la priorité d’action."
+            />
+            <RiskMatrix zones={workstations} />
+          </article>
+
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Maturity radar"
+              title="Radar de maturité qualité–ergonomie"
+              text="Le radar synthétise le niveau de structuration du système de pilotage."
+            />
+            <RadarChart axes={maturityAxes} />
+          </article>
+        </section>
+
+        <section className="qe-grid-2">
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Decision matrix"
+              title="Matrice impact / effort des aménagements"
+              text="Hiérarchisation des actions pour décider quoi lancer en priorité."
+            />
+            <PriorityMatrix items={actions} />
+          </article>
+
+          <article className="qe-card qe-section">
+            <SectionHead
+              eyebrow="Standards"
+              title="Référentiel scientifique et normatif"
+              text="Les standards mobilisés pour structurer l’analyse et crédibiliser les recommandations."
+            />
+            <div className="qe-standards">
+              {standards.map((standard) => (
+                <div key={standard.code} className="qe-standard">
+                  <code>{standard.code}</code>
+                  <strong>{standard.title}</strong>
+                  <p>{standard.note}</p>
+                </div>
+              ))}
+            </div>
+          </article>
+        </section>
+
+        <section className="qe-card qe-section">
+          <SectionHead
+            eyebrow="Operational synthesis"
+            title="Tableau intégré poste × qualité × ergonomie"
+            text="Lecture exploitable pour direction, production, qualité et ergonomie."
+          />
+          <div style={{ overflowX: "auto" }}>
+            <table className="qe-table">
+              <thead>
+                <tr>
+                  <th>Poste</th>
+                  <th>Organisation</th>
+                  <th>Risque ergo</th>
+                  <th>Impact qualité</th>
+                  <th>Score</th>
+                  <th>Priorité</th>
+                </tr>
+              </thead>
+              <tbody>
+                {workstations.map((zone) => (
+                  <tr key={zone.id}>
+                    <td>{zone.name}</td>
+                    <td>{zone.stations}</td>
+                    <td>{zone.ergonomic}</td>
+                    <td>{zone.quality}</td>
+                    <td style={{ color: scoreColor(zone.score), fontWeight: 900 }}>
+                      {zone.score}/100
+                    </td>
+                    <td>
+                      <span className="qe-score-badge" style={{ color: zone.score >= 80 ? C.red : C.orange }}>
+                        {zone.score >= 80 ? "P1" : "P2"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="qe-card qe-section">
+          <SectionHead
+            eyebrow="Roadmap"
+            title="Feuille de route d’amélioration"
+            text="Passer du diagnostic à la transformation durable, avec un séquençage réaliste."
+          />
+          <div className="qe-roadmap">
+            {roadmap.map((step) => (
+              <div key={step.phase} className="qe-roadmap-item">
+                <span className="qe-pill" style={{ color: C.accent }}>{step.phase}</span>
+                <h4>{step.title}</h4>
+                <ul>
+                  {step.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+
+          <div className="qe-note" style={{ marginTop: 18 }}>
+            <strong>Lecture managériale :</strong> Les premières actions doivent viser les postes à double impact
+            élevé (qualité + biomécanique), en particulier coupe textile et repassage, tout en structurant
+            les standards visuels et le contrôle distribué pour éviter la détection trop tardive des défauts.
+          </div>
+        </section>
+
+        <div className="qe-footer-space" />
+      </div>
+    </main>
+  );
+}
+
+function SectionHead({ eyebrow, title, text }) {
+  return (
+    <div className="qe-section-head">
+      <div className="qe-kicker">{eyebrow}</div>
+      <h3 className="qe-section-title">{title}</h3>
+      <div className="qe-section-text">{text}</div>
+    </div>
+  );
+}
+
+function KPI({ label, value, color }) {
+  return (
+    <div className="qe-kpi">
+      <span>{label}</span>
+      <strong style={{ color }}>{value}</strong>
+    </div>
+  );
+}
+
+function Signal({ title, text, color }) {
+  return (
+    <div
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 18,
+        padding: 12,
+        background: "rgba(255,255,255,.04)"
+      }}
+    >
+      <strong style={{ color, display: "block", marginBottom: 5 }}>{title}</strong>
+      <div style={{ color: C.muted, fontSize: 12, lineHeight: 1.5 }}>{text}</div>
+    </div>
+  );
+}
+
+function DetailItem({ title, text }) {
+  return (
+    <div className="qe-detail-item">
+      <b>{title}</b>
+      <span style={{ color: C.muted, fontSize: 13, lineHeight: 1.55 }}>{text}</span>
+    </div>
+  );
+}
+
+function ArchitectureDiagram() {
+  return (
+    <svg viewBox="0 0 1180 420" width="100%" height="100%">
+      <defs>
+        <linearGradient id="nodeGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="rgba(199,255,46,.20)" />
+          <stop offset="100%" stopColor="rgba(88,230,255,.14)" />
+        </linearGradient>
+      </defs>
+
+      <rect x="20" y="20" width="1140" height="380" rx="28" fill="rgba(255,255,255,.02)" stroke={C.line} />
+
+      <Node x={70} y={145} w={160} h={82} title="Opérateur" subtitle="Travail réel · fatigue · stratégie gestuelle" color={C.accent} />
+      <Node x={280} y={145} w={180} h={82} title="Poste de travail" subtitle="Hauteurs · portée · support matière" color={C.cyan} />
+      <Node x={510} y={145} w={180} h={82} title="Méthode / flux" subtitle="Cycle · cadence · séquençage" color={C.violet} />
+      <Node x={740} y={145} w={180} h={82} title="Qualité intégrée" subtitle="Contrôle distribué · rework · défauts" color={C.orange} />
+      <Node x={970} y={145} w={140} h={82} title="Décision" subtitle="ROI · priorité · standardisation" color={C.green} />
+
+      <Node x={300} y={40} w={220} h={64} title="Ambiance & environnement" subtitle="Éclairage · température · circulation · organisation visuelle" color={C.blue} />
+      <Node x={640} y={292} w={260} h={68} title="Prévention & amélioration continue" subtitle="Aménagements · formation · suivi KPI · gouvernance" color={C.red} />
+
+      <Arrow x1={230} y1={186} x2={280} y2={186} />
+      <Arrow x1={460} y1={186} x2={510} y2={186} />
+      <Arrow x1={690} y1={186} x2={740} y2={186} />
+      <Arrow x1={920} y1={186} x2={970} y2={186} />
+
+      <Arrow x1={410} y1={104} x2={410} y2={145} />
+      <Arrow x1={410} y1={227} x2={770} y2={292} />
+      <Arrow x1={1040} y1={227} x2={900} y2={292} />
+      <Arrow x1={770} y1={292} x2={770} y2={227} />
+
+      <text x="592" y="388" textAnchor="middle" fill={C.muted} fontSize="13">
+        Logique de décision : environnement + poste + méthode + qualité + opérateur = système de performance durable
+      </text>
+    </svg>
+  );
+}
+
+function Node({ x, y, w, h, title, subtitle, color }) {
+  return (
+    <g>
+      <rect x={x} y={y} width={w} height={h} rx="20" fill="url(#nodeGrad)" stroke={color} strokeWidth="2" />
+      <text x={x + 16} y={y + 28} fill={C.text} fontSize="18" fontWeight="900">
+        {title}
+      </text>
+      <text x={x + 16} y={y + 52} fill={C.muted} fontSize="12">
+        {subtitle}
+      </text>
+    </g>
+  );
+}
+
+function Arrow({ x1, y1, x2, y2 }) {
+  const angle = Math.atan2(y2 - y1, x2 - x1);
+  const headLen = 8;
+  const hx1 = x2 - headLen * Math.cos(angle - Math.PI / 6);
+  const hy1 = y2 - headLen * Math.sin(angle - Math.PI / 6);
+  const hx2 = x2 - headLen * Math.cos(angle + Math.PI / 6);
+  const hy2 = y2 - headLen * Math.sin(angle + Math.PI / 6);
+
+  return (
+    <g>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.text} strokeWidth="2.5" />
+      <polygon points={`${x2},${y2} ${hx1},${hy1} ${hx2},${hy2}`} fill={C.text} />
+    </g>
+  );
+}
+
+function FactoryBlueprint({ zones, selectedId, onSelect }) {
+  return (
+    <svg className="qe-blueprint" viewBox="0 0 940 420">
+      <rect x="20" y="24" width="900" height="370" rx="28" fill="rgba(255,255,255,.02)" stroke={C.line} />
+      <text x="42" y="50" fill={C.accent} fontSize="15" fontWeight="900">
+        SBM Tunisie · Quality Ergonomics Map
+      </text>
+
+      {zones.map((zone) => {
+        const isActive = zone.id === selectedId;
+        const color = scoreColor(zone.score);
+        return (
+          <g key={zone.id} onClick={() => onSelect(zone.id)} style={{ cursor: "pointer" }}>
+            <rect
+              x={zone.x}
+              y={zone.y}
+              width={zone.w}
+              height={zone.h}
+              rx="22"
+              fill={isActive ? "rgba(199,255,46,.16)" : "rgba(255,255,255,.045)"}
+              stroke={isActive ? C.accent : color}
+              strokeWidth={isActive ? "3" : "2"}
+            />
+            <text x={zone.x + 16} y={zone.y + 28} fill={C.text} fontSize="17" fontWeight="900">
+              {zone.name}
+            </text>
+            <text x={zone.x + 16} y={zone.y + 52} fill={C.muted} fontSize="12">
+              {zone.stations}
+            </text>
+            <text x={zone.x + 16} y={zone.y + 88} fill={color} fontSize="34" fontWeight="950">
+              {zone.score}
+            </text>
+            <text x={zone.x + 82} y={zone.y + 88} fill={C.muted} fontSize="13">
+              /100 · {scoreLabel(zone.score)}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function PrescritReelBoard({ rows }) {
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      {rows.map((row) => (
+        <div
+          key={row.dimension}
+          style={{
+            border: `1px solid ${C.line}`,
+            borderRadius: 18,
+            background: "rgba(255,255,255,.04)",
+            padding: 12
+          }}
+        >
+          <div style={{ fontWeight: 900, marginBottom: 8 }}>{row.dimension}</div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 40px 1fr 1fr", gap: 10, alignItems: "stretch" }}>
+            <Box label="Prescrit" text={row.prescrit} color={C.cyan} />
+            <div style={{ display: "grid", placeItems: "center", fontSize: 20, color: C.accent }}>→</div>
+            <Box label="Réel" text={row.reel} color={C.orange} />
+            <Box label="Impact" text={row.impact} color={C.red} />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Box({ label, text, color }) {
+  return (
+    <div
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 14,
+        padding: 10,
+        background: "rgba(255,255,255,.035)"
+      }}
+    >
+      <div style={{ color, fontSize: 11, fontWeight: 950, textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 5 }}>
+        {label}
+      </div>
+      <div style={{ color: C.muted, fontSize: 12, lineHeight: 1.5 }}>{text}</div>
+    </div>
+  );
+}
+
+function FishboneDiagram() {
+  return (
+    <svg viewBox="0 0 980 420" width="100%" height="100%">
+      <rect x="20" y="20" width="940" height="380" rx="26" fill="rgba(255,255,255,.02)" stroke={C.line} />
+      <line x1="120" y1="210" x2="760" y2="210" stroke={C.text} strokeWidth="4" />
+      <polygon points="760,200 760,220 790,210" fill={C.text} />
+      <rect x="790" y="175" width="145" height="72" rx="18" fill="rgba(255,23,68,.10)" stroke={C.red} />
+      <text x="805" y="202" fill={C.text} fontWeight="900" fontSize="15">Défauts qualité</text>
+      <text x="805" y="222" fill={C.text} fontWeight="900" fontSize="15">+ Risques TMS</text>
+
+      <Branch x1="220" y1="210" x2="150" y2="105" title="Méthode" color={C.accent} bullets={["Cadence instable", "Contrôle trop tardif", "Standard peu visuel"]} />
+      <Branch x1="340" y1="210" x2="285" y2="110" title="Main-d’œuvre" color={C.cyan} bullets={["Fatigue", "Compensation gestuelle", "Variabilité opératoire"]} />
+      <Branch x1="460" y1="210" x2="415" y2="100" title="Matière" color={C.violet} bullets={["Dimensions variables", "Poids textile", "Maniabilité"]} />
+
+      <Branch x1="260" y1="210" x2="180" y2="320" title="Matériel" color={C.orange} bullets={["Hauteur non réglée", "Support matière absent", "Outillage dispersé"]} />
+      <Branch x1="430" y1="210" x2="355" y2="328" title="Milieu" color={C.blue} bullets={["Éclairage", "Température", "Circulation"]} />
+      <Branch x1="600" y1="210" x2="550" y2="318" title="Management" color={C.green} bullets={["Priorités contradictoires", "Suivi limité", "Feedback tardif"]} />
+    </svg>
+  );
+}
+
+function Branch({ x1, y1, x2, y2, title, color, bullets }) {
+  return (
+    <g>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth="3" />
+      <text x={x2 - 5} y={y2 - 10} fill={color} fontSize="15" fontWeight="900">
+        {title}
+      </text>
+      {bullets.map((b, i) => (
+        <text key={b} x={x2 + 10} y={y2 + 12 + i * 16} fill={C.muted} fontSize="12">
+          • {b}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+function RiskMatrix({ zones }) {
+  const cell = 62;
+  const startX = 90;
+  const startY = 48;
+
+  return (
+    <svg viewBox="0 0 520 420" width="100%" height="100%">
+      <text x="190" y="24" fill={C.text} fontSize="16" fontWeight="900">
+        Fréquence →
+      </text>
+
+      {[1, 2, 3, 4, 5].map((x) =>
+        [1, 2, 3, 4, 5].map((y) => {
+          const score = x * y;
+          let fill = "rgba(0,255,136,.12)";
+          if (score >= 16) fill = "rgba(255,23,68,.18)";
+          else if (score >= 10) fill = "rgba(255,138,61,.16)";
+          else if (score >= 6) fill = "rgba(255,209,102,.16)";
+          return (
+            <rect
+              key={`${x}-${y}`}
+              x={startX + (x - 1) * cell}
+              y={startY + (5 - y) * cell}
+              width={cell}
+              height={cell}
+              fill={fill}
+              stroke={C.line}
+            />
+          );
+        })
+      )}
+
+      {[1, 2, 3, 4, 5].map((n) => (
+        <text key={`x${n}`} x={startX + (n - 1) * cell + 26} y={startY + 5 * cell + 24} fill={C.muted} fontSize="12">
+          {n}
+        </text>
+      ))}
+
+      {[1, 2, 3, 4, 5].map((n) => (
+        <text key={`y${n}`} x={58} y={startY + (5 - n) * cell + 34} fill={C.muted} fontSize="12">
+          {n}
+        </text>
+      ))}
+
+      <text x="14" y="200" transform="rotate(-90 14 200)" fill={C.text} fontSize="16" fontWeight="900">
+        Gravité
+      </text>
+
+      {zones.map((zone) => {
+        const cx = startX + (zone.frequency - 1) * cell + cell / 2;
+        const cy = startY + (5 - zone.severity) * cell + cell / 2;
+        const color = scoreColor(zone.score);
+        const short = zone.name.split(" ")[0].slice(0, 3).toUpperCase();
+
+        return (
+          <g key={zone.id}>
+            <circle cx={cx} cy={cy} r="18" fill={color} opacity=".9" />
+            <text x={cx} y={cy + 5} textAnchor="middle" fill="#fff" fontSize="10" fontWeight="900">
+              {short}
+            </text>
+          </g>
+        );
+      })}
+
+      <text x="340" y="400" fill={C.muted} fontSize="11">
+        Ex. COU = Coupe · REP = Repassage · PIQ = Piquage
+      </text>
+    </svg>
+  );
+}
+
+function RadarChart({ axes }) {
+  const cx = 250;
+  const cy = 210;
+  const radius = 140;
+  const levels = [20, 40, 60, 80, 100];
+
+  const points = axes.map((axis, index) => {
+    const angle = (360 / axes.length) * index;
+    const p = polarPoint(cx, cy, (axis.value / 100) * radius, angle);
+    return `${p.x},${p.y}`;
+  }).join(" ");
+
+  return (
+    <svg viewBox="0 0 520 420" width="100%" height="100%">
+      {levels.map((level) => {
+        const polygon = axes.map((axis, index) => {
+          const angle = (360 / axes.length) * index;
+          const p = polarPoint(cx, cy, (level / 100) * radius, angle);
+          return `${p.x},${p.y}`;
+        }).join(" ");
+        return <polygon key={level} points={polygon} fill="none" stroke={C.line} />;
+      })}
+
+      {axes.map((axis, index) => {
+        const angle = (360 / axes.length) * index;
+        const outer = polarPoint(cx, cy, radius, angle);
+        const label = polarPoint(cx, cy, radius + 26, angle);
+        return (
+          <g key={axis.label}>
+            <line x1={cx} y1={cy} x2={outer.x} y2={outer.y} stroke={C.line} />
+            <text x={label.x} y={label.y} fill={C.muted} fontSize="11" textAnchor="middle">
+              {axis.label}
+            </text>
+          </g>
+        );
+      })}
+
+      <polygon points={points} fill="rgba(199,255,46,.18)" stroke={C.accent} strokeWidth="3" />
+      {axes.map((axis, index) => {
+        const angle = (360 / axes.length) * index;
+        const p = polarPoint(cx, cy, (axis.value / 100) * radius, angle);
+        return <circle key={axis.label} cx={p.x} cy={p.y} r="5" fill={C.accent} />;
+      })}
+
+      <text x="214" y="28" fill={C.text} fontSize="16" fontWeight="900">
+        Quality–Ergonomics Maturity
+      </text>
+    </svg>
+  );
+}
+
+function PriorityMatrix({ items }) {
+  const width = 520;
+  const height = 420;
+  const left = 70;
+  const top = 50;
+  const innerW = 380;
+  const innerH = 300;
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} width="100%" height="100%">
+      <rect x={left} y={top} width={innerW / 2} height={innerH / 2} fill="rgba(255,209,102,.08)" stroke={C.line} />
+      <rect x={left + innerW / 2} y={top} width={innerW / 2} height={innerH / 2} fill="rgba(255,23,68,.08)" stroke={C.line} />
+      <rect x={left} y={top + innerH / 2} width={innerW / 2} height={innerH / 2} fill="rgba(0,255,136,.06)" stroke={C.line} />
+      <rect x={left + innerW / 2} y={top + innerH / 2} width={innerW / 2} height={innerH / 2} fill="rgba(255,138,61,.08)" stroke={C.line} />
+
+      <text x={155} y={75} fill={C.muted} fontSize="12">Faible effort / impact moyen</text>
+      <text x={315} y={75} fill={C.accent} fontSize="12" fontWeight="900">Quick wins stratégiques</text>
+      <text x={130} y={225} fill={C.green} fontSize="12" fontWeight="900">Maintenir / opportunités</text>
+      <text x={316} y={225} fill={C.orange} fontSize="12" fontWeight="900">Projets structurants</text>
+
+      <line x1={left + innerW / 2} y1={top} x2={left + innerW / 2} y2={top + innerH} stroke={C.line} />
+      <line x1={left} y1={top + innerH / 2} x2={left + innerW} y2={top + innerH / 2} stroke={C.line} />
+
+      <text x={200} y={390} fill={C.text} fontSize="15" fontWeight="900">Effort →</text>
+      <text x={22} y={200} transform="rotate(-90 22 200)" fill={C.text} fontSize="15" fontWeight="900">Impact →</text>
+
+      {items.map((item) => {
+        const x = left + (item.effort / 10) * innerW;
+        const y = top + innerH - (item.impact / 10) * innerH;
+        const color = item.priority === "P1" ? C.red : C.orange;
+        return (
+          <g key={item.title}>
+            <circle cx={x} cy={y} r="8" fill={color} />
+            <text x={x + 12} y={y + 4} fill={C.text} fontSize="11">
+              {item.title}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

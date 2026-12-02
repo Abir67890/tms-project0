@@ -1,0 +1,303 @@
+﻿"use client";
+
+import React, { useState } from "react";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://127.0.0.1:8010";
+
+export default function AIVisionTMSPage() {
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function onFileChange(e) {
+    const selected = e.target.files?.[0] || null;
+    setFile(selected);
+    setResult(null);
+    setError("");
+
+    if (selected) {
+      setPreview(URL.createObjectURL(selected));
+    } else {
+      setPreview("");
+    }
+  }
+
+  async function analyze() {
+    if (!file) {
+      setError("Choisis une image d’abord.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setResult(null);
+
+    try {
+      const form = new FormData();
+      form.append("file", file);
+
+      const res = await fetch(`${API_BASE}/api/v1/vision-ai/analyze-frame`, {
+        method: "POST",
+        body: form,
+      });
+
+      const text = await res.text();
+
+      if (!res.ok) {
+        throw new Error(`Backend error ${res.status}: ${text}`);
+      }
+
+      setResult(JSON.parse(text));
+    } catch (e) {
+      setError(e?.message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: "40px",
+        background:
+          "radial-gradient(circle at 10% 10%, rgba(34,211,238,0.24), transparent 30%), radial-gradient(circle at 90% 20%, rgba(244,63,94,0.22), transparent 30%), #020617",
+        color: "white",
+        fontFamily: "Inter, Arial, sans-serif",
+      }}
+    >
+      <div
+        style={{
+          padding: "18px 22px",
+          borderRadius: "999px",
+          display: "inline-flex",
+          background: "#ef4444",
+          color: "white",
+          fontWeight: 950,
+          letterSpacing: "0.12em",
+          textTransform: "uppercase",
+          marginBottom: "24px",
+        }}
+      >
+        TEST VISIBLE — PAGE YOLO + MMPOSE CHARGÉE
+      </div>
+
+      <h1
+        style={{
+          margin: 0,
+          fontSize: "clamp(42px, 7vw, 92px)",
+          lineHeight: 0.92,
+          letterSpacing: "-0.07em",
+        }}
+      >
+        YOLO + MMPose
+        <br />
+        Vision IA TMS
+      </h1>
+
+      <p
+        style={{
+          maxWidth: "900px",
+          color: "#cbd5e1",
+          fontSize: "20px",
+          lineHeight: 1.7,
+          marginTop: "22px",
+        }}
+      >
+        Cette page teste l’intégration visible dans ton application. YOLO détecte
+        les objets/opérateurs, MMPose extrait les articulations, puis ErgoAI calcule
+        les angles, asymétries et score TMS.
+      </p>
+
+      <section
+        style={{
+          marginTop: "34px",
+          display: "grid",
+          gridTemplateColumns: "minmax(320px, 0.9fr) minmax(320px, 1.1fr)",
+          gap: "24px",
+        }}
+      >
+        <div
+          style={{
+            padding: "24px",
+            borderRadius: "28px",
+            background: "rgba(255,255,255,0.08)",
+            border: "1px solid rgba(255,255,255,0.16)",
+          }}
+        >
+          <h2 style={{ marginTop: 0 }}>1. Tester une image</h2>
+
+          <input
+            type="file"
+            accept="image/*"
+            onChange={onFileChange}
+            style={{
+              width: "100%",
+              padding: "14px",
+              borderRadius: "16px",
+              background: "#0f172a",
+              color: "white",
+              border: "1px solid rgba(255,255,255,0.18)",
+            }}
+          />
+
+          {preview ? (
+            <img
+              src={preview}
+              alt="Preview"
+              style={{
+                width: "100%",
+                maxHeight: "420px",
+                objectFit: "contain",
+                marginTop: "18px",
+                borderRadius: "20px",
+                background: "#000",
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                marginTop: "18px",
+                height: "260px",
+                display: "grid",
+                placeItems: "center",
+                border: "1px dashed rgba(255,255,255,0.24)",
+                borderRadius: "20px",
+                color: "#94a3b8",
+              }}
+            >
+              Aucune image sélectionnée
+            </div>
+          )}
+
+          <button
+            onClick={analyze}
+            disabled={busy}
+            style={{
+              width: "100%",
+              marginTop: "18px",
+              padding: "16px",
+              borderRadius: "18px",
+              border: "none",
+              cursor: "pointer",
+              background: "linear-gradient(135deg, #22d3ee, #a78bfa)",
+              color: "#020617",
+              fontWeight: 950,
+              fontSize: "16px",
+            }}
+          >
+            {busy ? "Analyse en cours..." : "Analyser avec YOLO + MMPose"}
+          </button>
+
+          <p style={{ color: "#bae6fd", marginTop: "14px" }}>
+            API utilisée : {API_BASE}/api/v1/vision-ai/analyze-frame
+          </p>
+
+          {error ? (
+            <pre
+              style={{
+                whiteSpace: "pre-wrap",
+                color: "#fecaca",
+                background: "rgba(127,29,29,0.35)",
+                padding: "14px",
+                borderRadius: "16px",
+              }}
+            >
+              {error}
+            </pre>
+          ) : null}
+        </div>
+
+        <div
+          style={{
+            padding: "24px",
+            borderRadius: "28px",
+            background: "rgba(15,23,42,0.92)",
+            border: "1px solid rgba(255,255,255,0.16)",
+          }}
+        >
+          <h2 style={{ marginTop: 0 }}>2. Résultat brut backend</h2>
+
+          {!result ? (
+            <div
+              style={{
+                padding: "22px",
+                borderRadius: "20px",
+                background: "rgba(255,255,255,0.06)",
+                color: "#cbd5e1",
+                lineHeight: 1.7,
+              }}
+            >
+              Aucun résultat encore. Importer une image puis cliquer sur analyser.
+              Si cette page s’affiche, le problème de visibilité est résolu.
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(3, 1fr)",
+                  gap: "12px",
+                  marginBottom: "16px",
+                }}
+              >
+                <Metric
+                  label="YOLO objets"
+                  value={result?.summary?.objects_detected_by_yolo ?? 0}
+                />
+                <Metric
+                  label="MMPose personnes"
+                  value={result?.summary?.persons_detected_by_pose ?? 0}
+                />
+                <Metric
+                  label="Score TMS"
+                  value={result?.summary?.best_global_tms_score ?? 0}
+                />
+              </div>
+
+              <pre
+                style={{
+                  maxHeight: "520px",
+                  overflow: "auto",
+                  whiteSpace: "pre-wrap",
+                  background: "#020617",
+                  color: "#bbf7d0",
+                  padding: "16px",
+                  borderRadius: "18px",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                }}
+              >
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            </>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function Metric({ label, value }) {
+  return (
+    <div
+      style={{
+        padding: "16px",
+        borderRadius: "18px",
+        background: "rgba(34,211,238,0.10)",
+        border: "1px solid rgba(34,211,238,0.22)",
+        textAlign: "center",
+      }}
+    >
+      <div style={{ color: "#94a3b8", fontSize: "12px", fontWeight: 900 }}>
+        {label}
+      </div>
+      <div style={{ marginTop: "8px", fontSize: "28px", fontWeight: 950 }}>
+        {value}
+      </div>
+    </div>
+  );
+}

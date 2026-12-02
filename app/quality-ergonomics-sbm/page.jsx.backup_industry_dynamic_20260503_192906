@@ -1,0 +1,1058 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg: "#05070B",
+  panel: "rgba(8,12,18,0.92)",
+  card: "rgba(255,255,255,0.055)",
+  card2: "rgba(255,255,255,0.085)",
+  line: "rgba(255,255,255,0.14)",
+  text: "#EEF5FF",
+  muted: "#9FB0C7",
+  accent: "#C7FF2E",
+  cyan: "#58E6FF",
+  green: "#00FF88",
+  yellow: "#FFD166",
+  orange: "#FF8A3D",
+  red: "#FF1744",
+  violet: "#B28CFF",
+  blue: "#60A5FA"
+};
+
+const initialStations = [
+  {
+    id: "coupe",
+    name: "Coupe textile",
+    process: "Préparation et coupe selon dimensions client",
+    defects: {
+      dimensionalError: 18,
+      edgeIrregularity: 11,
+      fabricTension: 9,
+      markingError: 7,
+      lateDetection: 14
+    },
+    controls: {
+      incomingCheck: 72,
+      inProcessCheck: 58,
+      finalCheck: 80,
+      standardClarity: 55,
+      operatorFeedback: 62
+    },
+    activity: {
+      prescritReelGap: 46,
+      variability: 82,
+      visualDemand: 68,
+      gesturePrecision: 76,
+      materialComplexity: 85
+    }
+  },
+  {
+    id: "piquage",
+    name: "Piquage / couture",
+    process: "Assemblage, couture, ourlets, précision de ligne",
+    defects: {
+      dimensionalError: 7,
+      edgeIrregularity: 15,
+      fabricTension: 12,
+      markingError: 6,
+      lateDetection: 10
+    },
+    controls: {
+      incomingCheck: 68,
+      inProcessCheck: 64,
+      finalCheck: 78,
+      standardClarity: 60,
+      operatorFeedback: 66
+    },
+    activity: {
+      prescritReelGap: 38,
+      variability: 64,
+      visualDemand: 82,
+      gesturePrecision: 88,
+      materialComplexity: 70
+    }
+  },
+  {
+    id: "repassage",
+    name: "Repassage",
+    process: "Mise en forme, présentation finale, élimination plis",
+    defects: {
+      dimensionalError: 4,
+      edgeIrregularity: 5,
+      fabricTension: 13,
+      markingError: 2,
+      lateDetection: 11
+    },
+    controls: {
+      incomingCheck: 61,
+      inProcessCheck: 52,
+      finalCheck: 84,
+      standardClarity: 58,
+      operatorFeedback: 59
+    },
+    activity: {
+      prescritReelGap: 41,
+      variability: 58,
+      visualDemand: 74,
+      gesturePrecision: 72,
+      materialComplexity: 65
+    }
+  },
+  {
+    id: "finition",
+    name: "Finition",
+    process: "Accessoires, anneaux, ruflette, finitions spécifiques",
+    defects: {
+      dimensionalError: 6,
+      edgeIrregularity: 8,
+      fabricTension: 5,
+      markingError: 10,
+      lateDetection: 13
+    },
+    controls: {
+      incomingCheck: 70,
+      inProcessCheck: 57,
+      finalCheck: 82,
+      standardClarity: 54,
+      operatorFeedback: 65
+    },
+    activity: {
+      prescritReelGap: 44,
+      variability: 78,
+      visualDemand: 76,
+      gesturePrecision: 84,
+      materialComplexity: 79
+    }
+  },
+  {
+    id: "controle",
+    name: "Contrôle qualité",
+    process: "Inspection produit, validation conformité, tri défauts",
+    defects: {
+      dimensionalError: 5,
+      edgeIrregularity: 6,
+      fabricTension: 4,
+      markingError: 5,
+      lateDetection: 18
+    },
+    controls: {
+      incomingCheck: 74,
+      inProcessCheck: 62,
+      finalCheck: 88,
+      standardClarity: 66,
+      operatorFeedback: 70
+    },
+    activity: {
+      prescritReelGap: 32,
+      variability: 54,
+      visualDemand: 90,
+      gesturePrecision: 70,
+      materialComplexity: 62
+    }
+  },
+  {
+    id: "emballage",
+    name: "Emballage",
+    process: "Conditionnement, étiquetage, validation sortie",
+    defects: {
+      dimensionalError: 2,
+      edgeIrregularity: 3,
+      fabricTension: 3,
+      markingError: 12,
+      lateDetection: 7
+    },
+    controls: {
+      incomingCheck: 76,
+      inProcessCheck: 60,
+      finalCheck: 86,
+      standardClarity: 69,
+      operatorFeedback: 63
+    },
+    activity: {
+      prescritReelGap: 30,
+      variability: 48,
+      visualDemand: 58,
+      gesturePrecision: 66,
+      materialComplexity: 45
+    }
+  }
+];
+
+const modelLibrary = [
+  {
+    id: "sipoc",
+    name: "SIPOC",
+    purpose: "Structurer le flux qualité : Supplier, Input, Process, Output, Customer.",
+    use: "Comprendre où un défaut peut entrer ou être créé dans le processus."
+  },
+  {
+    id: "qrqc",
+    name: "QRQC",
+    purpose: "Réagir rapidement à un défaut terrain avec faits, cause, action et vérification.",
+    use: "Traiter les non-conformités proches de l’activité réelle."
+  },
+  {
+    id: "pdca",
+    name: "PDCA",
+    purpose: "Planifier, tester, vérifier et standardiser les améliorations qualité.",
+    use: "Transformer une correction en standard durable."
+  },
+  {
+    id: "dmaic",
+    name: "DMAIC",
+    purpose: "Define, Measure, Analyze, Improve, Control.",
+    use: "Réduire la variabilité qualité par analyse structurée."
+  },
+  {
+    id: "ishikawa",
+    name: "Ishikawa / 5M",
+    purpose: "Identifier causes Méthode, Matière, Machine, Milieu, Main-d’œuvre.",
+    use: "Relier défaut produit et conditions réelles d’activité."
+  },
+  {
+    id: "pareto",
+    name: "Pareto",
+    purpose: "Identifier les défauts majeurs qui expliquent la majorité des problèmes.",
+    use: "Prioriser les actions qualité."
+  },
+  {
+    id: "fmea",
+    name: "AMDEC / FMEA",
+    purpose: "Évaluer gravité, occurrence, détection et niveau de priorité du risque.",
+    use: "Prioriser les modes de défaillance qualité."
+  },
+  {
+    id: "8d",
+    name: "8D / CAPA",
+    purpose: "Traiter les problèmes récurrents avec action corrective et préventive.",
+    use: "Formaliser la résolution des défauts critiques."
+  }
+];
+
+function clamp(value, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(value) || 0));
+}
+
+function color(score) {
+  if (score >= 75) return C.red;
+  if (score >= 55) return C.orange;
+  if (score >= 35) return C.yellow;
+  return C.green;
+}
+
+function qualityRisk(station) {
+  const d = station.defects;
+  const c = station.controls;
+  const a = station.activity;
+
+  const defectLoad =
+    d.dimensionalError * 1.3 +
+    d.edgeIrregularity * 1.1 +
+    d.fabricTension * 1.15 +
+    d.markingError * 1.0 +
+    d.lateDetection * 1.35;
+
+  const controlWeakness =
+    (100 - c.inProcessCheck) * 0.25 +
+    (100 - c.standardClarity) * 0.25 +
+    (100 - c.operatorFeedback) * 0.15 +
+    (100 - c.incomingCheck) * 0.12 +
+    (100 - c.finalCheck) * 0.08;
+
+  const activityInfluence =
+    a.prescritReelGap * 0.22 +
+    a.variability * 0.18 +
+    a.visualDemand * 0.15 +
+    a.gesturePrecision * 0.15 +
+    a.materialComplexity * 0.18;
+
+  return clamp(Math.round(defectLoad * 0.55 + controlWeakness * 0.7 + activityInfluence * 0.45));
+}
+
+function firstPassYield(station) {
+  const d = station.defects;
+  const totalDefects =
+    d.dimensionalError +
+    d.edgeIrregularity +
+    d.fabricTension +
+    d.markingError +
+    d.lateDetection;
+
+  return clamp(Math.round(100 - totalDefects * 1.15));
+}
+
+function detectionEfficiency(station) {
+  const c = station.controls;
+  return clamp(
+    Math.round(
+      c.incomingCheck * 0.15 +
+      c.inProcessCheck * 0.35 +
+      c.finalCheck * 0.2 +
+      c.standardClarity * 0.15 +
+      c.operatorFeedback * 0.15
+    )
+  );
+}
+
+function mainDefect(station) {
+  const entries = Object.entries(station.defects);
+  const labels = {
+    dimensionalError: "Erreur dimensionnelle",
+    edgeIrregularity: "Bord / couture irrégulière",
+    fabricTension: "Tension / pli textile",
+    markingError: "Marquage / étiquetage",
+    lateDetection: "Détection tardive"
+  };
+
+  const [key, value] = entries.sort((a, b) => b[1] - a[1])[0];
+  return { key, label: labels[key], value };
+}
+
+function updateNested(list, id, group, key, value) {
+  return list.map((station) => {
+    if (station.id !== id) return station;
+
+    return {
+      ...station,
+      [group]: {
+        ...station[group],
+        [key]: Number(value)
+      }
+    };
+  });
+}
+
+export default function QualityActivityDefectDetectionSBM() {
+  const [stations, setStations] = useState(initialStations);
+  const [selectedId, setSelectedId] = useState("coupe");
+  const [tab, setTab] = useState("activity");
+
+  const enriched = useMemo(() => {
+    return stations.map((s) => ({
+      ...s,
+      qualityRisk: qualityRisk(s),
+      fpy: firstPassYield(s),
+      detection: detectionEfficiency(s),
+      mainDefect: mainDefect(s)
+    }));
+  }, [stations]);
+
+  const selected = enriched.find((s) => s.id === selectedId) || enriched[0];
+  const critical = enriched.slice().sort((a, b) => b.qualityRisk - a.qualityRisk)[0];
+  const avgRisk = Math.round(enriched.reduce((sum, s) => sum + s.qualityRisk, 0) / enriched.length);
+  const avgFpy = Math.round(enriched.reduce((sum, s) => sum + s.fpy, 0) / enriched.length);
+
+  function setDefect(key, value) {
+    setStations((prev) => updateNested(prev, selectedId, "defects", key, value));
+  }
+
+  function setControl(key, value) {
+    setStations((prev) => updateNested(prev, selectedId, "controls", key, value));
+  }
+
+  function setActivity(key, value) {
+    setStations((prev) => updateNested(prev, selectedId, "activity", key, value));
+  }
+
+  function exportJson() {
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      focus: "Quality activity and defect detection",
+      avgRisk,
+      avgFpy,
+      criticalStation: critical.name,
+      stations: enriched,
+      models: modelLibrary
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json"
+    });
+
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "sbm_quality_activity_defect_detection.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <main className="shell">
+      <style>{`
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          background:
+            radial-gradient(circle at top left, rgba(199,255,46,.10), transparent 32%),
+            radial-gradient(circle at top right, rgba(88,230,255,.12), transparent 30%),
+            linear-gradient(135deg, #05070B, #0A1020 52%, #05070B);
+        }
+        .shell {
+          min-height: 100vh;
+          padding: 18px;
+          color: ${C.text};
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+        }
+        .container { max-width: 1640px; margin: 0 auto; }
+        .topbar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 16px;
+          border: 1px solid ${C.line};
+          border-radius: 26px;
+          background: ${C.panel};
+          padding: 18px;
+          box-shadow: 0 24px 80px rgba(0,0,0,.34);
+          margin-bottom: 16px;
+        }
+        .kicker {
+          color: ${C.accent};
+          font-size: 11px;
+          font-weight: 950;
+          letter-spacing: .12em;
+          text-transform: uppercase;
+        }
+        h1 {
+          margin: 6px 0 0;
+          font-size: clamp(30px, 4vw, 58px);
+          line-height: .96;
+          letter-spacing: -.055em;
+        }
+        .sub {
+          color: ${C.muted};
+          max-width: 1050px;
+          font-size: 14px;
+          line-height: 1.6;
+          margin-top: 10px;
+        }
+        button {
+          border: 1px solid ${C.line};
+          border-radius: 14px;
+          background: rgba(255,255,255,.06);
+          color: ${C.text};
+          padding: 10px 13px;
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .btnAccent {
+          border-color: rgba(199,255,46,.45);
+          background: rgba(199,255,46,.14);
+        }
+        .grid { display: grid; gap: 16px; }
+        .grid4 { grid-template-columns: repeat(4, 1fr); }
+        .grid3 { grid-template-columns: repeat(3, 1fr); }
+        .grid2 { grid-template-columns: 1fr 1fr; }
+        .layout {
+          display: grid;
+          grid-template-columns: 360px minmax(0, 1fr);
+          gap: 16px;
+        }
+        .panel {
+          border: 1px solid ${C.line};
+          border-radius: 26px;
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.025));
+          box-shadow: 0 24px 80px rgba(0,0,0,.34);
+          padding: 16px;
+        }
+        .kpi {
+          border: 1px solid ${C.line};
+          border-radius: 20px;
+          background: ${C.card};
+          padding: 14px;
+        }
+        .kpi span {
+          display: block;
+          color: ${C.muted};
+          font-size: 10px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+          margin-bottom: 8px;
+        }
+        .kpi strong {
+          display: block;
+          font-size: 30px;
+          line-height: 1;
+        }
+        .stationBtn {
+          width: 100%;
+          text-align: left;
+          margin-bottom: 8px;
+          padding: 12px;
+          border-radius: 18px;
+        }
+        .stationBtn.active {
+          border-color: ${C.accent};
+          background: rgba(199,255,46,.12);
+        }
+        .bar {
+          height: 8px;
+          background: rgba(255,255,255,.10);
+          border-radius: 999px;
+          overflow: hidden;
+          margin-top: 8px;
+        }
+        .bar div { height: 100%; border-radius: 999px; }
+        .tabbar {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-bottom: 16px;
+        }
+        .tab.active {
+          border-color: ${C.accent};
+          background: rgba(199,255,46,.12);
+        }
+        .card {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.045);
+          padding: 14px;
+        }
+        .muted {
+          color: ${C.muted};
+          font-size: 13px;
+          line-height: 1.55;
+        }
+        .field {
+          display: grid;
+          grid-template-columns: 1fr 88px;
+          gap: 10px;
+          align-items: center;
+          border: 1px solid ${C.line};
+          border-radius: 16px;
+          background: rgba(255,255,255,.04);
+          padding: 10px;
+          margin-bottom: 8px;
+        }
+        .field label {
+          color: ${C.muted};
+          font-size: 12px;
+          line-height: 1.35;
+        }
+        .field input {
+          width: 100%;
+          border: 1px solid ${C.line};
+          border-radius: 12px;
+          background: rgba(0,0,0,.22);
+          color: ${C.text};
+          padding: 8px;
+          font-weight: 900;
+        }
+        table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12px;
+        }
+        th {
+          text-align: left;
+          color: ${C.accent};
+          padding: 10px 8px;
+          border-bottom: 1px solid ${C.line};
+          font-size: 10px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+        td {
+          padding: 10px 8px;
+          border-bottom: 1px solid ${C.line};
+          color: ${C.muted};
+          vertical-align: top;
+          line-height: 1.45;
+        }
+        td:first-child { color: ${C.text}; font-weight: 900; }
+        .svgbox {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: rgba(255,255,255,.04);
+          overflow: hidden;
+        }
+        .model {
+          border: 1px solid ${C.line};
+          border-radius: 18px;
+          background: rgba(255,255,255,.045);
+          padding: 13px;
+        }
+        .model strong {
+          color: ${C.accent};
+        }
+        @media (max-width: 1200px) {
+          .layout, .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
+          .topbar { flex-direction: column; align-items: stretch; }
+        }
+      `}</style>
+
+      <div className="container">
+        <header className="topbar">
+          <div>
+            <div className="kicker">SBM Tunisie · Quality Activity & Defect Detection</div>
+            <h1>Qualité de l’activité & détection des défauts</h1>
+            <div className="sub">
+              Cette section est recentrée sur la qualité : détection des non-conformités,
+              activité réelle, défauts textile, modèles qualité, causes, contrôle dans le flux
+              et actions correctives. Pas de ROI, pas de coût, pas de finance.
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10 }}>
+            <button onClick={exportJson}>Export JSON</button>
+            <button className="btnAccent" onClick={() => window.print()}>Export PDF</button>
+          </div>
+        </header>
+
+        <section className="grid grid4" style={{ marginBottom: 16 }}>
+          <Kpi label="Risque qualité moyen" value={`${avgRisk}/100`} color={color(avgRisk)} />
+          <Kpi label="First Pass Yield estimé" value={`${avgFpy}%`} color={avgFpy >= 80 ? C.green : C.orange} />
+          <Kpi label="Poste qualité critique" value={critical.name} color={color(critical.qualityRisk)} small />
+          <Kpi label="Défaut dominant" value={critical.mainDefect.label} color={C.cyan} small />
+        </section>
+
+        <section className="layout">
+          <aside className="panel">
+            <div className="kicker">Postes SBM</div>
+            <h2>Sélection du processus</h2>
+
+            {enriched.map((s) => (
+              <button
+                key={s.id}
+                className={`stationBtn ${s.id === selectedId ? "active" : ""}`}
+                onClick={() => setSelectedId(s.id)}
+              >
+                <strong>{s.name}</strong>
+                <div className="muted">{s.process}</div>
+                <div className="bar">
+                  <div style={{ width: `${s.qualityRisk}%`, background: color(s.qualityRisk) }} />
+                </div>
+                <div style={{ marginTop: 6, color: color(s.qualityRisk), fontWeight: 900 }}>
+                  Risque qualité {s.qualityRisk}/100
+                </div>
+              </button>
+            ))}
+          </aside>
+
+          <main className="panel">
+            <div className="tabbar">
+              {[
+                ["activity", "Activité qualité"],
+                ["defects", "Défauts"],
+                ["controls", "Contrôle"],
+                ["models", "Modèles qualité"],
+                ["causes", "Causes & schémas"],
+                ["summary", "Synthèse"]
+              ].map(([id, label]) => (
+                <button
+                  key={id}
+                  className={`tab ${tab === id ? "active" : ""}`}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "activity" && <ActivityTab selected={selected} setActivity={setActivity} />}
+            {tab === "defects" && <DefectsTab selected={selected} setDefect={setDefect} enriched={enriched} />}
+            {tab === "controls" && <ControlsTab selected={selected} setControl={setControl} />}
+            {tab === "models" && <ModelsTab />}
+            {tab === "causes" && <CausesTab selected={selected} />}
+            {tab === "summary" && <SummaryTab enriched={enriched} />}
+          </main>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Kpi({ label, value, color, small = false }) {
+  return (
+    <article className="kpi">
+      <span>{label}</span>
+      <strong style={{ color, fontSize: small ? 21 : 30 }}>{value}</strong>
+    </article>
+  );
+}
+
+function ActivityTab({ selected, setActivity }) {
+  const fields = [
+    ["prescritReelGap", "Écart prescrit / réel qualité"],
+    ["variability", "Variabilité matière / dimensions"],
+    ["visualDemand", "Exigence visuelle de la tâche"],
+    ["gesturePrecision", "Précision gestuelle requise"],
+    ["materialComplexity", "Complexité textile / produit"]
+  ];
+
+  return (
+    <div className="grid grid2">
+      <div>
+        <h2>Qualité de l’activité · {selected.name}</h2>
+        <p className="muted">
+          Ici, on ne mesure pas le coût. On mesure comment l’activité réelle peut créer,
+          amplifier ou masquer un défaut qualité.
+        </p>
+
+        {fields.map(([key, label]) => (
+          <div className="field" key={key}>
+            <label>{label}</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={selected.activity[key]}
+              onChange={(e) => setActivity(key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="svgbox">
+        <ActivityModel selected={selected} />
+      </div>
+    </div>
+  );
+}
+
+function DefectsTab({ selected, setDefect, enriched }) {
+  const fields = [
+    ["dimensionalError", "Erreur dimensionnelle"],
+    ["edgeIrregularity", "Bord / couture irrégulière"],
+    ["fabricTension", "Tension / pli textile"],
+    ["markingError", "Erreur marquage / étiquetage"],
+    ["lateDetection", "Détection tardive"]
+  ];
+
+  return (
+    <div className="grid grid2">
+      <div>
+        <h2>Défauts détectés · {selected.name}</h2>
+        <p className="muted">
+          Ces valeurs représentent la charge de défauts observée ou estimée par poste.
+          Le Pareto se met à jour automatiquement.
+        </p>
+
+        {fields.map(([key, label]) => (
+          <div className="field" key={key}>
+            <label>{label}</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={selected.defects[key]}
+              onChange={(e) => setDefect(key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="svgbox">
+        <ParetoDefects selected={selected} />
+      </div>
+    </div>
+  );
+}
+
+function ControlsTab({ selected, setControl }) {
+  const fields = [
+    ["incomingCheck", "Contrôle entrée matière"],
+    ["inProcessCheck", "Contrôle en cours de processus"],
+    ["finalCheck", "Contrôle final"],
+    ["standardClarity", "Clarté du standard qualité"],
+    ["operatorFeedback", "Feedback opérateur intégré"]
+  ];
+
+  return (
+    <div className="grid grid2">
+      <div>
+        <h2>Plan de contrôle · {selected.name}</h2>
+        <p className="muted">
+          Plus le contrôle en cours de processus est faible, plus les défauts sont découverts tard.
+        </p>
+
+        {fields.map(([key, label]) => (
+          <div className="field" key={key}>
+            <label>{label}</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              value={selected.controls[key]}
+              onChange={(e) => setControl(key, e.target.value)}
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="svgbox">
+        <QualityGates selected={selected} />
+      </div>
+    </div>
+  );
+}
+
+function ModelsTab() {
+  return (
+    <div>
+      <h2>Modèles et théories qualité intégrés</h2>
+      <p className="muted">
+        Cette section doit aider à choisir le bon modèle selon le type de défaut ou de problème qualité.
+      </p>
+
+      <div className="grid grid3">
+        {modelLibrary.map((model) => (
+          <article className="model" key={model.id}>
+            <strong>{model.name}</strong>
+            <p className="muted">{model.purpose}</p>
+            <p className="muted"><b>Usage SBM :</b> {model.use}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CausesTab({ selected }) {
+  return (
+    <div className="grid grid2">
+      <div className="svgbox">
+        <Ishikawa selected={selected} />
+      </div>
+      <div className="svgbox">
+        <SIPOC selected={selected} />
+      </div>
+    </div>
+  );
+}
+
+function SummaryTab({ enriched }) {
+  return (
+    <div>
+      <h2>Synthèse qualité par poste</h2>
+      <p className="muted">
+        Tableau centré sur les défauts, la détection, le rendement qualité et le niveau de risque.
+      </p>
+
+      <Table
+        headers={["Poste", "Risque qualité", "FPY estimé", "Détection", "Défaut dominant", "Lecture"]}
+        rows={enriched.map((s) => [
+          s.name,
+          `${s.qualityRisk}/100`,
+          `${s.fpy}%`,
+          `${s.detection}%`,
+          s.mainDefect.label,
+          s.qualityRisk >= 75
+            ? "Priorité QRQC + analyse 5M"
+            : s.qualityRisk >= 55
+              ? "Contrôle en processus à renforcer"
+              : "Surveillance standard"
+        ])}
+      />
+    </div>
+  );
+}
+
+function Table({ headers, rows }) {
+  return (
+    <div style={{ overflowX: "auto" }}>
+      <table>
+        <thead>
+          <tr>{headers.map((h) => <th key={h}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ActivityModel({ selected }) {
+  const a = selected.activity;
+
+  return (
+    <svg viewBox="0 0 760 420" width="100%" height="100%">
+      <rect x="0" y="0" width="760" height="420" fill="rgba(255,255,255,.02)" />
+      <text x="30" y="36" fill={C.text} fontSize="18" fontWeight="900">
+        Modèle activité réelle → défaut qualité
+      </text>
+
+      <Node x="40" y="110" title="Prescrit" value={`${100 - a.prescritReelGap}%`} color={C.cyan} />
+      <Node x="210" y="110" title="Activité réelle" value={`${a.variability}%`} color={C.orange} />
+      <Node x="380" y="110" title="Geste qualité" value={`${a.gesturePrecision}%`} color={C.violet} />
+      <Node x="550" y="110" title="Défaut potentiel" value={`${selected.qualityRisk}/100`} color={color(selected.qualityRisk)} />
+
+      <Arrow x1="165" y1="150" x2="210" y2="150" />
+      <Arrow x1="335" y1="150" x2="380" y2="150" />
+      <Arrow x1="505" y1="150" x2="550" y2="150" />
+
+      <text x="58" y="285" fill={C.muted} fontSize="13">
+        Variabilité textile : {a.materialComplexity}/100
+      </text>
+      <text x="58" y="312" fill={C.muted} fontSize="13">
+        Exigence visuelle : {a.visualDemand}/100
+      </text>
+      <text x="58" y="339" fill={C.muted} fontSize="13">
+        Écart prescrit/réel : {a.prescritReelGap}/100
+      </text>
+    </svg>
+  );
+}
+
+function Node({ x, y, title, value, color }) {
+  return (
+    <g>
+      <rect x={x} y={y} width="140" height="86" rx="20" fill="rgba(255,255,255,.05)" stroke={color} strokeWidth="2" />
+      <text x={x + 18} y={y + 32} fill={C.text} fontSize="15" fontWeight="900">{title}</text>
+      <text x={x + 18} y={y + 62} fill={color} fontSize="22" fontWeight="950">{value}</text>
+    </g>
+  );
+}
+
+function Arrow({ x1, y1, x2, y2 }) {
+  return (
+    <g>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.text} strokeWidth="2.4" />
+      <polygon points={`${x2},${y2} ${x2 - 10},${y2 - 6} ${x2 - 10},${y2 + 6}`} fill={C.text} />
+    </g>
+  );
+}
+
+function ParetoDefects({ selected }) {
+  const labels = {
+    dimensionalError: "Dimension",
+    edgeIrregularity: "Bord/Couture",
+    fabricTension: "Tension/Pli",
+    markingError: "Marquage",
+    lateDetection: "Détection tardive"
+  };
+
+  const data = Object.entries(selected.defects)
+    .map(([key, value]) => ({ key, label: labels[key], value }))
+    .sort((a, b) => b.value - a.value);
+
+  const max = Math.max(...data.map((d) => d.value), 1);
+
+  return (
+    <svg viewBox="0 0 760 420" width="100%" height="100%">
+      <text x="30" y="36" fill={C.text} fontSize="18" fontWeight="900">
+        Pareto des défauts · {selected.name}
+      </text>
+      {data.map((d, i) => {
+        const y = 75 + i * 58;
+        const w = (d.value / max) * 460;
+        return (
+          <g key={d.key}>
+            <text x="34" y={y + 18} fill={C.text} fontSize="13" fontWeight="800">{d.label}</text>
+            <rect x="180" y={y} width="460" height="22" rx="11" fill="rgba(255,255,255,.10)" />
+            <rect x="180" y={y} width={w} height="22" rx="11" fill={i === 0 ? C.red : i === 1 ? C.orange : C.cyan} />
+            <text x="660" y={y + 17} fill={C.text} fontSize="13" fontWeight="900">{d.value}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function QualityGates({ selected }) {
+  const gates = [
+    ["Entrée", selected.controls.incomingCheck],
+    ["Process", selected.controls.inProcessCheck],
+    ["Final", selected.controls.finalCheck],
+    ["Standard", selected.controls.standardClarity],
+    ["Feedback", selected.controls.operatorFeedback]
+  ];
+
+  return (
+    <svg viewBox="0 0 760 420" width="100%" height="100%">
+      <text x="30" y="36" fill={C.text} fontSize="18" fontWeight="900">
+        Quality Gates · détection du défaut
+      </text>
+
+      {gates.map(([label, value], i) => {
+        const x = 50 + i * 135;
+        return (
+          <g key={label}>
+            <rect x={x} y="120" width="100" height="150" rx="22" fill="rgba(255,255,255,.05)" stroke={value >= 70 ? C.green : value >= 55 ? C.orange : C.red} />
+            <text x={x + 50} y="155" textAnchor="middle" fill={C.text} fontSize="14" fontWeight="900">{label}</text>
+            <text x={x + 50} y="205" textAnchor="middle" fill={value >= 70 ? C.green : value >= 55 ? C.orange : C.red} fontSize="28" fontWeight="950">{value}%</text>
+            <text x={x + 50} y="235" textAnchor="middle" fill={C.muted} fontSize="11">efficacité</text>
+          </g>
+        );
+      })}
+
+      <text x="48" y="335" fill={C.muted} fontSize="13">
+        Objectif : déplacer la détection du défaut vers le processus, pas seulement vers le contrôle final.
+      </text>
+    </svg>
+  );
+}
+
+function Ishikawa({ selected }) {
+  return (
+    <svg viewBox="0 0 760 420" width="100%" height="100%">
+      <text x="30" y="36" fill={C.text} fontSize="18" fontWeight="900">
+        Ishikawa 5M · {selected.mainDefect.label}
+      </text>
+      <line x1="120" y1="220" x2="570" y2="220" stroke={C.text} strokeWidth="4" />
+      <polygon points="570,210 570,230 602,220" fill={C.text} />
+      <rect x="602" y="185" width="130" height="70" rx="18" fill="rgba(255,23,68,.10)" stroke={C.red} />
+      <text x="618" y="214" fill={C.text} fontSize="14" fontWeight="900">Défaut</text>
+      <text x="618" y="235" fill={C.red} fontSize="13" fontWeight="900">{selected.mainDefect.label}</text>
+
+      <Cause x1="210" y1="220" x2="150" y2="105" title="Méthode" items={["Standard flou", "Contrôle tardif", "Séquence variable"]} color={C.accent} />
+      <Cause x1="330" y1="220" x2="300" y2="105" title="Matière" items={["Dimension variable", "Poids textile", "Tension tissu"]} color={C.cyan} />
+      <Cause x1="450" y1="220" x2="455" y2="105" title="Machine" items={["Réglage", "Support", "Usure"]} color={C.violet} />
+      <Cause x1="260" y1="220" x2="180" y2="340" title="Main-d’œuvre" items={["Fatigue", "Geste fin", "Attention"]} color={C.orange} />
+      <Cause x1="430" y1="220" x2="360" y2="340" title="Milieu" items={["Éclairage", "Circulation", "Température"]} color={C.blue} />
+    </svg>
+  );
+}
+
+function Cause({ x1, y1, x2, y2, title, items, color }) {
+  return (
+    <g>
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={color} strokeWidth="3" />
+      <text x={x2} y={y2 - 8} fill={color} fontSize="14" fontWeight="900">{title}</text>
+      {items.map((item, i) => (
+        <text key={item} x={x2 + 8} y={y2 + 16 + i * 16} fill={C.muted} fontSize="11">• {item}</text>
+      ))}
+    </g>
+  );
+}
+
+function SIPOC({ selected }) {
+  const cols = [
+    ["S", "Supplier", "Matière, atelier amont, commande client"],
+    ["I", "Input", "Tissu, mesures, fiche, accessoires"],
+    ["P", "Process", selected.process],
+    ["O", "Output", "Produit conforme / défaut potentiel"],
+    ["C", "Customer", "Client, contrôle, étape aval"]
+  ];
+
+  return (
+    <svg viewBox="0 0 760 420" width="100%" height="100%">
+      <text x="30" y="36" fill={C.text} fontSize="18" fontWeight="900">
+        SIPOC qualité · {selected.name}
+      </text>
+
+      {cols.map(([letter, title, text], i) => {
+        const x = 35 + i * 142;
+        return (
+          <g key={letter}>
+            <rect x={x} y="105" width="120" height="170" rx="20" fill="rgba(255,255,255,.05)" stroke={i === 2 ? C.accent : C.line} />
+            <text x={x + 60} y="145" textAnchor="middle" fill={i === 2 ? C.accent : C.cyan} fontSize="30" fontWeight="950">{letter}</text>
+            <text x={x + 60} y="174" textAnchor="middle" fill={C.text} fontSize="13" fontWeight="900">{title}</text>
+            <foreignObject x={x + 12} y="190" width="96" height="70">
+              <div style={{ color: C.muted, fontSize: 11, lineHeight: 1.35, textAlign: "center" }}>
+                {text}
+              </div>
+            </foreignObject>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

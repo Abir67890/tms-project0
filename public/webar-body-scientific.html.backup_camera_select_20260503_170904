@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>ErgoAI TMS · Scientific Full Body WebAR</title>
+
+  <style>
+    :root {
+      --bg: #05070b;
+      --panel: rgba(8, 12, 18, 0.88);
+      --line: rgba(255,255,255,.16);
+      --text: #eef5ff;
+      --muted: #9fb0c7;
+      --accent: #c7ff2e;
+      --cyan: #58e6ff;
+      --green: #00ff88;
+      --yellow: #ffd166;
+      --orange: #ff8a3d;
+      --red: #ff1744;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at top left, rgba(199,255,46,.12), transparent 35%),
+                  radial-gradient(circle at top right, rgba(88,230,255,.12), transparent 32%),
+                  #05070b;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    #hud {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      z-index: 20;
+      width: min(440px, calc(100vw - 36px));
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.42);
+    }
+
+    #title {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 950;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    #status {
+      margin-top: 8px;
+      font-size: 22px;
+      line-height: 1.1;
+      font-weight: 950;
+      letter-spacing: -.4px;
+    }
+
+    #subtitle {
+      margin-top: 7px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    #riskRow {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 12px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    #riskScore {
+      font-size: 48px;
+      line-height: 1;
+      font-weight: 950;
+    }
+
+    #riskBar {
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255,255,255,.10);
+      overflow: hidden;
+    }
+
+    #riskFill {
+      width: 0%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--green);
+      transition: width .18s ease, background .18s ease;
+    }
+
+    #metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .metric {
+      padding: 10px;
+      border-radius: 16px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.055);
+    }
+
+    .metric span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .8px;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .metric strong {
+      font-size: 18px;
+    }
+
+    #advice {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 16px;
+      background: rgba(255,255,255,.045);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    #rightPanel {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      z-index: 21;
+      width: min(390px, calc(100vw - 36px));
+      max-height: calc(100vh - 36px);
+      overflow: auto;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.42);
+    }
+
+    .sectionTitle {
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .segment {
+      display: grid;
+      grid-template-columns: 1fr 64px;
+      gap: 10px;
+      align-items: center;
+      padding: 10px;
+      border: 1px solid rgba(255,255,255,.10);
+      border-radius: 16px;
+      background: rgba(255,255,255,.045);
+      margin-bottom: 8px;
+    }
+
+    .segmentName {
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .segmentDetail {
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    .segmentScore {
+      text-align: right;
+      font-weight: 950;
+      font-size: 20px;
+    }
+
+    #bottomBar {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      right: 18px;
+      z-index: 22;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: rgba(8,12,18,.80);
+      backdrop-filter: blur(18px);
+    }
+
+    button {
+      border: 1px solid rgba(199,255,46,.45);
+      color: var(--text);
+      background: rgba(199,255,46,.10);
+      border-radius: 14px;
+      padding: 10px 13px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    #debug {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .dangerPulse {
+      animation: dangerPulse .85s ease-in-out infinite alternate;
+    }
+
+    @keyframes dangerPulse {
+      from { box-shadow: 0 0 0 rgba(255,23,68,0); }
+      to { box-shadow: 0 0 35px rgba(255,23,68,.45); }
+    }
+
+    @media (max-width: 900px) {
+      #rightPanel {
+        display: none;
+      }
+
+      #hud {
+        width: calc(100vw - 36px);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="canvas"></canvas>
+
+    <section id="hud">
+      <div id="title">ERGOAI TMS · FULL BODY SCIENTIFIC TRACKING</div>
+      <div id="status">Initialisation caméra...</div>
+      <div id="subtitle">
+        Détection temps réel des segments corporels : tête/cou, épaules, tronc, coudes, poignets, hanches, genoux.
+      </div>
+
+      <div id="riskRow">
+        <div>
+          <div id="riskScore">0</div>
+          <div style="color:var(--muted);font-size:11px;">score /100</div>
+        </div>
+        <div>
+          <div id="riskBar"><div id="riskFill"></div></div>
+        </div>
+      </div>
+
+      <div id="metrics">
+        <div class="metric"><span>Tronc</span><strong id="mTrunk">—</strong></div>
+        <div class="metric"><span>Cou</span><strong id="mNeck">—</strong></div>
+        <div class="metric"><span>Épaules</span><strong id="mShoulders">—</strong></div>
+        <div class="metric"><span>Genoux</span><strong id="mKnees">—</strong></div>
+      </div>
+
+      <div id="advice">Autorise la caméra puis place tout ton corps dans le champ.</div>
+    </section>
+
+    <aside id="rightPanel">
+      <div class="sectionTitle">Segments corporels</div>
+      <div id="segmentsList"></div>
+
+      <div class="sectionTitle" style="margin-top:16px;">Exposition</div>
+      <div id="exposureBox" style="color:var(--muted);font-size:12px;line-height:1.6;">
+        Sain: 0s · Attention: 0s · Danger: 0s · Critique: 0s
+      </div>
+    </aside>
+
+    <div id="bottomBar">
+      <div id="debug">
+        Moteur en attente. Si rien ne change, vérifie que ton corps entier est visible, assez éclairé, et que la page est ouverte en http://localhost.
+      </div>
+      <button id="soundBtn" type="button">Activer son alerte</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      PoseLandmarker,
+      FilesetResolver,
+      DrawingUtils
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const statusEl = document.getElementById("status");
+    const riskScoreEl = document.getElementById("riskScore");
+    const riskFillEl = document.getElementById("riskFill");
+    const adviceEl = document.getElementById("advice");
+    const segmentsListEl = document.getElementById("segmentsList");
+    const exposureBoxEl = document.getElementById("exposureBox");
+    const debugEl = document.getElementById("debug");
+    const soundBtn = document.getElementById("soundBtn");
+
+    const mTrunk = document.getElementById("mTrunk");
+    const mNeck = document.getElementById("mNeck");
+    const mShoulders = document.getElementById("mShoulders");
+    const mKnees = document.getElementById("mKnees");
+
+    const CONFIG = {
+      minVisibility: 0.52,
+      alarmThreshold: 72,
+      criticalThreshold: 86,
+      updatePublishMs: 250,
+      smoothing: 0.62,
+
+      thresholds: {
+        neckFlexion: { attention: 15, danger: 25, critical: 35 },
+        trunkInclination: { attention: 12, danger: 25, critical: 40 },
+        shoulderElevation: { attention: 35, danger: 55, critical: 75 },
+        elbowFlexionBadLow: 45,
+        elbowFlexionBadHigh: 150,
+        kneeFlexion: { attention: 20, danger: 45, critical: 70 },
+        asymmetry: { attention: 8, danger: 16, critical: 25 }
+      },
+
+      colors: {
+        healthy: "#00ff88",
+        attention: "#ffd166",
+        danger: "#ff8a3d",
+        critical: "#ff1744",
+        idle: "#9fb0c7"
+      }
+    };
+
+    const IDX = {
+      nose: 0,
+      leftEar: 7,
+      rightEar: 8,
+      leftShoulder: 11,
+      rightShoulder: 12,
+      leftElbow: 13,
+      rightElbow: 14,
+      leftWrist: 15,
+      rightWrist: 16,
+      leftHip: 23,
+      rightHip: 24,
+      leftKnee: 25,
+      rightKnee: 26,
+      leftAnkle: 27,
+      rightAnkle: 28
+    };
+
+    const state = {
+      poseLandmarker: null,
+      drawingUtils: null,
+      webcamRunning: false,
+      lastVideoTime: -1,
+      lastPublish: 0,
+      previous: null,
+      soundEnabled: false,
+      audioCtx: null,
+      lastBeep: 0,
+      exposure: {
+        healthy: 0,
+        attention: 0,
+        danger: 0,
+        critical: 0
+      },
+      lastTick: performance.now()
+    };
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function pointOk(p) {
+      return p && (p.visibility == null || p.visibility >= CONFIG.minVisibility);
+    }
+
+    function mid(a, b) {
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        z: ((a.z || 0) + (b.z || 0)) / 2,
+        visibility: Math.min(a.visibility ?? 1, b.visibility ?? 1)
+      };
+    }
+
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function angleABC(a, b, c) {
+      const abx = a.x - b.x;
+      const aby = a.y - b.y;
+      const cbx = c.x - b.x;
+      const cby = c.y - b.y;
+
+      const dot = abx * cbx + aby * cby;
+      const mag1 = Math.hypot(abx, aby);
+      const mag2 = Math.hypot(cbx, cby);
+
+      if (mag1 === 0 || mag2 === 0) return 0;
+
+      const cos = clamp(dot / (mag1 * mag2), -1, 1);
+      return Math.acos(cos) * 180 / Math.PI;
+    }
+
+    function angleFromVertical(a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      return Math.abs(Math.atan2(dx, dy) * 180 / Math.PI);
+    }
+
+    function slopeAngle(a, b) {
+      return Math.abs(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI);
+    }
+
+    function scoreRange(value, attention, danger, critical) {
+      if (value >= critical) return 100;
+      if (value >= danger) return 75;
+      if (value >= attention) return 45;
+      return clamp((value / attention) * 30, 0, 30);
+    }
+
+    function levelFromScore(score) {
+      if (score >= 86) return "critical";
+      if (score >= 65) return "danger";
+      if (score >= 38) return "attention";
+      return "healthy";
+    }
+
+    function riskColor(level) {
+      return CONFIG.colors[level] || CONFIG.colors.idle;
+    }
+
+    function smoothPayload(payload) {
+      if (!state.previous) {
+        state.previous = payload;
+        return payload;
+      }
+
+      const t = 1 - CONFIG.smoothing;
+
+      const smoothMetric = (key) => Math.round(lerp(state.previous.metrics[key] || 0, payload.metrics[key] || 0, t) * 10) / 10;
+      const smoothSegment = (key) => Math.round(lerp(state.previous.segmentScores[key] || 0, payload.segmentScores[key] || 0, t));
+
+      const next = {
+        ...payload,
+        metrics: {
+          neckFlexion: smoothMetric("neckFlexion"),
+          trunkInclination: smoothMetric("trunkInclination"),
+          shoulderSlope: smoothMetric("shoulderSlope"),
+          hipSlope: smoothMetric("hipSlope"),
+          leftElbow: smoothMetric("leftElbow"),
+          rightElbow: smoothMetric("rightElbow"),
+          leftKnee: smoothMetric("leftKnee"),
+          rightKnee: smoothMetric("rightKnee"),
+          leftShoulderElevation: smoothMetric("leftShoulderElevation"),
+          rightShoulderElevation: smoothMetric("rightShoulderElevation")
+        },
+        segmentScores: {
+          neck: smoothSegment("neck"),
+          trunk: smoothSegment("trunk"),
+          shoulders: smoothSegment("shoulders"),
+          elbowsWrists: smoothSegment("elbowsWrists"),
+          hipsKnees: smoothSegment("hipsKnees"),
+          asymmetry: smoothSegment("asymmetry")
+        }
+      };
+
+      next.globalScore = Math.round(
+        next.segmentScores.neck * 0.22 +
+        next.segmentScores.trunk * 0.25 +
+        next.segmentScores.shoulders * 0.19 +
+        next.segmentScores.elbowsWrists * 0.15 +
+        next.segmentScores.hipsKnees * 0.12 +
+        next.segmentScores.asymmetry * 0.07
+      );
+
+      next.level = levelFromScore(next.globalScore);
+
+      state.previous = next;
+      return next;
+    }
+
+    function computeErgo(landmarks) {
+      const L = landmarks;
+
+      const required = [
+        IDX.nose,
+        IDX.leftShoulder,
+        IDX.rightShoulder,
+        IDX.leftHip,
+        IDX.rightHip
+      ];
+
+      const requiredOk = required.every((i) => pointOk(L[i]));
+      if (!requiredOk) return null;
+
+      const nose = L[IDX.nose];
+      const ls = L[IDX.leftShoulder];
+      const rs = L[IDX.rightShoulder];
+      const le = L[IDX.leftElbow];
+      const re = L[IDX.rightElbow];
+      const lw = L[IDX.leftWrist];
+      const rw = L[IDX.rightWrist];
+      const lh = L[IDX.leftHip];
+      const rh = L[IDX.rightHip];
+      const lk = L[IDX.leftKnee];
+      const rk = L[IDX.rightKnee];
+      const la = L[IDX.leftAnkle];
+      const ra = L[IDX.rightAnkle];
+
+      const shoulderMid = mid(ls, rs);
+      const hipMid = mid(lh, rh);
+
+      const trunkInclination = angleFromVertical(shoulderMid, hipMid);
+      const neckFlexion = angleFromVertical(nose, shoulderMid);
+
+      const shoulderSlope = slopeAngle(ls, rs);
+      const hipSlope = slopeAngle(lh, rh);
+
+      const leftElbow = pointOk(le) && pointOk(lw) ? angleABC(ls, le, lw) : 90;
+      const rightElbow = pointOk(re) && pointOk(rw) ? angleABC(rs, re, rw) : 90;
+
+      const leftKnee = pointOk(lk) && pointOk(la) ? angleABC(lh, lk, la) : 180;
+      const rightKnee = pointOk(rk) && pointOk(ra) ? angleABC(rh, rk, ra) : 180;
+
+      const leftShoulderElevation =
+        pointOk(le) ? angleFromVertical(hipMid, le) : 0;
+
+      const rightShoulderElevation =
+        pointOk(re) ? angleFromVertical(hipMid, re) : 0;
+
+      const neckScore = scoreRange(
+        neckFlexion,
+        CONFIG.thresholds.neckFlexion.attention,
+        CONFIG.thresholds.neckFlexion.danger,
+        CONFIG.thresholds.neckFlexion.critical
+      );
+
+      const trunkScore = scoreRange(
+        trunkInclination,
+        CONFIG.thresholds.trunkInclination.attention,
+        CONFIG.thresholds.trunkInclination.danger,
+        CONFIG.thresholds.trunkInclination.critical
+      );
+
+      const shoulderElevation = Math.max(leftShoulderElevation, rightShoulderElevation);
+      const shouldersScore = scoreRange(
+        shoulderElevation,
+        CONFIG.thresholds.shoulderElevation.attention,
+        CONFIG.thresholds.shoulderElevation.danger,
+        CONFIG.thresholds.shoulderElevation.critical
+      );
+
+      const elbowPenalty = Math.max(
+        leftElbow < CONFIG.thresholds.elbowFlexionBadLow ? 70 : 0,
+        leftElbow > CONFIG.thresholds.elbowFlexionBadHigh ? 65 : 0,
+        rightElbow < CONFIG.thresholds.elbowFlexionBadLow ? 70 : 0,
+        rightElbow > CONFIG.thresholds.elbowFlexionBadHigh ? 65 : 0
+      );
+
+      const kneeFlex = Math.max(Math.abs(180 - leftKnee), Math.abs(180 - rightKnee));
+      const kneesScore = scoreRange(
+        kneeFlex,
+        CONFIG.thresholds.kneeFlexion.attention,
+        CONFIG.thresholds.kneeFlexion.danger,
+        CONFIG.thresholds.kneeFlexion.critical
+      );
+
+      const asymmetryValue = Math.max(shoulderSlope, hipSlope);
+      const asymmetryScore = scoreRange(
+        asymmetryValue,
+        CONFIG.thresholds.asymmetry.attention,
+        CONFIG.thresholds.asymmetry.danger,
+        CONFIG.thresholds.asymmetry.critical
+      );
+
+      const raw = {
+        metrics: {
+          neckFlexion,
+          trunkInclination,
+          shoulderSlope,
+          hipSlope,
+          leftElbow,
+          rightElbow,
+          leftKnee,
+          rightKnee,
+          leftShoulderElevation,
+          rightShoulderElevation
+        },
+        segmentScores: {
+          neck: neckScore,
+          trunk: trunkScore,
+          shoulders: shouldersScore,
+          elbowsWrists: elbowPenalty,
+          hipsKnees: kneesScore,
+          asymmetry: asymmetryScore
+        },
+        globalScore: 0,
+        level: "healthy"
+      };
+
+      raw.globalScore = Math.round(
+        raw.segmentScores.neck * 0.22 +
+        raw.segmentScores.trunk * 0.25 +
+        raw.segmentScores.shoulders * 0.19 +
+        raw.segmentScores.elbowsWrists * 0.15 +
+        raw.segmentScores.hipsKnees * 0.12 +
+        raw.segmentScores.asymmetry * 0.07
+      );
+
+      raw.level = levelFromScore(raw.globalScore);
+
+      return smoothPayload(raw);
+    }
+
+    function getAdvice(payload) {
+      const m = payload.metrics;
+      const s = payload.segmentScores;
+      const advice = [];
+
+      if (s.trunk >= 65) {
+        advice.push("Inclinaison du tronc élevée : rapprocher la pièce, réduire la portée, ajuster hauteur du poste.");
+      }
+
+      if (s.neck >= 65) {
+        advice.push("Contrainte cervicale : relever la zone visuelle, améliorer éclairage, éviter tête projetée vers l’avant.");
+      }
+
+      if (s.shoulders >= 65) {
+        advice.push("Épaules sollicitées : réduire hauteur des bras, rapprocher les outils, ajouter support matière.");
+      }
+
+      if (s.elbowsWrists >= 65) {
+        advice.push("Coudes/poignets hors zone confortable : revoir hauteur table, angle outil, distance et appuis.");
+      }
+
+      if (s.hipsKnees >= 65) {
+        advice.push("Membres inférieurs contraints : vérifier posture debout/assise, espace jambes, alternance posturale.");
+      }
+
+      if (s.asymmetry >= 65) {
+        advice.push("Asymétrie détectée : recentrer opérateur, écran, outil et zone de prise.");
+      }
+
+      if (!advice.length) {
+        return "Posture acceptable actuellement. Continue la mesure : le risque dépend aussi de la durée, répétitivité et cadence.";
+      }
+
+      return advice.join(" ");
+    }
+
+    function updateExposure(level) {
+      const now = performance.now();
+      const delta = now - state.lastTick;
+      state.lastTick = now;
+
+      if (state.exposure[level] != null) {
+        state.exposure[level] += delta;
+      }
+
+      exposureBoxEl.textContent =
+        "Sain: " + Math.round(state.exposure.healthy / 1000) + "s · " +
+        "Attention: " + Math.round(state.exposure.attention / 1000) + "s · " +
+        "Danger: " + Math.round(state.exposure.danger / 1000) + "s · " +
+        "Critique: " + Math.round(state.exposure.critical / 1000) + "s";
+    }
+
+    function beep(level) {
+      if (!state.soundEnabled) return;
+
+      const now = performance.now();
+      const delay = level === "critical" ? 550 : 1200;
+
+      if (now - state.lastBeep < delay) return;
+      state.lastBeep = now;
+
+      if (!state.audioCtx) {
+        state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const ctxA = state.audioCtx;
+      const oscillator = ctxA.createOscillator();
+      const gain = ctxA.createGain();
+
+      oscillator.type = level === "critical" ? "square" : "sine";
+      oscillator.frequency.value = level === "critical" ? 880 : 520;
+
+      gain.gain.setValueAtTime(0.0001, ctxA.currentTime);
+      gain.gain.exponentialRampToValueAtTime(level === "critical" ? 0.16 : 0.08, ctxA.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctxA.currentTime + 0.18);
+
+      oscillator.connect(gain);
+      gain.connect(ctxA.destination);
+
+      oscillator.start();
+      oscillator.stop(ctxA.currentTime + 0.2);
+    }
+
+    function updateUI(payload) {
+      const level = payload.level;
+      const color = riskColor(level);
+
+      const labels = {
+        healthy: "Posture saine",
+        attention: "Attention — déviation posturale",
+        danger: "Danger — contrainte biomécanique",
+        critical: "Critique — surcharge TMS"
+      };
+
+      statusEl.textContent = labels[level] || "Analyse posturale";
+      statusEl.style.color = color;
+
+      riskScoreEl.textContent = payload.globalScore;
+      riskScoreEl.style.color = color;
+
+      riskFillEl.style.width = payload.globalScore + "%";
+      riskFillEl.style.background = color;
+
+      mTrunk.textContent = Math.round(payload.metrics.trunkInclination) + "°";
+      mNeck.textContent = Math.round(payload.metrics.neckFlexion) + "°";
+      mShoulders.textContent = Math.round(Math.max(payload.metrics.leftShoulderElevation, payload.metrics.rightShoulderElevation)) + "°";
+      mKnees.textContent = Math.round(Math.max(Math.abs(180 - payload.metrics.leftKnee), Math.abs(180 - payload.metrics.rightKnee))) + "°";
+
+      adviceEl.textContent = getAdvice(payload);
+
+      const rows = [
+        ["Cou / tête", payload.segmentScores.neck, "Flexion cervicale, tête projetée, zone visuelle"],
+        ["Tronc / dos", payload.segmentScores.trunk, "Inclinaison du tronc et portée de travail"],
+        ["Épaules", payload.segmentScores.shoulders, "Élévation bras, contraintes ceinture scapulaire"],
+        ["Coudes / poignets", payload.segmentScores.elbowsWrists, "Flexion extrême, précision, gestes fins"],
+        ["Hanches / genoux", payload.segmentScores.hipsKnees, "Flexion membres inférieurs, posture debout/assise"],
+        ["Asymétrie", payload.segmentScores.asymmetry, "Épaules/hanches non alignées, torsion possible"]
+      ];
+
+      segmentsListEl.innerHTML = rows.map(([name, score, detail]) => {
+        const l = levelFromScore(score);
+        const c = riskColor(l);
+        return `
+          <div class="segment">
+            <div>
+              <div class="segmentName">${name}</div>
+              <div class="segmentDetail">${detail}</div>
+            </div>
+            <div class="segmentScore" style="color:${c}">${Math.round(score)}</div>
+          </div>
+        `;
+      }).join("");
+
+      updateExposure(level);
+
+      const hud = document.getElementById("hud");
+      const rightPanel = document.getElementById("rightPanel");
+
+      if (level === "danger" || level === "critical") {
+        hud.classList.add("dangerPulse");
+        rightPanel.classList.add("dangerPulse");
+        beep(level);
+      } else {
+        hud.classList.remove("dangerPulse");
+        rightPanel.classList.remove("dangerPulse");
+      }
+
+      const now = performance.now();
+      if (now - state.lastPublish >= CONFIG.updatePublishMs) {
+        state.lastPublish = now;
+
+        const exported = {
+          type: "ERGO_FULL_BODY_ANALYSIS",
+          payload: {
+            timestamp: new Date().toISOString(),
+            score: payload.globalScore,
+            level,
+            metrics: payload.metrics,
+            segmentScores: payload.segmentScores,
+            exposureSeconds: {
+              healthy: Math.round(state.exposure.healthy / 1000),
+              attention: Math.round(state.exposure.attention / 1000),
+              danger: Math.round(state.exposure.danger / 1000),
+              critical: Math.round(state.exposure.critical / 1000)
+            }
+          }
+        };
+
+        window.dispatchEvent(new CustomEvent("ergo-full-body-analysis", { detail: exported.payload }));
+
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(exported, "*");
+        }
+      }
+    }
+
+    function drawLandmarks(results) {
+      canvas.width = video.videoWidth || window.innerWidth;
+      canvas.height = video.videoHeight || window.innerHeight;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!results.landmarks || !results.landmarks.length) return;
+
+      const landmarks = results.landmarks[0];
+
+      state.drawingUtils.drawConnectors(
+        landmarks,
+        PoseLandmarker.POSE_CONNECTIONS,
+        { color: "rgba(88,230,255,0.88)", lineWidth: 4 }
+      );
+
+      state.drawingUtils.drawLandmarks(
+        landmarks,
+        { color: "#c7ff2e", lineWidth: 2, radius: 4 }
+      );
+
+      const payload = computeErgo(landmarks);
+
+      if (!payload) {
+        statusEl.textContent = "Corps partiellement visible — recule ou ajuste la caméra";
+        statusEl.style.color = CONFIG.colors.idle;
+        debugEl.textContent = "Landmarks insuffisants : il faut voir au minimum tête, épaules et hanches.";
+        return;
+      }
+
+      updateUI(payload);
+      debugEl.textContent =
+        "Tracking actif · Landmarks détectés: " + landmarks.length +
+        " · Score: " + payload.globalScore +
+        " · Niveau: " + payload.level;
+    }
+
+    async function predictWebcam() {
+      if (!state.webcamRunning) return;
+
+      const startTimeMs = performance.now();
+
+      if (video.currentTime !== state.lastVideoTime) {
+        state.lastVideoTime = video.currentTime;
+
+        const results = state.poseLandmarker.detectForVideo(video, startTimeMs);
+        drawLandmarks(results);
+      }
+
+      requestAnimationFrame(predictWebcam);
+    }
+
+    async function initMediaPipe() {
+      statusEl.textContent = "Chargement MediaPipe Pose...";
+      statusEl.style.color = CONFIG.colors.idle;
+
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+      );
+
+      state.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+          delegate: "GPU"
+        },
+        runningMode: "VIDEO",
+        numPoses: 1,
+        minPoseDetectionConfidence: 0.5,
+        minPosePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5,
+        outputSegmentationMasks: false
+      });
+
+      state.drawingUtils = new DrawingUtils(ctx);
+
+      statusEl.textContent = "MediaPipe prêt — ouverture caméra...";
+      statusEl.style.color = CONFIG.colors.green;
+    }
+
+    async function initCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          facingMode: "user"
+        },
+        audio: false
+      });
+
+      video.srcObject = stream;
+
+      await new Promise((resolve) => {
+        video.onloadedmetadata = resolve;
+      });
+
+      await video.play();
+
+      state.webcamRunning = true;
+      statusEl.textContent = "Analyse corps entier active";
+      statusEl.style.color = CONFIG.colors.green;
+
+      predictWebcam();
+    }
+
+    async function init() {
+      try {
+        await initMediaPipe();
+        await initCamera();
+      } catch (error) {
+        console.error(error);
+        statusEl.textContent = "Erreur caméra / MediaPipe";
+        statusEl.style.color = CONFIG.colors.red;
+        adviceEl.textContent =
+          "Vérifie que la page est ouverte avec http://localhost:3000, que la caméra est autorisée, et que la connexion internet charge MediaPipe.";
+        debugEl.textContent = String(error && error.message ? error.message : error);
+      }
+    }
+
+    soundBtn.addEventListener("click", async () => {
+      state.soundEnabled = !state.soundEnabled;
+
+      if (state.soundEnabled) {
+        if (!state.audioCtx) {
+          state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        if (state.audioCtx.state === "suspended") {
+          await state.audioCtx.resume();
+        }
+
+        soundBtn.textContent = "Son alerte activé";
+        soundBtn.style.background = "rgba(255,23,68,.16)";
+        soundBtn.style.borderColor = "rgba(255,23,68,.55)";
+      } else {
+        soundBtn.textContent = "Activer son alerte";
+        soundBtn.style.background = "rgba(199,255,46,.10)";
+        soundBtn.style.borderColor = "rgba(199,255,46,.45)";
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>

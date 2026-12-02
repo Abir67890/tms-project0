@@ -1,0 +1,15 @@
+﻿"use client";
+
+import RealMediaGallerySBM from "../../src/modules/report-studio-a4-sbm/RealMediaGallerySBM";
+import ReportStudioA4SBM from "../../src/modules/report-studio-a4-sbm/ReportStudioA4SBM";
+import QuestionnaireVisualImpactSBM from "../../src/modules/report-studio-a4-sbm/QuestionnaireVisualImpactSBM";
+
+export default function GlobalReportingSBMPage() {
+  return (
+    <main style={{ background: "#e5e7eb", minHeight: "100vh", padding: 0 }}>
+      <RealMediaGallerySBM />
+      <QuestionnaireVisualImpactSBM />
+      <ReportStudioA4SBM />
+    </main>
+  );
+}

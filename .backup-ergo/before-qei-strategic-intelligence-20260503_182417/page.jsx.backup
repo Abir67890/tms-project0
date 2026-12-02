@@ -1,0 +1,19 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+const QEIStrategicIntelligenceCenter = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QEIStrategicIntelligenceCenter"),
+  {
+    ssr: false,
+    loading: () => (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#F3F6FA", color: "#111827", fontFamily: "Inter, system-ui, Segoe UI, Arial, sans-serif" }}>
+        Chargement QEI Strategic Intelligence Center...
+      </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return <QEIStrategicIntelligenceCenter />;
+}

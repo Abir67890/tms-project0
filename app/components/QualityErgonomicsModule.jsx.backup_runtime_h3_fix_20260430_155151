@@ -1,0 +1,1331 @@
+﻿"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  bg: "#07110f",
+  panel: "rgba(12, 28, 24, 0.82)",
+  panel2: "rgba(17, 43, 37, 0.72)",
+  line: "rgba(168, 255, 218, 0.18)",
+  line2: "rgba(215, 255, 54, 0.24)",
+  text: "#ecfff7",
+  muted: "rgba(236, 255, 247, 0.68)",
+  soft: "rgba(236, 255, 247, 0.48)",
+  lime: "#d7ff36",
+  mint: "#63ffd2",
+  cyan: "#74dcff",
+  amber: "#ffcc66",
+  orange: "#ff8f55",
+  red: "#ff5d73",
+  violet: "#b999ff",
+  blue: "#7aa7ff",
+  green: "#63ff9b",
+};
+
+const defectsSeed = [
+  {
+    id: "dimension",
+    label: "Dimension incorrecte",
+    station: "Coupe textile",
+    freq: 28,
+    gravity: 92,
+    segment: "Dos · Épaules · Cou",
+    cause: "Flexion tronc, fatigue visuelle, repérage instable",
+    method: "5M + PDCA",
+    action: "Table réglable + contrôle dimensionnel",
+    prevention: "Gabarit dimensionnel, éclairage localisé, validation double mesure",
+    family: "Coupe",
+  },
+  {
+    id: "couture",
+    label: "Couture irrégulière",
+    station: "Assemblage",
+    freq: 22,
+    gravity: 86,
+    segment: "Poignet · Doigts · Cou",
+    cause: "Fatigue poignet, cadence, manque micro-pauses",
+    method: "DMAIC",
+    action: "Support avant-bras + rotation tâche",
+    prevention: "Micro-pauses, contrôle tension fil, appui avant-bras",
+    family: "Assemblage",
+  },
+  {
+    id: "plis",
+    label: "Plis mal formés",
+    station: "Finition",
+    freq: 18,
+    gravity: 78,
+    segment: "Main · Épaule · Cou",
+    cause: "Gestes fins répétitifs, fatigue attentionnelle",
+    method: "PDCA",
+    action: "Standard visuel + formation geste",
+    prevention: "Standard photo, formation geste, alternance tâche",
+    family: "Finition",
+  },
+  {
+    id: "tache",
+    label: "Tache / salissure",
+    station: "Repassage",
+    freq: 13,
+    gravity: 70,
+    segment: "Épaules · Dos",
+    cause: "Manipulation excessive, chariot encombré",
+    method: "5S + 5M",
+    action: "Flux propre-sale + chariot adapté",
+    prevention: "Séparation flux, surface propre, chariot à hauteur utile",
+    family: "Repassage",
+  },
+  {
+    id: "emballage",
+    label: "Mauvais emballage",
+    station: "Emballage",
+    freq: 11,
+    gravity: 66,
+    segment: "Dos · Genoux · Épaules",
+    cause: "Hauteur table, manque espace, flexion",
+    method: "Lean 5S",
+    action: "Réorganisation poste + standard emballage",
+    prevention: "Table adaptée, zone de pliage, standard colisage",
+    family: "Emballage",
+  },
+  {
+    id: "retouche",
+    label: "Retouche répétée",
+    station: "Tous postes",
+    freq: 8,
+    gravity: 95,
+    segment: "Fatigue globale",
+    cause: "Défaut amont, surcharge, pression cadence",
+    method: "QRQC + DMAIC",
+    action: "QRQC + DMAIC + standardisation",
+    prevention: "Boucle QRQC, preuve photo, analyse amont",
+    family: "Transversal",
+  },
+];
+
+const flowSteps = [
+  {
+    id: "reception",
+    title: "Réception",
+    detail: "Contrôle matières, tissus, accessoires",
+    checklist: [
+      "Vérifier conformité tissu/accessoires",
+      "Contrôler référence, quantité et lot",
+      "Photographier défaut matière visible",
+      "Identifier écart fournisseur",
+    ],
+  },
+  {
+    id: "appro",
+    title: "Approvisionnement",
+    detail: "Préparer et acheminer vers postes",
+    checklist: [
+      "Vérifier conformité avant production",
+      "Contrôler référence/quantité/lot",
+      "Vérifier dimensions",
+      "Identifier erreur approvisionnement",
+      "Acheminer au bon poste",
+      "Signaler rupture flux",
+    ],
+  },
+  {
+    id: "ligne",
+    title: "Contrôle en ligne",
+    detail: "Vérification pendant fabrication",
+    checklist: [
+      "Contrôler première pièce",
+      "Mesurer cadence réelle",
+      "Observer posture opérateur",
+      "Détecter reprise ou retouche",
+    ],
+  },
+  {
+    id: "final",
+    title: "Contrôle final",
+    detail: "Inspection produit fini",
+    checklist: [
+      "Contrôler dimensions finales",
+      "Vérifier couture et plis",
+      "Contrôler propreté",
+      "Qualifier défaut selon gravité",
+    ],
+  },
+  {
+    id: "nc",
+    title: "Non-conformité",
+    detail: "Isolement, analyse, action",
+    checklist: [
+      "Isoler produit non conforme",
+      "Identifier poste source",
+      "Associer cause ergonomique probable",
+      "Déclencher action corrective",
+    ],
+  },
+  {
+    id: "qrqc",
+    title: "QRQC Ergo",
+    detail: "Détecter, corriger, standardiser",
+    checklist: [
+      "Réunion terrain courte",
+      "Action immédiate",
+      "Validation opérateur",
+      "Standardisation visuelle",
+    ],
+  },
+  {
+    id: "reporting",
+    title: "Reporting",
+    detail: "Suivi journalier à annuel",
+    checklist: [
+      "Exporter rapport qualité-ergo",
+      "Suivre fréquence défauts",
+      "Suivre TMS probables",
+      "Évaluer ROI prévention",
+    ],
+  },
+];
+
+function clamp(n, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(n) || 0));
+}
+
+function level(score) {
+  if (score >= 80) return { label: "CRITIQUE", color: C.red };
+  if (score >= 60) return { label: "ÉLEVÉ", color: C.orange };
+  if (score >= 40) return { label: "MODÉRÉ", color: C.amber };
+  return { label: "MAÎTRISÉ", color: C.green };
+}
+
+function downloadFile(filename, content, type = "text/plain;charset=utf-8") {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function Card({ children, style }) {
+  return (
+    <section
+      style={{
+        border: `1px solid ${C.line}`,
+        background:
+          "linear-gradient(145deg, rgba(16,35,31,.92), rgba(7,17,15,.78))",
+        borderRadius: 28,
+        boxShadow:
+          "0 24px 80px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.06)",
+        padding: 18,
+        position: "relative",
+        overflow: "hidden",
+        ...style,
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          pointerEvents: "none",
+          background:
+            "radial-gradient(circle at 15% 0%, rgba(215,255,54,.11), transparent 32%), radial-gradient(circle at 88% 15%, rgba(99,255,210,.10), transparent 34%)",
+        }}
+      />
+      <div style={{ position: "relative", zIndex: 1 }}>{children}</div>
+    </section>
+  );
+}
+
+function Button({ children, onClick, active }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{
+        border: `1px solid ${active ? C.lime : C.line}`,
+        background: active
+          ? "linear-gradient(135deg, rgba(215,255,54,.22), rgba(99,255,210,.12))"
+          : "rgba(255,255,255,.045)",
+        color: C.text,
+        borderRadius: 999,
+        padding: "10px 13px",
+        fontWeight: 800,
+        cursor: "pointer",
+        letterSpacing: ".02em",
+        boxShadow: active ? "0 0 28px rgba(215,255,54,.16)" : "none",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Kpi({ title, value, sub, score }) {
+  const l = level(score ?? 0);
+  return (
+    <Card style={{ minHeight: 132 }}>
+      <div style={{ color: C.muted, fontSize: 12, fontWeight: 800 }}>
+        {title}
+      </div>
+      <div
+        style={{
+          marginTop: 12,
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <div>
+          <div style={{ fontSize: 34, fontWeight: 950, color: C.text }}>
+            {value}
+          </div>
+          <div style={{ color: C.soft, fontSize: 12, marginTop: 4 }}>{sub}</div>
+        </div>
+        {score != null && (
+          <div
+            style={{
+              width: 66,
+              height: 66,
+              borderRadius: "50%",
+              display: "grid",
+              placeItems: "center",
+              background: `conic-gradient(${l.color} ${clamp(score) * 3.6}deg, rgba(255,255,255,.08) 0deg)`,
+              boxShadow: `0 0 22px ${l.color}33`,
+            }}
+          >
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: "50%",
+                background: C.bg,
+                display: "grid",
+                placeItems: "center",
+                color: l.color,
+                fontSize: 11,
+                fontWeight: 950,
+              }}
+            >
+              {Math.round(score)}
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function SipocDiagram() {
+  const cols = [
+    ["Suppliers", "Fournisseurs tissu/accessoires", C.violet],
+    ["Inputs", "Tissu · bon · outils · opérateurs", C.cyan],
+    ["Process", "Réception → Production → QRQC", C.lime],
+    ["Outputs", "Produit conforme · standards", C.green],
+    ["Customers", "Client · atelier · direction", C.amber],
+  ];
+
+  return (
+    <Card>
+      <h3 style={h3}>SIPOC visuel · Flux qualité SBM</h3>
+      <svg viewBox="0 0 1000 230" style={{ width: "100%", height: "auto" }}>
+        <defs>
+          <marker
+            id="arrowQe"
+            markerWidth="10"
+            markerHeight="10"
+            refX="7"
+            refY="3"
+            orient="auto"
+          >
+            <path d="M0,0 L0,6 L8,3 z" fill={C.lime} />
+          </marker>
+        </defs>
+        {cols.map((c, i) => {
+          const x = 20 + i * 194;
+          return (
+            <g key={c[0]}>
+              <rect
+                x={x}
+                y="42"
+                width="168"
+                height="126"
+                rx="24"
+                fill="rgba(255,255,255,.055)"
+                stroke={c[2]}
+                strokeOpacity=".68"
+              />
+              <circle cx={x + 84} cy="42" r="22" fill={c[2]} opacity=".18" />
+              <text
+                x={x + 84}
+                y="84"
+                textAnchor="middle"
+                fill={c[2]}
+                fontSize="18"
+                fontWeight="900"
+              >
+                {c[0]}
+              </text>
+              <foreignObject x={x + 16} y="102" width="136" height="54">
+                <div
+                  style={{
+                    color: C.text,
+                    fontSize: 12,
+                    textAlign: "center",
+                    lineHeight: 1.35,
+                    fontWeight: 700,
+                  }}
+                >
+                  {c[1]}
+                </div>
+              </foreignObject>
+              {i < cols.length - 1 && (
+                <line
+                  x1={x + 172}
+                  y1="105"
+                  x2={x + 194}
+                  y2="105"
+                  stroke={C.lime}
+                  strokeWidth="4"
+                  markerEnd="url(#arrowQe)"
+                />
+              )}
+            </g>
+          );
+        })}
+        <path
+          d="M104 190 C260 220, 735 220, 898 190"
+          fill="none"
+          stroke={C.mint}
+          strokeOpacity=".42"
+          strokeWidth="3"
+          strokeDasharray="8 8"
+        />
+        <text x="500" y="214" textAnchor="middle" fill={C.muted} fontSize="13">
+          Boucle QRQC : défaut détecté → cause ergonomique → standard corrigé
+        </text>
+      </svg>
+    </Card>
+  );
+}
+
+function ParetoChart({ data, selected, setSelected }) {
+  let cum = 0;
+  const total = data.reduce((s, d) => s + d.freq, 0) || 1;
+  const points = data.map((d, i) => {
+    cum += d.freq;
+    return {
+      ...d,
+      cumulative: Math.round((cum / total) * 100),
+      x: 80 + i * 116,
+      barH: d.freq * 5,
+    };
+  });
+
+  return (
+    <Card>
+      <h3 style={h3}>Pareto interactif · Défauts qualité ↔ TMS</h3>
+      <svg viewBox="0 0 840 360" style={{ width: "100%", height: "auto" }}>
+        <line x1="58" y1="290" x2="790" y2="290" stroke={C.line2} />
+        <line x1="58" y1="50" x2="58" y2="290" stroke={C.line2} />
+        <polyline
+          points={points.map((p) => `${p.x + 30},${290 - p.cumulative * 2.1}`).join(" ")}
+          fill="none"
+          stroke={C.lime}
+          strokeWidth="4"
+        />
+        {points.map((p) => {
+          const active = p.id === selected.id;
+          return (
+            <g
+              key={p.id}
+              onClick={() => setSelected(p)}
+              style={{ cursor: "pointer" }}
+            >
+              <rect
+                x={p.x}
+                y={290 - p.barH}
+                width="60"
+                height={p.barH}
+                rx="12"
+                fill={active ? C.lime : C.mint}
+                opacity={active ? ".92" : ".42"}
+              />
+              <circle
+                cx={p.x + 30}
+                cy={290 - p.cumulative * 2.1}
+                r={active ? "8" : "5"}
+                fill={active ? C.red : C.lime}
+              />
+              <text
+                x={p.x + 30}
+                y={284 - p.barH}
+                textAnchor="middle"
+                fill={C.text}
+                fontSize="13"
+                fontWeight="900"
+              >
+                {p.freq}%
+              </text>
+              <text
+                x={p.x + 30}
+                y={315}
+                textAnchor="middle"
+                fill={C.muted}
+                fontSize="10"
+              >
+                {p.label.split(" ")[0]}
+              </text>
+              <text
+                x={p.x + 30}
+                y={333}
+                textAnchor="middle"
+                fill={C.soft}
+                fontSize="10"
+              >
+                cum {p.cumulative}%
+              </text>
+            </g>
+          );
+        })}
+        <text x="62" y="38" fill={C.muted} fontSize="12">
+          Fréquence défauts
+        </text>
+        <text x="676" y="38" fill={C.lime} fontSize="12">
+          Cumul Pareto
+        </text>
+      </svg>
+    </Card>
+  );
+}
+
+function IshikawaDiagram({ selected }) {
+  const branches = [
+    ["Main-d’œuvre", "Fatigue · gestes · cadence", C.cyan],
+    ["Méthode", selected.method, C.lime],
+    ["Machine", "Réglage · outils · support", C.amber],
+    ["Matière", "Tissu · poids · glisse", C.violet],
+    ["Milieu", "Lumière · espace · chaleur", C.green],
+  ];
+
+  return (
+    <Card>
+      <h3 style={h3}>Ishikawa 5M · Cause racine ergonomique</h3>
+      <svg viewBox="0 0 900 360" style={{ width: "100%", height: "auto" }}>
+        <defs>
+          <marker
+            id="fishArrow"
+            markerWidth="10"
+            markerHeight="10"
+            refX="8"
+            refY="3"
+            orient="auto"
+          >
+            <path d="M0,0 L0,6 L9,3 z" fill={C.red} />
+          </marker>
+        </defs>
+        <line
+          x1="110"
+          y1="180"
+          x2="720"
+          y2="180"
+          stroke={C.red}
+          strokeWidth="5"
+          markerEnd="url(#fishArrow)"
+        />
+        <ellipse
+          cx="795"
+          cy="180"
+          rx="86"
+          ry="50"
+          fill="rgba(255,93,115,.12)"
+          stroke={C.red}
+        />
+        <text
+          x="795"
+          y="174"
+          textAnchor="middle"
+          fill={C.text}
+          fontSize="15"
+          fontWeight="950"
+        >
+          Défaut qualité
+        </text>
+        <text x="795" y="196" textAnchor="middle" fill={C.red} fontSize="13">
+          + TMS
+        </text>
+
+        {branches.map((b, i) => {
+          const top = i % 2 === 0;
+          const x = 185 + i * 112;
+          const y2 = top ? 70 : 290;
+          const boxY = top ? 22 : 292;
+          return (
+            <g key={b[0]}>
+              <line
+                x1={x}
+                y1="180"
+                x2={x + 86}
+                y2={y2}
+                stroke={b[2]}
+                strokeWidth="3"
+                strokeOpacity=".72"
+              />
+              <rect
+                x={x - 20}
+                y={top ? 18 : 284}
+                width="170"
+                height="56"
+                rx="18"
+                fill="rgba(255,255,255,.055)"
+                stroke={b[2]}
+                strokeOpacity=".55"
+              />
+              <text
+                x={x + 65}
+                y={boxY + 20}
+                textAnchor="middle"
+                fill={b[2]}
+                fontSize="13"
+                fontWeight="950"
+              >
+                {b[0]}
+              </text>
+              <text
+                x={x + 65}
+                y={boxY + 40}
+                textAnchor="middle"
+                fill={C.muted}
+                fontSize="11"
+              >
+                {b[1]}
+              </text>
+            </g>
+          );
+        })}
+        <foreignObject x="92" y="210" width="520" height="70">
+          <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.45 }}>
+            Cause active : <b style={{ color: C.text }}>{selected.cause}</b>
+          </div>
+        </foreignObject>
+      </svg>
+    </Card>
+  );
+}
+
+function MethodRoadmap({ progress }) {
+  const steps = ["Define", "Measure", "Analyze", "Improve", "Control"];
+  const active = Math.min(4, Math.floor(progress / 20));
+
+  return (
+    <Card>
+      <h3 style={h3}>PDCA + DMAIC · Amélioration continue</h3>
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "280px 1fr",
+          gap: 18,
+          alignItems: "center",
+        }}
+      >
+        <svg viewBox="0 0 280 280" style={{ width: "100%" }}>
+          <circle cx="140" cy="140" r="86" fill="none" stroke={C.line2} strokeWidth="28" />
+          <path
+            d="M140 54 A86 86 0 0 1 226 140"
+            fill="none"
+            stroke={C.lime}
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          <path
+            d="M226 140 A86 86 0 0 1 140 226"
+            fill="none"
+            stroke={C.mint}
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          <path
+            d="M140 226 A86 86 0 0 1 54 140"
+            fill="none"
+            stroke={C.amber}
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          <path
+            d="M54 140 A86 86 0 0 1 140 54"
+            fill="none"
+            stroke={C.cyan}
+            strokeWidth="28"
+            strokeLinecap="round"
+          />
+          <text x="140" y="128" textAnchor="middle" fill={C.text} fontSize="28" fontWeight="950">
+            PDCA
+          </text>
+          <text x="140" y="154" textAnchor="middle" fill={C.muted} fontSize="13">
+            Plan · Do
+          </text>
+          <text x="140" y="174" textAnchor="middle" fill={C.muted} fontSize="13">
+            Check · Act
+          </text>
+        </svg>
+
+        <div style={{ display: "grid", gap: 12 }}>
+          {steps.map((s, i) => (
+            <div
+              key={s}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "80px 1fr 54px",
+                gap: 10,
+                alignItems: "center",
+              }}
+            >
+              <div
+                style={{
+                  color: i <= active ? C.lime : C.muted,
+                  fontWeight: 950,
+                }}
+              >
+                {s}
+              </div>
+              <div
+                style={{
+                  height: 12,
+                  borderRadius: 999,
+                  background: "rgba(255,255,255,.07)",
+                  overflow: "hidden",
+                }}
+              >
+                <div
+                  style={{
+                    width: `${i < active ? 100 : i === active ? progress % 20 * 5 : 0}%`,
+                    height: "100%",
+                    background:
+                      "linear-gradient(90deg, rgba(215,255,54,.95), rgba(99,255,210,.88))",
+                  }}
+                />
+              </div>
+              <div style={{ color: C.muted, fontSize: 12, textAlign: "right" }}>
+                {i < active ? "100%" : i === active ? `${progress % 20 * 5}%` : "0%"}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function CriticalityMatrix({ data, selected, setSelected }) {
+  return (
+    <Card>
+      <h3 style={h3}>Matrice criticité · Fréquence × Gravité</h3>
+      <svg viewBox="0 0 620 420" style={{ width: "100%", height: "auto" }}>
+        <defs>
+          <linearGradient id="riskBgQe" x1="0" x2="1">
+            <stop offset="0%" stopColor={C.green} stopOpacity=".18" />
+            <stop offset="50%" stopColor={C.amber} stopOpacity=".18" />
+            <stop offset="100%" stopColor={C.red} stopOpacity=".22" />
+          </linearGradient>
+        </defs>
+        <rect x="76" y="36" width="480" height="310" rx="22" fill="url(#riskBgQe)" stroke={C.line2} />
+        {[0, 1, 2, 3, 4].map((i) => (
+          <g key={i}>
+            <line x1={76 + i * 120} y1="36" x2={76 + i * 120} y2="346" stroke={C.line} />
+            <line x1="76" y1={36 + i * 77.5} x2="556" y2={36 + i * 77.5} stroke={C.line} />
+          </g>
+        ))}
+        {data.map((d) => {
+          const x = 76 + d.freq * 14.8;
+          const y = 346 - d.gravity * 3;
+          const active = d.id === selected.id;
+          return (
+            <g
+              key={d.id}
+              onClick={() => setSelected(d)}
+              style={{ cursor: "pointer" }}
+            >
+              <circle
+                cx={x}
+                cy={y}
+                r={active ? 18 : 12}
+                fill={active ? C.red : C.lime}
+                opacity={active ? ".92" : ".65"}
+                stroke={C.text}
+                strokeOpacity=".3"
+              />
+              <text x={x + 16} y={y - 14} fill={C.text} fontSize="11" fontWeight="900">
+                {d.freq}%
+              </text>
+            </g>
+          );
+        })}
+        <text x="300" y="392" textAnchor="middle" fill={C.muted} fontSize="13">
+          Fréquence défauts
+        </text>
+        <text
+          x="18"
+          y="190"
+          transform="rotate(-90 18 190)"
+          textAnchor="middle"
+          fill={C.muted}
+          fontSize="13"
+        >
+          Gravité ergonomique pondérée
+        </text>
+      </svg>
+    </Card>
+  );
+}
+
+function QualityErgonomicsModule() {
+  const [selected, setSelected] = useState(defectsSeed[0]);
+  const [targetReduction, setTargetReduction] = useState(30);
+  const [unitCost, setUnitCost] = useState(1.8);
+  const [progress, setProgress] = useState(42);
+  const [activeStep, setActiveStep] = useState(flowSteps[1].id);
+  const [checked, setChecked] = useState({});
+
+  const activeFlow = flowSteps.find((s) => s.id === activeStep) || flowSteps[0];
+
+  const metrics = useMemo(() => {
+    const weighted = defectsSeed.reduce((s, d) => s + d.freq * d.gravity, 0);
+    const totalFreq = defectsSeed.reduce((s, d) => s + d.freq, 0) || 1;
+    const gravity = Math.round(weighted / totalFreq);
+    const qualityErgoRisk = Math.round(
+      defectsSeed.reduce((s, d) => s + d.freq * (d.gravity / 100), 0)
+    );
+    const checkedCount = Object.values(checked).filter(Boolean).length;
+    const totalChecks = flowSteps.reduce((s, f) => s + f.checklist.length, 0);
+    const checklistRate = Math.round((checkedCount / totalChecks) * 100) || 0;
+    const openActions = defectsSeed.filter((d) => d.gravity >= 75).length * 7 + Math.round((100 - progress) / 8);
+    const roi = Math.round(
+      defectsSeed.reduce((s, d) => s + d.freq * d.gravity, 0) *
+        (targetReduction / 100) *
+        unitCost
+    );
+    return {
+      gravity,
+      risk: clamp(qualityErgoRisk),
+      checklistRate,
+      openActions,
+      roi,
+    };
+  }, [checked, progress, targetReduction, unitCost]);
+
+  const exportPayload = {
+    module: "Quality Ergonomics Intelligence",
+    company: "SBM Tunisie",
+    context: "Qualité Produit · Ergonomie intégrée",
+    progress,
+    targetReduction,
+    unitCost,
+    metrics,
+    selectedDefect: selected,
+    defects: defectsSeed,
+    flowSteps,
+    generatedAt: new Date().toISOString(),
+  };
+
+  const exportJSON = () =>
+    downloadFile(
+      "SBM_Quality_Ergonomics_Intelligence.json",
+      JSON.stringify(exportPayload, null, 2),
+      "application/json;charset=utf-8"
+    );
+
+  const exportCSV = () => {
+    const cols = ["Defaut", "Poste", "Frequence", "Gravite", "Segment", "Cause", "Methode", "Action"];
+    const rows = defectsSeed.map((d) =>
+      [d.label, d.station, d.freq, d.gravity, d.segment, d.cause, d.method, d.action]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(",")
+    );
+    downloadFile("SBM_Quality_Ergonomics_Table.csv", [cols.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+  };
+
+  const exportHTML = () => {
+    const html = `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>SBM Quality Ergonomics Intelligence</title>
+<style>
+body{font-family:Arial,sans-serif;background:#07110f;color:#ecfff7;padding:32px}
+h1{color:#d7ff36} h2{color:#63ffd2}
+table{width:100%;border-collapse:collapse;margin-top:18px}
+td,th{border:1px solid rgba(255,255,255,.2);padding:10px;text-align:left}
+.card{border:1px solid rgba(215,255,54,.25);border-radius:18px;padding:18px;margin:14px 0;background:#10231f}
+</style>
+</head>
+<body>
+<h1>SBM · Quality Ergonomics Intelligence</h1>
+<div class="card">Risque Qualité-Ergo: ${metrics.risk}/100 · Gravité pondérée: ${metrics.gravity}/100 · ROI prédictif: ${metrics.roi} u</div>
+<h2>Diagnostic actif</h2>
+<div class="card">${selected.label} — ${selected.station}<br/>Cause: ${selected.cause}<br/>Action: ${selected.action}</div>
+<h2>Table défaut ↔ cause ↔ action</h2>
+<table>
+<thead><tr><th>Défaut</th><th>Poste</th><th>Fréq.</th><th>Gravité</th><th>Segment</th><th>Cause</th><th>Méthode</th><th>Action</th></tr></thead>
+<tbody>
+${defectsSeed.map((d) => `<tr><td>${d.label}</td><td>${d.station}</td><td>${d.freq}%</td><td>${d.gravity}/100</td><td>${d.segment}</td><td>${d.cause}</td><td>${d.method}</td><td>${d.action}</td></tr>`).join("")}
+</tbody>
+</table>
+</body>
+</html>`;
+    downloadFile("SBM_Quality_Ergonomics_Report.html", html, "text/html;charset=utf-8");
+  };
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: 24,
+        color: C.text,
+        background:
+          "radial-gradient(circle at top left, rgba(215,255,54,.14), transparent 34%), radial-gradient(circle at top right, rgba(99,255,210,.12), transparent 30%), linear-gradient(135deg, #06100e, #0a1714 45%, #07110f)",
+        fontFamily:
+          'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      }}
+    >
+      <section
+        style={{
+          maxWidth: 1480,
+          margin: "0 auto",
+          display: "grid",
+          gap: 18,
+        }}
+      >
+        <header
+          style={{
+            border: `1px solid ${C.line2}`,
+            borderRadius: 34,
+            padding: 24,
+            background:
+              "linear-gradient(135deg, rgba(15,38,32,.94), rgba(6,16,14,.82))",
+            boxShadow: "0 34px 120px rgba(0,0,0,.38)",
+            overflow: "hidden",
+            position: "relative",
+          }}
+        >
+          <div
+            style={{
+              position: "absolute",
+              right: -90,
+              top: -120,
+              width: 360,
+              height: 360,
+              borderRadius: "50%",
+              background:
+                "radial-gradient(circle, rgba(215,255,54,.22), transparent 64%)",
+            }}
+          />
+          <div style={{ position: "relative", zIndex: 1 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: 18,
+                alignItems: "flex-start",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    color: C.lime,
+                    fontWeight: 950,
+                    letterSpacing: ".08em",
+                    textTransform: "uppercase",
+                    fontSize: 12,
+                  }}
+                >
+                  SBM · Qualité Produit · Ergonomie intégrée
+                </div>
+                <h1
+                  style={{
+                    margin: "10px 0 8px",
+                    fontSize: "clamp(34px, 5vw, 72px)",
+                    lineHeight: 0.92,
+                    letterSpacing: "-.06em",
+                  }}
+                >
+                  Quality Ergonomics Intelligence
+                </h1>
+                <p
+                  style={{
+                    margin: 0,
+                    maxWidth: 980,
+                    color: C.muted,
+                    fontSize: 16,
+                    lineHeight: 1.65,
+                  }}
+                >
+                  Cockpit analytique réactif avec schémas SIPOC, Pareto,
+                  Ishikawa 5M, PDCA, DMAIC, matrice criticité, prédiction ROI,
+                  checklist terrain et export rapport global.
+                </p>
+              </div>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <Button onClick={exportJSON}>JSON</Button>
+                <Button onClick={exportHTML}>PDF/HTML</Button>
+                <Button onClick={exportHTML}>Word</Button>
+                <Button onClick={exportCSV}>Excel/CSV</Button>
+              </div>
+            </div>
+
+            <div
+              style={{
+                marginTop: 22,
+                display: "grid",
+                gridTemplateColumns: "repeat(5, minmax(150px, 1fr))",
+                gap: 14,
+              }}
+            >
+              <Kpi title="Avancement" value={`${progress}%`} sub="DMAIC actif" score={progress} />
+              <Kpi title="Checklist validée" value={`${metrics.checklistRate}%`} sub="preuves terrain" score={metrics.checklistRate} />
+              <Kpi title="Risque Qualité-Ergo" value={`${metrics.risk}/100`} sub={level(metrics.risk).label} score={metrics.risk} />
+              <Kpi title="Actions ouvertes" value={metrics.openActions} sub="points restants" score={100 - progress} />
+              <Kpi title="ROI prédictif" value={`${metrics.roi} u`} sub="gain potentiel" score={Math.min(100, metrics.roi / 55)} />
+            </div>
+          </div>
+        </header>
+
+        <Card>
+          <h3 style={h3}>Simulation prévention</h3>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "1fr 1fr",
+              gap: 20,
+            }}
+          >
+            <label style={labelStyle}>
+              Réduction cible défauts/TMS : <b>{targetReduction}%</b>
+              <input
+                type="range"
+                min="0"
+                max="80"
+                value={targetReduction}
+                onChange={(e) => setTargetReduction(Number(e.target.value))}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={labelStyle}>
+              Coût unitaire estimé : <b>{unitCost.toFixed(1)} unité / point défaut</b>
+              <input
+                type="range"
+                min="0.5"
+                max="5"
+                step="0.1"
+                value={unitCost}
+                onChange={(e) => setUnitCost(Number(e.target.value))}
+                style={{ width: "100%" }}
+              />
+            </label>
+            <label style={{ ...labelStyle, gridColumn: "1 / -1" }}>
+              Avancement DMAIC / QRQC : <b>{progress}%</b>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={progress}
+                onChange={(e) => setProgress(Number(e.target.value))}
+                style={{ width: "100%" }}
+              />
+            </label>
+          </div>
+        </Card>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+          <SipocDiagram />
+          <ParetoChart data={defectsSeed} selected={selected} setSelected={setSelected} />
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18 }}>
+          <IshikawaDiagram selected={selected} />
+          <MethodRoadmap progress={progress} />
+        </div>
+
+        <Card>
+          <h3 style={h3}>Flux QRQC actif · Sélection étape terrain</h3>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(7, minmax(120px, 1fr))",
+              gap: 12,
+            }}
+          >
+            {flowSteps.map((s) => {
+              const active = s.id === activeStep;
+              const localDone = s.checklist.filter((_, i) => checked[`${s.id}-${i}`]).length;
+              const rate = Math.round((localDone / s.checklist.length) * 100) || 0;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveStep(s.id)}
+                  style={{
+                    textAlign: "left",
+                    border: `1px solid ${active ? C.lime : C.line}`,
+                    background: active
+                      ? "linear-gradient(135deg, rgba(215,255,54,.18), rgba(99,255,210,.10))"
+                      : "rgba(255,255,255,.045)",
+                    color: C.text,
+                    borderRadius: 22,
+                    padding: 14,
+                    cursor: "pointer",
+                  }}
+                >
+                  <div style={{ fontSize: 24, fontWeight: 950 }}>{rate}%</div>
+                  <div style={{ color: active ? C.lime : C.muted, fontWeight: 950 }}>
+                    {level(100 - rate).label}
+                  </div>
+                  <div style={{ marginTop: 8, fontWeight: 900 }}>{s.title}</div>
+                  <div style={{ color: C.soft, fontSize: 12, lineHeight: 1.35 }}>
+                    {s.detail}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </Card>
+
+        <div style={{ display: "grid", gridTemplateColumns: "420px 1fr", gap: 18 }}>
+          <Card>
+            <h3 style={h3}>Checklist active · {activeFlow.title}</h3>
+            <div style={{ display: "grid", gap: 10 }}>
+              {activeFlow.checklist.map((item, i) => {
+                const key = `${activeFlow.id}-${i}`;
+                return (
+                  <label
+                    key={item}
+                    style={{
+                      display: "flex",
+                      gap: 10,
+                      alignItems: "center",
+                      padding: 12,
+                      borderRadius: 16,
+                      background: checked[key]
+                        ? "rgba(215,255,54,.12)"
+                        : "rgba(255,255,255,.045)",
+                      border: `1px solid ${checked[key] ? C.line2 : C.line}`,
+                      color: checked[key] ? C.text : C.muted,
+                      cursor: "pointer",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={!!checked[key]}
+                      onChange={(e) =>
+                        setChecked((p) => ({ ...p, [key]: e.target.checked }))
+                      }
+                    />
+                    <span style={{ fontWeight: 750 }}>{item}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </Card>
+
+          <Card>
+            <h3 style={h3}>Diagnostic défaut sélectionné</h3>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr 220px",
+                gap: 18,
+                alignItems: "center",
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    border: `1px solid ${level(selected.gravity).color}`,
+                    color: level(selected.gravity).color,
+                    borderRadius: 999,
+                    padding: "8px 12px",
+                    fontWeight: 950,
+                  }}
+                >
+                  {selected.label}
+                </div>
+                <h2 style={{ margin: "12px 0 8px", fontSize: 34 }}>
+                  {selected.label}
+                </h2>
+                <p style={p}>
+                  <b>Poste :</b> {selected.station}
+                </p>
+                <p style={p}>
+                  <b>Fréquence :</b> {selected.freq}% · <b>Gravité :</b>{" "}
+                  {selected.gravity}/100
+                </p>
+                <p style={p}>
+                  <b>Cause ergonomique :</b> {selected.cause}
+                </p>
+                <p style={p}>
+                  <b>Segment :</b> {selected.segment}
+                </p>
+                <p style={p}>
+                  <b>Méthode :</b> {selected.method}
+                </p>
+                <p style={p}>
+                  <b>Action corrective :</b> {selected.action}
+                </p>
+                <p style={p}>
+                  <b>Prévention durable :</b> {selected.prevention}
+                </p>
+              </div>
+
+              <div
+                style={{
+                  height: 220,
+                  borderRadius: 32,
+                  background: `conic-gradient(${level(selected.gravity).color} ${selected.gravity * 3.6}deg, rgba(255,255,255,.08) 0deg)`,
+                  display: "grid",
+                  placeItems: "center",
+                  boxShadow: `0 0 40px ${level(selected.gravity).color}33`,
+                }}
+              >
+                <div
+                  style={{
+                    width: 160,
+                    height: 160,
+                    borderRadius: "50%",
+                    background: C.bg,
+                    display: "grid",
+                    placeItems: "center",
+                    textAlign: "center",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 42, fontWeight: 950 }}>
+                      {selected.gravity}
+                    </div>
+                    <div style={{ color: level(selected.gravity).color, fontWeight: 950 }}>
+                      {level(selected.gravity).label}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "520px 1fr", gap: 18 }}>
+          <CriticalityMatrix data={defectsSeed} selected={selected} setSelected={setSelected} />
+
+          <Card>
+            <h3 style={h3}>Cartographie défaut qualité ↔ cause ergonomique ↔ action</h3>
+            <div style={{ overflowX: "auto" }}>
+              <table
+                style={{
+                  width: "100%",
+                  borderCollapse: "separate",
+                  borderSpacing: "0 10px",
+                  minWidth: 980,
+                }}
+              >
+                <thead>
+                  <tr>
+                    {[
+                      "Défaut",
+                      "Poste",
+                      "Fréq.",
+                      "Gravité",
+                      "Segment",
+                      "Cause ergonomique",
+                      "Méthode",
+                      "Action",
+                    ].map((h) => (
+                      <th
+                        key={h}
+                        style={{
+                          textAlign: "left",
+                          color: C.muted,
+                          fontSize: 12,
+                          padding: "0 10px",
+                        }}
+                      >
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {defectsSeed.map((d) => (
+                    <tr
+                      key={d.id}
+                      onClick={() => setSelected(d)}
+                      style={{
+                        cursor: "pointer",
+                        background:
+                          d.id === selected.id
+                            ? "rgba(215,255,54,.12)"
+                            : "rgba(255,255,255,.045)",
+                      }}
+                    >
+                      <td style={td}>{d.label}</td>
+                      <td style={td}>{d.station}</td>
+                      <td style={td}>{d.freq}%</td>
+                      <td style={{ ...td, color: level(d.gravity).color, fontWeight: 950 }}>
+                        {d.gravity}/100
+                      </td>
+                      <td style={td}>{d.segment}</td>
+                      <td style={td}>{d.cause}</td>
+                      <td style={td}>{d.method}</td>
+                      <td style={td}>{d.action}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+
+        <Card>
+          <h3 style={h3}>Insertion rapport global ErgoAI_TMS</h3>
+          <p style={p}>
+            Chapitre prêt à intégrer après “Analyse prescrit/réel” et avant
+            “Plan d’actions prévention”. Figures incluses : SIPOC, Pareto,
+            Ishikawa 5M, PDCA, DMAIC, matrice criticité, fiche NC
+            Qualité–TMS, tableau défaut ↔ cause ↔ action, ROI prévention et
+            checklist terrain validée.
+          </p>
+        </Card>
+      </section>
+    </main>
+  );
+}
+
+const h3 = {
+  margin: "0 0 14px",
+  fontSize: 18,
+  letterSpacing: "-.02em",
+};
+
+const p = {
+  color: C.muted,
+  lineHeight: 1.6,
+  margin: "7px 0",
+};
+
+const td = {
+  padding: "13px 10px",
+  color: C.muted,
+  fontSize: 13,
+  borderTop: `1px solid ${C.line}`,
+  borderBottom: `1px solid ${C.line}`,
+};
+
+const labelStyle = {
+  display: "grid",
+  gap: 10,
+  color: C.muted,
+  fontWeight: 800,
+};
+
+export default QualityErgonomicsModule;

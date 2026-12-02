@@ -1,0 +1,5 @@
+import TmsDiagnosticModule from "../tms-diagnosis/TmsDiagnosticModule";
+
+export default function SegmentScreeningModule(props) {
+  return <TmsDiagnosticModule {...props} />;
+}

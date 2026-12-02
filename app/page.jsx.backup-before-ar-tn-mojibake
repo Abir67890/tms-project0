@@ -1,0 +1,23 @@
+﻿import dynamic from "next/dynamic";
+
+const DesktopAppClient = dynamic(() => import("./DesktopAppClient"), {
+  ssr: false,
+  loading: () => (
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        background: "#0f172a",
+        color: "white",
+        fontFamily: "system-ui, sans-serif",
+      }}
+    >
+      Chargement du cockpit ErgoAI TMS...
+    </main>
+  ),
+});
+
+export default function Page() {
+  return <DesktopAppClient />;
+}

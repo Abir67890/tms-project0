@@ -1,0 +1,958 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
+
+const C = {
+  bg: "#05070B",
+  text: "#EEF5FF",
+  muted: "#9FB0C7",
+  line: "rgba(255,255,255,.14)",
+  panel: "rgba(8,12,18,.86)",
+  accent: "#C7FF2E",
+  cyan: "#58E6FF",
+  green: "#00FF88",
+  yellow: "#FFD166",
+  orange: "#FF8A3D",
+  red: "#FF1744"
+};
+
+const IDX = {
+  nose: 0,
+  leftShoulder: 11,
+  rightShoulder: 12,
+  leftElbow: 13,
+  rightElbow: 14,
+  leftWrist: 15,
+  rightWrist: 16,
+  leftHip: 23,
+  rightHip: 24,
+  leftKnee: 25,
+  rightKnee: 26,
+  leftAnkle: 27,
+  rightAnkle: 28
+};
+
+const CONNECTIONS = [
+  [11, 12], [11, 13], [13, 15],
+  [12, 14], [14, 16],
+  [11, 23], [12, 24], [23, 24],
+  [23, 25], [25, 27],
+  [24, 26], [26, 28]
+];
+
+function clamp(v, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(v) || 0));
+}
+
+function midpoint(a, b) {
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    z: ((a.z || 0) + (b.z || 0)) / 2,
+    visibility: Math.min(a.visibility ?? 1, b.visibility ?? 1)
+  };
+}
+
+function visible(p, min = 0.5) {
+  return p && (p.visibility == null || p.visibility >= min);
+}
+
+function angleABC(a, b, c) {
+  if (!a || !b || !c) return null;
+
+  const abx = a.x - b.x;
+  const aby = a.y - b.y;
+  const cbx = c.x - b.x;
+  const cby = c.y - b.y;
+
+  const dot = abx * cbx + aby * cby;
+  const mag1 = Math.hypot(abx, aby);
+  const mag2 = Math.hypot(cbx, cby);
+
+  if (!mag1 || !mag2) return null;
+
+  const cos = clamp(dot / (mag1 * mag2), -1, 1);
+  return Math.acos(cos) * 180 / Math.PI;
+}
+
+function angleFromVertical(a, b) {
+  if (!a || !b) return null;
+
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+
+  return Math.abs(Math.atan2(dx, dy) * 180 / Math.PI);
+}
+
+function lineSlope(a, b) {
+  if (!a || !b) return 0;
+  return Math.abs(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI);
+}
+
+function scoreNeck(angle) {
+  if (angle >= 45) return 100;
+  if (angle >= 20) return 75;
+  if (angle >= 10) return 40;
+  return clamp(angle * 2, 0, 25);
+}
+
+function scoreTrunk(angle) {
+  if (angle >= 60) return 100;
+  if (angle >= 45) return 80;
+  if (angle >= 20) return 45;
+  return clamp(angle * 1.2, 0, 25);
+}
+
+function scoreShoulder(angle) {
+  if (angle >= 90) return 100;
+  if (angle >= 60) return 75;
+  if (angle >= 30) return 45;
+  return clamp(angle, 0, 25);
+}
+
+function scoreElbow(angle) {
+  if (angle == null) return 15;
+  if (angle >= 60 && angle <= 100) return 10;
+  if (angle < 45 || angle > 150) return 75;
+  return 45;
+}
+
+function scoreKnee(angle) {
+  if (angle == null) return 15;
+  const flexion = Math.abs(180 - angle);
+  if (flexion >= 70) return 90;
+  if (flexion >= 45) return 70;
+  if (flexion >= 20) return 40;
+  return 10;
+}
+
+function riskColor(score) {
+  if (score >= 81) return C.red;
+  if (score >= 61) return C.orange;
+  if (score >= 41) return C.yellow;
+  return C.green;
+}
+
+function riskLabel(score) {
+  if (score >= 81) return "Critique";
+  if (score >= 61) return "Élevé";
+  if (score >= 41) return "Significatif";
+  if (score >= 21) return "Modéré";
+  return "Faible";
+}
+
+function formatTime(seconds) {
+  const s = Math.floor(seconds || 0);
+  const mm = String(Math.floor(s / 60)).padStart(2, "0");
+  const ss = String(s % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
+}
+
+function computeMetrics(landmarks) {
+  if (!landmarks) return null;
+
+  const required = [
+    IDX.nose,
+    IDX.leftShoulder,
+    IDX.rightShoulder,
+    IDX.leftHip,
+    IDX.rightHip
+  ];
+
+  if (!required.every((i) => visible(landmarks[i]))) return null;
+
+  const nose = landmarks[IDX.nose];
+  const ls = landmarks[IDX.leftShoulder];
+  const rs = landmarks[IDX.rightShoulder];
+  const le = landmarks[IDX.leftElbow];
+  const re = landmarks[IDX.rightElbow];
+  const lw = landmarks[IDX.leftWrist];
+  const rw = landmarks[IDX.rightWrist];
+  const lh = landmarks[IDX.leftHip];
+  const rh = landmarks[IDX.rightHip];
+  const lk = landmarks[IDX.leftKnee];
+  const rk = landmarks[IDX.rightKnee];
+  const la = landmarks[IDX.leftAnkle];
+  const ra = landmarks[IDX.rightAnkle];
+
+  const shoulderMid = midpoint(ls, rs);
+  const hipMid = midpoint(lh, rh);
+
+  const neckFlexion = angleFromVertical(nose, shoulderMid) || 0;
+  const trunkFlexion = angleFromVertical(shoulderMid, hipMid) || 0;
+
+  const leftShoulderElevation = visible(le) ? angleFromVertical(ls, le) || 0 : 0;
+  const rightShoulderElevation = visible(re) ? angleFromVertical(rs, re) || 0 : 0;
+
+  const leftElbow = visible(le) && visible(lw) ? angleABC(ls, le, lw) : null;
+  const rightElbow = visible(re) && visible(rw) ? angleABC(rs, re, rw) : null;
+
+  const leftKnee = visible(lk) && visible(la) ? angleABC(lh, lk, la) : null;
+  const rightKnee = visible(rk) && visible(ra) ? angleABC(rh, rk, ra) : null;
+
+  const asymmetry = Math.max(lineSlope(ls, rs), lineSlope(lh, rh));
+
+  const confidencePoints = landmarks.filter((p) => visible(p, 0.3));
+  const confidence =
+    confidencePoints.reduce((sum, p) => sum + (p.visibility ?? 1), 0) /
+    Math.max(1, confidencePoints.length);
+
+  const scores = {
+    neck: scoreNeck(neckFlexion),
+    trunk: scoreTrunk(trunkFlexion),
+    leftShoulder: scoreShoulder(leftShoulderElevation),
+    rightShoulder: scoreShoulder(rightShoulderElevation),
+    leftElbow: scoreElbow(leftElbow),
+    rightElbow: scoreElbow(rightElbow),
+    lowerLimb: Math.max(scoreKnee(leftKnee), scoreKnee(rightKnee)),
+    asymmetry: asymmetry >= 25 ? 90 : asymmetry >= 16 ? 70 : asymmetry >= 8 ? 40 : 10,
+    confidencePenalty: confidence < 0.55 ? 20 : confidence < 0.7 ? 10 : 0
+  };
+
+  const globalScore = clamp(Math.round(
+    scores.neck * 0.18 +
+    scores.trunk * 0.23 +
+    Math.max(scores.leftShoulder, scores.rightShoulder) * 0.18 +
+    Math.max(scores.leftElbow, scores.rightElbow) * 0.12 +
+    scores.lowerLimb * 0.12 +
+    scores.asymmetry * 0.09 +
+    scores.confidencePenalty
+  ));
+
+  return {
+    neckFlexion,
+    trunkFlexion,
+    leftShoulderElevation,
+    rightShoulderElevation,
+    leftElbow,
+    rightElbow,
+    leftKnee,
+    rightKnee,
+    asymmetry,
+    confidence,
+    scores,
+    globalScore
+  };
+}
+
+function recommendation(metrics) {
+  if (!metrics) return "Aucune posture exploitable détectée.";
+
+  const recs = [];
+
+  if (metrics.trunkFlexion > 45) {
+    recs.push("Tronc : rapprocher le textile, régler la hauteur de table, réduire la flexion.");
+  }
+
+  if (metrics.neckFlexion > 20) {
+    recs.push("Cou : relever la zone visuelle, améliorer l’éclairage, éviter la tête projetée.");
+  }
+
+  if (Math.max(metrics.leftShoulderElevation, metrics.rightShoulderElevation) > 60) {
+    recs.push("Épaules : réduire le travail bras élevés, placer outils et matière dans la zone de confort.");
+  }
+
+  if (metrics.asymmetry > 16) {
+    recs.push("Asymétrie : recentrer opérateur, pièce, pédale, aiguille ou table selon le poste.");
+  }
+
+  if (!recs.length) {
+    return "Posture acceptable sur cette frame. Continuer l’analyse sur la durée et la répétitivité.";
+  }
+
+  return recs.join(" ");
+}
+
+function drawOverlay(ctx, landmarks, metrics, width, height) {
+  const p = (point) => ({ x: point.x * width, y: point.y * height });
+
+  CONNECTIONS.forEach(([a, b]) => {
+    if (!visible(landmarks[a]) || !visible(landmarks[b])) return;
+
+    const pa = p(landmarks[a]);
+    const pb = p(landmarks[b]);
+
+    let score = metrics.globalScore;
+
+    if ([11, 12, 13, 14, 15, 16].includes(a) || [11, 12, 13, 14, 15, 16].includes(b)) {
+      score = Math.max(metrics.scores.leftShoulder, metrics.scores.rightShoulder, metrics.scores.leftElbow, metrics.scores.rightElbow);
+    }
+
+    if ([23, 24, 25, 26, 27, 28].includes(a) || [23, 24, 25, 26, 27, 28].includes(b)) {
+      score = metrics.scores.lowerLimb;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(pa.x, pa.y);
+    ctx.lineTo(pb.x, pb.y);
+    ctx.strokeStyle = riskColor(score);
+    ctx.lineWidth = score >= 61 ? 6 : 4;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  });
+
+  landmarks.forEach((lm) => {
+    if (!visible(lm)) return;
+    const point = p(lm);
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = C.accent;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.55)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  const nose = p(landmarks[IDX.nose]);
+  const shoulderMid = p(midpoint(landmarks[IDX.leftShoulder], landmarks[IDX.rightShoulder]));
+  const hipMid = p(midpoint(landmarks[IDX.leftHip], landmarks[IDX.rightHip]));
+
+  drawText(ctx, `Cou ${Math.round(metrics.neckFlexion)}°`, nose.x + 12, nose.y - 12, riskColor(metrics.scores.neck));
+  drawText(ctx, `Tronc ${Math.round(metrics.trunkFlexion)}°`, shoulderMid.x + 12, shoulderMid.y + 12, riskColor(metrics.scores.trunk));
+  drawText(ctx, `Score ${metrics.globalScore}/100`, hipMid.x + 12, hipMid.y + 22, riskColor(metrics.globalScore));
+
+  if (metrics.globalScore >= 81) {
+    ctx.fillStyle = "rgba(255,23,68,.16)";
+    ctx.fillRect(0, 0, width, height);
+  }
+}
+
+function drawText(ctx, text, x, y, color) {
+  ctx.font = "800 14px Inter, Arial";
+  const w = ctx.measureText(text).width + 16;
+
+  ctx.fillStyle = "rgba(8,12,18,.82)";
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+
+  ctx.beginPath();
+  ctx.roundRect(x, y - 21, w, 26, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = color;
+  ctx.fillText(text, x + 8, y - 4);
+}
+
+function exportJson(filename, data) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportCsv(filename, rows) {
+  const headers = ["time", "segment", "risk", "value", "recommendation"];
+  const csv = [
+    headers.join(","),
+    ...rows.map((r) => headers.map((h) => `"${String(r[h] ?? "").replaceAll('"', '""')}"`).join(","))
+  ].join("\n");
+
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export default function VideoTMSUploadAnalyzer() {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const landmarkerRef = useRef(null);
+  const rafRef = useRef(null);
+  const lastVideoTimeRef = useRef(-1);
+  const lastUiUpdateRef = useRef(0);
+  const eventsRef = useRef([]);
+  const samplesRef = useRef([]);
+  const alarmRef = useRef({ audio: null, last: 0 });
+
+  const [ready, setReady] = useState(false);
+  const [videoUrl, setVideoUrl] = useState("");
+  const [status, setStatus] = useState("Chargement du moteur MediaPipe...");
+  const [running, setRunning] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [overlay, setOverlay] = useState(true);
+  const [workstation, setWorkstation] = useState("Coupe textile");
+  const [operator, setOperator] = useState("OP-001");
+
+  const [ui, setUi] = useState({
+    time: 0,
+    score: 0,
+    confidence: 0,
+    metrics: null,
+    events: [],
+    recommendation: "Importe une vidéo terrain puis démarre l’analyse."
+  });
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function init() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm"
+        );
+
+        const pose = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.5,
+          minPosePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5,
+          outputSegmentationMasks: false
+        });
+
+        if (!mounted) return;
+
+        landmarkerRef.current = pose;
+        setReady(true);
+        setStatus("Moteur prêt. Importe une vidéo.");
+      } catch (error) {
+        console.error(error);
+        setStatus("Erreur MediaPipe. Vérifie internet et @mediapipe/tasks-vision.");
+      }
+    }
+
+    init();
+
+    return () => {
+      mounted = false;
+      cancelAnimationFrame(rafRef.current);
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+    };
+  }, []);
+
+  function handleVideoUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+
+    const url = URL.createObjectURL(file);
+    setVideoUrl(url);
+    eventsRef.current = [];
+    samplesRef.current = [];
+    setUi({
+      time: 0,
+      score: 0,
+      confidence: 0,
+      metrics: null,
+      events: [],
+      recommendation: "Vidéo chargée. Clique sur Démarrer analyse."
+    });
+
+    setStatus(`Vidéo importée : ${file.name}`);
+  }
+
+  async function startAnalysis() {
+    const video = videoRef.current;
+    if (!video || !landmarkerRef.current || !videoUrl) return;
+
+    await video.play();
+    setRunning(true);
+    setStatus("Analyse vidéo active");
+    loop();
+  }
+
+  function pauseAnalysis() {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.pause();
+    setRunning(false);
+    setStatus("Analyse en pause");
+    cancelAnimationFrame(rafRef.current);
+  }
+
+  function stopAnalysis() {
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.currentTime = 0;
+    }
+
+    setRunning(false);
+    setStatus("Analyse arrêtée");
+    cancelAnimationFrame(rafRef.current);
+  }
+
+  function loop() {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const pose = landmarkerRef.current;
+
+    if (!video || !canvas || !pose) return;
+
+    if (!video.paused && !video.ended) {
+      if (video.currentTime !== lastVideoTimeRef.current) {
+        lastVideoTimeRef.current = video.currentTime;
+
+        const result = pose.detectForVideo(video, performance.now());
+        processResult(result);
+      }
+
+      rafRef.current = requestAnimationFrame(loop);
+    } else {
+      setRunning(false);
+    }
+  }
+
+  function processResult(result) {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+
+    const width = video.videoWidth || 1280;
+    const height = video.videoHeight || 720;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.clearRect(0, 0, width, height);
+
+    const landmarks = result?.landmarks?.[0];
+
+    if (!landmarks) {
+      if (performance.now() - lastUiUpdateRef.current > 500) {
+        lastUiUpdateRef.current = performance.now();
+        setUi((prev) => ({
+          ...prev,
+          confidence: 0,
+          recommendation: "Aucun corps détecté sur cette frame. Vérifie cadrage, lumière et visibilité du corps."
+        }));
+      }
+      return;
+    }
+
+    const metrics = computeMetrics(landmarks);
+
+    if (!metrics) {
+      setUi((prev) => ({
+        ...prev,
+        recommendation: "Landmarks insuffisants : il faut voir tête, épaules et hanches au minimum."
+      }));
+      return;
+    }
+
+    if (overlay) {
+      drawOverlay(ctx, landmarks, metrics, width, height);
+    }
+
+    const rec = recommendation(metrics);
+    const currentTime = video.currentTime || 0;
+
+    samplesRef.current.push({
+      time: currentTime,
+      score: metrics.globalScore,
+      confidence: metrics.confidence,
+      metrics
+    });
+
+    maybeEvent(currentTime, metrics, rec);
+    maybeAlarm(metrics.globalScore);
+
+    if (performance.now() - lastUiUpdateRef.current > 350) {
+      lastUiUpdateRef.current = performance.now();
+
+      setUi({
+        time: currentTime,
+        score: metrics.globalScore,
+        confidence: metrics.confidence,
+        metrics,
+        events: [...eventsRef.current].slice(-12).reverse(),
+        recommendation: rec
+      });
+    }
+  }
+
+  function maybeEvent(time, metrics, rec) {
+    const dangerous = [];
+
+    if (metrics.trunkFlexion > 60) {
+      dangerous.push(["Tronc", "Critique", Math.round(metrics.trunkFlexion)]);
+    } else if (metrics.trunkFlexion > 45) {
+      dangerous.push(["Tronc", "Élevé", Math.round(metrics.trunkFlexion)]);
+    }
+
+    if (metrics.neckFlexion > 45) {
+      dangerous.push(["Cou", "Critique", Math.round(metrics.neckFlexion)]);
+    } else if (metrics.neckFlexion > 20) {
+      dangerous.push(["Cou", "Élevé", Math.round(metrics.neckFlexion)]);
+    }
+
+    if (metrics.leftShoulderElevation > 90) {
+      dangerous.push(["Épaule gauche", "Critique", Math.round(metrics.leftShoulderElevation)]);
+    }
+
+    if (metrics.rightShoulderElevation > 90) {
+      dangerous.push(["Épaule droite", "Critique", Math.round(metrics.rightShoulderElevation)]);
+    }
+
+    dangerous.forEach(([segment, risk, value]) => {
+      const duplicate = eventsRef.current.some(
+        (e) => e.segment === segment && Math.abs(e.rawTime - time) < 5
+      );
+
+      if (!duplicate) {
+        eventsRef.current.push({
+          id: "EVT-" + Date.now() + "-" + Math.random().toString(16).slice(2),
+          rawTime: time,
+          time: formatTime(time),
+          segment,
+          risk,
+          value,
+          recommendation: rec
+        });
+      }
+    });
+  }
+
+  function maybeAlarm(score) {
+    if (!sound || score < 81) return;
+
+    const now = performance.now();
+    if (now - alarmRef.current.last < 3500) return;
+    alarmRef.current.last = now;
+
+    if (!alarmRef.current.audio) {
+      alarmRef.current.audio = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    const audio = alarmRef.current.audio;
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+
+    osc.type = "square";
+    osc.frequency.value = 850;
+
+    gain.gain.setValueAtTime(0.0001, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.14, audio.currentTime + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.22);
+
+    osc.connect(gain);
+    gain.connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + 0.24);
+  }
+
+  function exportSessionJson() {
+    const session = buildSession();
+    exportJson("ergoai_video_tms_session.json", session);
+  }
+
+  function exportEventsCsv() {
+    exportCsv("ergoai_video_tms_events.csv", eventsRef.current);
+  }
+
+  function capturePng() {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const a = document.createElement("a");
+    a.href = canvas.toDataURL("image/png");
+    a.download = "ergoai_video_tms_overlay.png";
+    a.click();
+  }
+
+  function buildSession() {
+    const samples = samplesRef.current;
+    const scores = samples.map((s) => s.score);
+    const maxRisk = scores.length ? Math.max(...scores) : 0;
+    const avgRisk = scores.length
+      ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
+      : 0;
+
+    return {
+      sessionId: "VIDEO-TMS-" + Date.now(),
+      operatorId: operator,
+      workstation,
+      source: "uploaded_video",
+      duration: videoRef.current?.duration || 0,
+      analyzedSamples: samples.length,
+      averageRisk: avgRisk,
+      maxRisk,
+      alertsCount: eventsRef.current.length,
+      confidenceMean: samples.length
+        ? samples.reduce((a, s) => a + s.confidence, 0) / samples.length
+        : 0,
+      events: eventsRef.current,
+      samples
+    };
+  }
+
+  const segments = useMemo(() => {
+    const s = ui.metrics?.scores || {};
+    return [
+      ["Cou", s.neck],
+      ["Tronc", s.trunk],
+      ["Épaule gauche", s.leftShoulder],
+      ["Épaule droite", s.rightShoulder],
+      ["Coude gauche", s.leftElbow],
+      ["Coude droit", s.rightElbow],
+      ["Membres inférieurs", s.lowerLimb],
+      ["Asymétrie", s.asymmetry]
+    ];
+  }, [ui.metrics]);
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        padding: 22,
+        color: C.text,
+        background:
+          "radial-gradient(circle at top left, rgba(199,255,46,.13), transparent 32%), radial-gradient(circle at top right, rgba(88,230,255,.12), transparent 30%), linear-gradient(135deg,#05070B,#0A1020 50%,#05070B)",
+        fontFamily: "Inter, system-ui, sans-serif"
+      }}
+    >
+      <header
+        style={{
+          border: `1px solid ${C.line}`,
+          borderRadius: 28,
+          padding: 22,
+          background: "rgba(255,255,255,.055)",
+          marginBottom: 18
+        }}
+      >
+        <div style={{ color: C.accent, fontWeight: 950, letterSpacing: 1.5, fontSize: 12 }}>
+          ERGOAI TMS · VIDEO UPLOAD ANALYSIS
+        </div>
+
+        <h1 style={{ margin: "10px 0 0", fontSize: "clamp(32px,4vw,58px)", lineHeight: 1 }}>
+          Upload vidéo terrain + analyse TMS
+        </h1>
+
+        <p style={{ color: C.muted, lineHeight: 1.65, maxWidth: 980 }}>
+          Importe une vidéo de poste SBM : coupe, piquage, repassage, finition, contrôle ou emballage.
+          Le système détecte le corps, calcule les angles, dessine l’overlay et enregistre les événements critiques.
+        </p>
+      </header>
+
+      <section
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0,1.3fr) minmax(360px,.7fr)",
+          gap: 18
+        }}
+      >
+        <div
+          style={{
+            position: "relative",
+            border: `1px solid ${C.line}`,
+            borderRadius: 28,
+            overflow: "hidden",
+            background: "#000",
+            minHeight: 700
+          }}
+        >
+          <video
+            ref={videoRef}
+            src={videoUrl}
+            controls
+            playsInline
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain"
+            }}
+          />
+
+          <canvas
+            ref={canvasRef}
+            style={{
+              position: "absolute",
+              inset: 0,
+              width: "100%",
+              height: "100%",
+              objectFit: "contain",
+              pointerEvents: "none"
+            }}
+          />
+
+          <div
+            style={{
+              position: "absolute",
+              left: 16,
+              bottom: 16,
+              right: 16,
+              border: `1px solid ${C.line}`,
+              borderRadius: 22,
+              padding: 14,
+              background: "rgba(8,12,18,.82)",
+              backdropFilter: "blur(18px)"
+            }}
+          >
+            <strong style={{ color: riskColor(ui.score) }}>
+              {status}
+            </strong>
+
+            <div style={{ color: C.muted, fontSize: 12, marginTop: 5 }}>
+              Temps {formatTime(ui.time)} · Confiance {Math.round(ui.confidence * 100)}%
+            </div>
+          </div>
+        </div>
+
+        <aside
+          style={{
+            border: `1px solid ${C.line}`,
+            borderRadius: 28,
+            padding: 18,
+            background: "rgba(255,255,255,.055)"
+          }}
+        >
+          <label style={label}>Vidéo terrain</label>
+          <input type="file" accept="video/*" onChange={handleVideoUpload} style={input} />
+
+          <label style={label}>Opérateur</label>
+          <input value={operator} onChange={(e) => setOperator(e.target.value)} style={input} />
+
+          <label style={label}>Poste SBM</label>
+          <select value={workstation} onChange={(e) => setWorkstation(e.target.value)} style={input}>
+            <option>Coupe textile</option>
+            <option>Piquage / couture</option>
+            <option>Repassage</option>
+            <option>Finition</option>
+            <option>Contrôle qualité</option>
+            <option>Emballage</option>
+          </select>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 12 }}>
+            <button disabled={!ready || !videoUrl} onClick={startAnalysis} style={button}>Démarrer</button>
+            <button onClick={pauseAnalysis} style={button}>Pause</button>
+            <button onClick={stopAnalysis} style={button}>Stop</button>
+            <button onClick={() => setOverlay((v) => !v)} style={button}>
+              Overlay {overlay ? "ON" : "OFF"}
+            </button>
+            <button onClick={() => setSound((v) => !v)} style={button}>
+              Son {sound ? "ON" : "OFF"}
+            </button>
+            <button onClick={capturePng} style={button}>Screenshot</button>
+            <button onClick={exportSessionJson} style={button}>Export JSON</button>
+            <button onClick={exportEventsCsv} style={button}>Export CSV</button>
+          </div>
+
+          <div
+            style={{
+              marginTop: 18,
+              border: `1px solid ${C.line}`,
+              borderRadius: 20,
+              padding: 14,
+              background: "rgba(255,255,255,.045)"
+            }}
+          >
+            <div style={{ color: C.muted, fontSize: 12, textTransform: "uppercase", letterSpacing: 1 }}>
+              Score global TMS
+            </div>
+
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 8 }}>
+              <strong style={{ color: riskColor(ui.score), fontSize: 58, lineHeight: 1 }}>
+                {ui.score}
+              </strong>
+              <span style={{ color: C.muted }}>/100 · {riskLabel(ui.score)}</span>
+            </div>
+
+            <div style={{ height: 10, borderRadius: 999, background: "rgba(255,255,255,.10)", overflow: "hidden", marginTop: 10 }}>
+              <div style={{ width: `${ui.score}%`, height: "100%", background: riskColor(ui.score) }} />
+            </div>
+          </div>
+
+          <h3>Scores segmentaires</h3>
+
+          <div style={{ display: "grid", gap: 8 }}>
+            {segments.map(([name, value]) => {
+              const score = value || 0;
+              return (
+                <div key={name}>
+                  <div style={{ display: "flex", justifyContent: "space-between", color: C.muted, fontSize: 12 }}>
+                    <span>{name}</span>
+                    <strong style={{ color: riskColor(score) }}>{Math.round(score)}/100</strong>
+                  </div>
+                  <div style={{ height: 7, borderRadius: 999, background: "rgba(255,255,255,.10)", overflow: "hidden", marginTop: 4 }}>
+                    <div style={{ width: `${score}%`, height: "100%", background: riskColor(score) }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <h3>Recommandation active</h3>
+          <p style={{ color: C.muted, lineHeight: 1.55 }}>{ui.recommendation}</p>
+        </aside>
+      </section>
+
+      <section
+        style={{
+          marginTop: 18,
+          border: `1px solid ${C.line}`,
+          borderRadius: 28,
+          padding: 18,
+          background: "rgba(255,255,255,.055)"
+        }}
+      >
+        <h2 style={{ marginTop: 0 }}>Timeline événements critiques</h2>
+
+        <div style={{ display: "grid", gap: 10 }}>
+          {ui.events.length ? ui.events.map((e) => (
+            <div
+              key={e.id}
+              style={{
+                border: `1px solid ${C.line}`,
+                borderRadius: 18,
+                padding: 12,
+                background: "rgba(255,255,255,.045)"
+              }}
+            >
+              <strong>{e.time} · {e.segment} · {e.risk} · {e.value}°</strong>
+              <div style={{ color: C.muted, fontSize: 13, marginTop: 5 }}>
+                {e.recommendation}
+              </div>
+            </div>
+          )) : (
+            <div style={{ color: C.muted }}>Aucun événement critique pour le moment.</div>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+const label = {
+  display: "block",
+  color: C.muted,
+  fontSize: 11,
+  textTransform: "uppercase",
+  letterSpacing: 0.8,
+  marginTop: 12,
+  marginBottom: 5
+};
+
+const input = {
+  width: "100%",
+  border: `1px solid ${C.line}`,
+  borderRadius: 14,
+  background: "rgba(255,255,255,.06)",
+  color: C.text,
+  padding: "10px 11px",
+  fontWeight: 800
+};
+
+const button = {
+  border: "1px solid rgba(199,255,46,.45)",
+  borderRadius: 14,
+  background: "rgba(199,255,46,.12)",
+  color: C.text,
+  padding: "10px 11px",
+  fontWeight: 900,
+  cursor: "pointer"
+};

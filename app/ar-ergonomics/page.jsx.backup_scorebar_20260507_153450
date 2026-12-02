@@ -1,0 +1,114 @@
+﻿"use client";
+
+import dynamic from "next/dynamic";
+
+const MediaPipeScientificMotionEngine = dynamic(
+  () => import("../../src/modules/video-tms/MediaPipeScientificMotionEngine"),
+  {
+    ssr: false,
+    loading: () => (
+      <main
+        style={{
+          minHeight: "60vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#05070B",
+          color: "#EEF5FF",
+          fontFamily: "Inter, system-ui, sans-serif",
+          borderRadius: 24,
+          border: "1px solid rgba(180,210,255,.18)",
+        }}
+      >
+        Chargement de l’analyse caméra 2D...
+      </main>
+    ),
+  }
+);
+
+export default function ARErgonomicsPage() {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 10% 0%, rgba(69,231,255,.16), transparent 32%), radial-gradient(circle at 90% 0%, rgba(168,139,255,.16), transparent 32%), #05070B",
+        padding: 24,
+        color: "#EEF5FF",
+        fontFamily: "Inter, system-ui, sans-serif",
+      }}
+    >
+      <div style={{ maxWidth: 1540, margin: "0 auto", display: "grid", gap: 18 }}>
+        <section
+          style={{
+            border: "1px solid rgba(180,210,255,.18)",
+            borderRadius: 28,
+            padding: 20,
+            background:
+              "linear-gradient(145deg, rgba(13,22,38,.96), rgba(7,11,20,.92))",
+            boxShadow: "0 24px 80px rgba(0,0,0,.35)",
+          }}
+        >
+          <div
+            style={{
+              color: "#45E7FF",
+              fontWeight: 950,
+              fontSize: 12,
+              textTransform: "uppercase",
+              letterSpacing: 1.1,
+            }}
+          >
+            AR Ergonomics multi-input · mode sécurisé
+          </div>
+
+          <h1
+            style={{
+              margin: "8px 0 8px",
+              fontSize: "clamp(30px, 4.4vw, 58px)",
+              lineHeight: 0.95,
+              letterSpacing: -1.8,
+            }}
+          >
+            Analyse ergonomique caméra active
+          </h1>
+
+          <p style={{ color: "#9AAECC", lineHeight: 1.65, margin: 0 }}>
+            WebGL est refusé par le navigateur/GPU, donc la 3D AR est désactivée.
+            La page utilise maintenant le mode robuste 2D : caméra, squelette MediaPipe,
+            segments corporels, angles, inclinaisons, score TMS, P90, exposition et exports.
+          </p>
+
+          <div
+            style={{
+              marginTop: 14,
+              display: "grid",
+              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+              gap: 10,
+            }}
+          >
+            {[
+              ["WebGL", "désactivé"],
+              ["MediaPipe", "local"],
+              ["Analyse", "2D active"],
+              ["Exports", "PDF · Excel · JSON"],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                style={{
+                  border: "1px solid rgba(180,210,255,.18)",
+                  borderRadius: 16,
+                  padding: 12,
+                  background: "rgba(255,255,255,.04)",
+                }}
+              >
+                <div style={{ color: "#9AAECC", fontSize: 12 }}>{label}</div>
+                <strong>{value}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <MediaPipeScientificMotionEngine />
+      </div>
+    </main>
+  );
+}

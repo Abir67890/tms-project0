@@ -1,0 +1,38 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+const QualityErgonomicsUnifiedStrategicCockpit = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QualityErgonomicsUnifiedStrategicCockpit"),
+  {
+    ssr: false,
+    loading: () => (
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#F6F8FB",
+          color: "#111827",
+          fontFamily: "Inter, system-ui, Segoe UI, Arial, sans-serif",
+        }}
+      >
+        Chargement du QEI Strategic Cockpit...
+      </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at 8% 0%, rgba(37,99,235,.10), transparent 30%), radial-gradient(circle at 92% 8%, rgba(5,150,105,.08), transparent 28%), linear-gradient(135deg, #F6F8FB 0%, #EEF3F8 48%, #F8FAFC 100%)",
+      }}
+    >
+      <QualityErgonomicsUnifiedStrategicCockpit />
+    </main>
+  );
+}

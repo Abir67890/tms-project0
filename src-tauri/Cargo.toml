@@ -1,0 +1,22 @@
+[package]
+name = "ergoai_tms_desktop"
+version = "1.0.0"
+description = "ErgoAI TMS Desktop"
+authors = ["OpenAI Codex"]
+edition = "2021"
+
+[lib]
+name = "ergoai_tms_desktop_lib"
+crate-type = ["cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+argon2 = "0.5"
+chrono = { version = "0.4", features = ["clock", "serde"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+uuid = { version = "1", features = ["serde", "v4"] }

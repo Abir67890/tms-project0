@@ -1,0 +1,31 @@
+﻿import ActiveSensorsEngine from "../../src/modules/active-sensors/ActiveSensorsEngine";
+"use client";
+
+export default function TMSMultiSourceEnvironmentPage() {
+  return (
+<>
+  <div data-active-sensors-injected-multisource>
+    <ActiveSensorsEngine variant="multisource" />
+  </div>
+    <main
+      style={{
+        minHeight: "100vh",
+        background: "#05070B"
+      }}
+    >
+      <iframe
+        title="ErgoAI TMS Multi-source Environment Analyzer"
+        src="/tms-multisource-env.html"
+        allow="camera; microphone; accelerometer; gyroscope; xr-spatial-tracking"
+        style={{
+          width: "100%",
+          height: "100vh",
+          border: 0,
+          display: "block"
+        }}
+      />
+    </main>
+    </>
+);
+}
+

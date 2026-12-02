@@ -1,0 +1,5 @@
+﻿import WebARExternalDevicesHub from "../../src/modules/webar/WebARExternalDevicesHub";
+
+export default function WebARDevicesPage() {
+  return <WebARExternalDevicesHub />;
+}

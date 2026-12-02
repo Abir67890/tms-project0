@@ -1,0 +1,1303 @@
+﻿"use client";
+
+import React, { useMemo, useRef, useState } from "react";
+
+const LANGS = {
+  fr: "FR",
+  ar: "AR",
+  tn: "TN",
+  en: "EN",
+};
+
+const DIMENSIONS = [
+  "Symptômes TMS",
+  "Exposition biomécanique",
+  "Prescrit/Réel",
+  "Organisation",
+  "RPS",
+  "Ambiances physiques",
+  "Fatigue",
+  "Prévention",
+  "Qualité",
+  "HSE",
+  "Questions ouvertes",
+];
+
+const QUESTIONS = [
+  {
+    id: "sym_neck",
+    dim: "Symptômes TMS",
+    source: "opérateur",
+    type: "score",
+    fr: "Douleurs cervicales au cours des 7 derniers jours.",
+    ar: "هل شعرت بألم في الرقبة خلال آخر 7 أيام؟",
+    tn: "حسّيت بوجيعة في الرقبة في آخر 7 أيام؟",
+    en: "Neck pain during the last 7 days.",
+  },
+  {
+    id: "sym_shoulder",
+    dim: "Symptômes TMS",
+    source: "opérateur",
+    type: "score",
+    fr: "Douleurs aux épaules au cours des 7 derniers jours.",
+    ar: "هل شعرت بألم في الكتفين خلال آخر 7 أيام؟",
+    tn: "كتافك وجعوك في آخر 7 أيام؟",
+    en: "Shoulder pain during the last 7 days.",
+  },
+  {
+    id: "sym_wrist",
+    dim: "Symptômes TMS",
+    source: "opérateur",
+    type: "score",
+    fr: "Douleurs poignets, mains ou doigts.",
+    ar: "هل توجد آلام في المعصم أو اليد أو الأصابع؟",
+    tn: "عندك وجيعة في المعصم، اليد ولا الصوابع؟",
+    en: "Pain in wrists, hands or fingers.",
+  },
+  {
+    id: "sym_numbness",
+    dim: "Symptômes TMS",
+    source: "opérateur",
+    type: "score",
+    fr: "Fourmillements, engourdissements ou perte de force dans la main.",
+    ar: "هل تشعر بتنميل أو فقدان قوة في اليد؟",
+    tn: "تحس بتنميل ولا نقص قوة في يدك؟",
+    en: "Tingling, numbness or loss of hand strength.",
+  },
+  {
+    id: "sym_back",
+    dim: "Symptômes TMS",
+    source: "opérateur",
+    type: "score",
+    fr: "Douleurs lombaires au cours des 7 derniers jours.",
+    ar: "هل شعرت بألم أسفل الظهر خلال آخر 7 أيام؟",
+    tn: "حسّيت بوجيعة في أسفل الظهر في آخر 7 أيام؟",
+    en: "Lower back pain during the last 7 days.",
+  },
+
+  {
+    id: "bio_trunk",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Tronc souvent penché vers l’avant pendant le travail.",
+    ar: "الجذع يكون غالبًا منحنياً إلى الأمام أثناء العمل.",
+    tn: "بدنك غالبًا يولي مايل لقدّام وقت الخدمة.",
+    en: "Trunk often bent forward during work.",
+  },
+  {
+    id: "bio_neck",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Cou souvent fléchi ou tourné pour contrôler la précision.",
+    ar: "الرقبة غالبًا منحنية أو ملتوية لمراقبة الدقة.",
+    tn: "رقبتك برشة مرات مطوية ولا دايرة باش تراقب الدقة.",
+    en: "Neck often bent or rotated for precision control.",
+  },
+  {
+    id: "bio_shoulder",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Épaules souvent élevées ou bras éloignés du corps.",
+    ar: "الكتفان غالبًا مرفوعان أو الذراعان بعيدتان عن الجسم.",
+    tn: "كتافك يطلعوا ولا يديك تبعد على بدنك وقت الخدمة.",
+    en: "Shoulders often raised or arms away from the body.",
+  },
+  {
+    id: "bio_wrist",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Poignets souvent pliés, déviés ou en torsion.",
+    ar: "المعصمان غالبًا مثنيان أو منحرفان أو ملتويان.",
+    tn: "معصمك برشة مرات يتلوى ولا يخرج على الوضعية العادية.",
+    en: "Wrists often bent, deviated or twisted.",
+  },
+  {
+    id: "bio_repeat",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Gestes répétitifs avec mains ou doigts.",
+    ar: "حركات متكررة باليدين أو الأصابع.",
+    tn: "حركات تتعاود برشة باليدين ولا الصوابع.",
+    en: "Repetitive hand or finger movements.",
+  },
+  {
+    id: "bio_heavy_fabric",
+    dim: "Exposition biomécanique",
+    source: "observation",
+    type: "score",
+    fr: "Manipulation fréquente de tissus lourds ou volumineux.",
+    ar: "تداول متكرر لأقمشة ثقيلة أو كبيرة الحجم.",
+    tn: "تخدم برشة بقماش ثقيل ولا كبير.",
+    en: "Frequent handling of heavy or bulky fabrics.",
+  },
+
+  {
+    id: "gap_standard",
+    dim: "Prescrit/Réel",
+    source: "fiche opération",
+    type: "score",
+    fr: "Le travail réel correspond à la fiche d’opération prescrite.",
+    ar: "هل العمل الحقيقي مطابق لبطاقة العملية المحددة؟",
+    tn: "الخدمة الحقيقية كيف كيف مع fiche متاع العملية؟",
+    en: "Real work matches the prescribed operation sheet.",
+    reverse: true,
+  },
+  {
+    id: "gap_hidden",
+    dim: "Prescrit/Réel",
+    source: "observation",
+    type: "score",
+    fr: "Ajustements non prévus fréquents.",
+    ar: "تعديلات غير مبرمجة تحدث بشكل متكرر.",
+    tn: "تبديلات موش مكتوبة تصير برشة.",
+    en: "Frequent unplanned adjustments.",
+  },
+  {
+    id: "gap_dimensions",
+    dim: "Prescrit/Réel",
+    source: "observation",
+    type: "score",
+    fr: "Dimensions variables modifiant fortement la méthode de travail.",
+    ar: "الأبعاد المتغيرة تغيّر طريقة العمل بشكل كبير.",
+    tn: "المقاسات تتبدل وتبدل معاها طريقة الخدمة.",
+    en: "Variable dimensions strongly change the work method.",
+  },
+  {
+    id: "gap_cadence",
+    dim: "Prescrit/Réel",
+    source: "vidéo",
+    type: "score",
+    fr: "Cadence réelle supérieure à la cadence prescrite.",
+    ar: "الإيقاع الحقيقي أسرع من الإيقاع المحدد.",
+    tn: "الرتم الحقيقي أسرع من الرتم المكتوب.",
+    en: "Actual pace is higher than prescribed pace.",
+  },
+
+  {
+    id: "org_volume",
+    dim: "Organisation",
+    source: "opérateur",
+    type: "score",
+    fr: "Volume de production compatible avec le temps disponible.",
+    ar: "هل حجم الإنتاج مناسب للوقت المتاح؟",
+    tn: "كمية الخدمة مناسبة للوقت الموجود؟",
+    en: "Production volume is compatible with available time.",
+    reverse: true,
+  },
+  {
+    id: "org_rotation",
+    dim: "Organisation",
+    source: "opérateur",
+    type: "score",
+    fr: "Rotations de poste suffisantes.",
+    ar: "هل توجد دورات كافية بين المناصب؟",
+    tn: "فما تبديل postes كفاية؟",
+    en: "Job rotation is sufficient.",
+    reverse: true,
+  },
+  {
+    id: "org_space",
+    dim: "Organisation",
+    source: "observation",
+    type: "score",
+    fr: "Espace insuffisant pour manipuler les grandes pièces textiles.",
+    ar: "المساحة غير كافية للتعامل مع القطع النسيجية الكبيرة.",
+    tn: "البلاصة موش كافية باش تخدم بالقماش الكبير.",
+    en: "Insufficient space to handle large textile pieces.",
+  },
+
+  {
+    id: "rps_fast",
+    dim: "RPS",
+    source: "opérateur",
+    type: "score",
+    fr: "Devoir travailler très vite.",
+    ar: "ضرورة العمل بسرعة كبيرة.",
+    tn: "لازم تخدم بسرعة برشة.",
+    en: "Having to work very fast.",
+  },
+  {
+    id: "rps_contradictory",
+    dim: "RPS",
+    source: "opérateur",
+    type: "score",
+    fr: "Demandes contradictoires.",
+    ar: "طلبات متناقضة.",
+    tn: "طلبات متناقضة.",
+    en: "Contradictory demands.",
+  },
+  {
+    id: "rps_support",
+    dim: "RPS",
+    source: "opérateur",
+    type: "score",
+    fr: "Soutien suffisant du responsable.",
+    ar: "دعم كافٍ من المسؤول.",
+    tn: "المسؤول يعاونك كفاية.",
+    en: "Sufficient supervisor support.",
+    reverse: true,
+  },
+
+  {
+    id: "env_light",
+    dim: "Ambiances physiques",
+    source: "mesure environnementale",
+    type: "score",
+    fr: "Éclairage suffisant pour les tâches de précision.",
+    ar: "الإضاءة كافية للمهام الدقيقة.",
+    tn: "الضو كافي للخدمة الدقيقة؟",
+    en: "Lighting is sufficient for precision tasks.",
+    reverse: true,
+  },
+  {
+    id: "env_shadow",
+    dim: "Ambiances physiques",
+    source: "observation",
+    type: "score",
+    fr: "Zones d’ombre gênantes sur le plan de travail.",
+    ar: "وجود مناطق ظل مزعجة على سطح العمل.",
+    tn: "فما ظلال تقلقك فوق بلاصة الخدمة.",
+    en: "Disturbing shadow areas on the work surface.",
+  },
+  {
+    id: "env_temp",
+    dim: "Ambiances physiques",
+    source: "mesure environnementale",
+    type: "score",
+    fr: "Température inconfortable pendant le travail.",
+    ar: "درجة الحرارة غير مريحة أثناء العمل.",
+    tn: "السخانة ولا البرد يقلقوك وقت الخدمة.",
+    en: "Uncomfortable temperature during work.",
+  },
+  {
+    id: "env_dust",
+    dim: "Ambiances physiques",
+    source: "opérateur",
+    type: "score",
+    fr: "Poussière textile ou fibres provoquant gêne respiratoire.",
+    ar: "غبار النسيج أو الألياف يسببان إزعاجًا تنفسيًا.",
+    tn: "غبرة القماش ولا الفيبر يضايقك في النفس.",
+    en: "Textile dust or fibers cause respiratory discomfort.",
+  },
+
+  {
+    id: "fatigue_posture",
+    dim: "Fatigue",
+    source: "observation",
+    type: "score",
+    fr: "Posture se dégradant en fin de poste.",
+    ar: "الوضعية تتدهور في نهاية الحصة.",
+    tn: "وقفتك/قعدتك تولي أخيب في آخر النهار.",
+    en: "Posture deteriorates at the end of the shift.",
+  },
+  {
+    id: "fatigue_precision",
+    dim: "Fatigue",
+    source: "opérateur",
+    type: "score",
+    fr: "Perte de précision en fin de poste.",
+    ar: "نقص في الدقة في نهاية الحصة.",
+    tn: "الدقة تنقص في آخر النهار.",
+    en: "Loss of precision at the end of the shift.",
+  },
+  {
+    id: "fatigue_error",
+    dim: "Fatigue",
+    source: "opérateur",
+    type: "score",
+    fr: "Fatigue augmentant le risque d’erreur ou de retouche.",
+    ar: "التعب يزيد خطر الخطأ أو إعادة العمل.",
+    tn: "التعب يزيد الغلط والرتوش.",
+    en: "Fatigue increases the risk of error or rework.",
+  },
+
+  {
+    id: "quality_defects",
+    dim: "Qualité",
+    source: "qualité",
+    type: "score",
+    fr: "Défauts qualité fréquents liés à la fatigue ou à la posture.",
+    ar: "عيوب الجودة متكررة ومرتبطة بالتعب أو الوضعية.",
+    tn: "العيوب تتعاود وتنجم تكون من التعب ولا الوقفة.",
+    en: "Frequent quality defects linked to fatigue or posture.",
+  },
+  {
+    id: "quality_rework",
+    dim: "Qualité",
+    source: "qualité",
+    type: "score",
+    fr: "Retouches augmentant la charge de travail réelle.",
+    ar: "إعادة العمل تزيد العبء الحقيقي.",
+    tn: "الرتوش تزيد الحمل الحقيقي متاع الخدمة.",
+    en: "Rework increases the real workload.",
+  },
+  {
+    id: "quality_qrqc",
+    dim: "Qualité",
+    source: "qualité",
+    type: "score",
+    fr: "Les causes des défauts sont analysées avec une logique QRQC / 5M.",
+    ar: "يتم تحليل أسباب العيوب بمنهج QRQC / 5M.",
+    tn: "أسباب العيوب تتحلل بطريقة QRQC / 5M.",
+    en: "Defect causes are analyzed using QRQC / 5M logic.",
+    reverse: true,
+  },
+
+  {
+    id: "hse_epi",
+    dim: "HSE",
+    source: "audit HSE",
+    type: "score",
+    fr: "EPI adaptés disponibles, utilisés et entretenus.",
+    ar: "معدات الوقاية الفردية متوفرة ومستخدمة ومصانة.",
+    tn: "EPI موجودة، مستعملة ومصانة.",
+    en: "Appropriate PPE is available, used and maintained.",
+    reverse: true,
+  },
+  {
+    id: "hse_walkways",
+    dim: "HSE",
+    source: "audit HSE",
+    type: "score",
+    fr: "Allées de circulation dégagées et sécurisées.",
+    ar: "ممرات الحركة واضحة وآمنة.",
+    tn: "الممرات محلولة وآمنة.",
+    en: "Walkways are clear and safe.",
+    reverse: true,
+  },
+  {
+    id: "hse_nearmiss",
+    dim: "HSE",
+    source: "audit HSE",
+    type: "score",
+    fr: "Les presque accidents sont signalés et traités.",
+    ar: "يتم الإبلاغ عن الحوادث الوشيكة ومعالجتها.",
+    tn: "presque accidents يتقالوا ويتصلحوا.",
+    en: "Near misses are reported and addressed.",
+    reverse: true,
+  },
+
+  {
+    id: "prev_height",
+    dim: "Prévention",
+    source: "interprétation ergonomique",
+    type: "score",
+    fr: "Adapter la hauteur du poste réduirait les douleurs.",
+    ar: "تعديل ارتفاع محطة العمل يمكن أن يقلل الألم.",
+    tn: "تعديل علوّ البلاصة ينقص الوجيعة.",
+    en: "Adjusting workstation height would reduce pain.",
+  },
+  {
+    id: "prev_handling",
+    dim: "Prévention",
+    source: "interprétation ergonomique",
+    type: "score",
+    fr: "Une aide à la manipulation des grandes pièces serait utile.",
+    ar: "وسيلة مساعدة للتعامل مع القطع الكبيرة ستكون مفيدة.",
+    tn: "معاونة في القماش الكبير تنفع.",
+    en: "Assistance for handling large pieces would be useful.",
+  },
+  {
+    id: "prev_rotation",
+    dim: "Prévention",
+    source: "interprétation ergonomique",
+    type: "score",
+    fr: "Une rotation de poste mieux conçue réduirait la fatigue.",
+    ar: "تدوير أفضل للمناصب يقلل التعب.",
+    tn: "rotation أحسن تنقص التعب.",
+    en: "Better job rotation would reduce fatigue.",
+  },
+
+  {
+    id: "open_painful_task",
+    dim: "Questions ouvertes",
+    source: "opérateur",
+    type: "text",
+    fr: "Quelle tâche semble la plus pénible physiquement et pourquoi ?",
+    ar: "ما هي المهمة الأكثر إرهاقًا جسديًا ولماذا؟",
+    tn: "شنية أكثر خدمة تتعبك بدنيًا وعلاش؟",
+    en: "Which task is the most physically demanding and why?",
+  },
+  {
+    id: "open_fatigue_moment",
+    dim: "Questions ouvertes",
+    source: "opérateur",
+    type: "text",
+    fr: "À quel moment de la journée ressentez-vous le plus de fatigue ?",
+    ar: "في أي وقت من اليوم تشعر بأكبر قدر من التعب؟",
+    tn: "وقتاش في النهار تحس بالتعب أكثر؟",
+    en: "At what time of day do you feel the most fatigue?",
+  },
+  {
+    id: "open_gap",
+    dim: "Questions ouvertes",
+    source: "opérateur",
+    type: "text",
+    fr: "Quelle différence voyez-vous entre fiche d’opération et travail réel ?",
+    ar: "ما الفرق الذي تراه بين بطاقة العملية والعمل الحقيقي؟",
+    tn: "شنية الفرق بين fiche operation والخدمة الحقيقية؟",
+    en: "What difference do you see between the operation sheet and real work?",
+  },
+];
+
+function clamp(n, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(n) || 0));
+}
+
+function riskColor(score) {
+  const s = clamp(score);
+  if (s >= 75) return "#ef4444";
+  if (s >= 55) return "#f59e0b";
+  if (s >= 35) return "#eab308";
+  return "#22c55e";
+}
+
+function riskLabel(score) {
+  const s = clamp(score);
+  if (s >= 75) return "Critique";
+  if (s >= 55) return "Élevé";
+  if (s >= 35) return "Modéré";
+  return "Faible";
+}
+
+function normalizeScore(q, raw) {
+  const v = Number(raw || 0);
+  const base = q.reverse ? 5 - v : v;
+  return clamp((base / 5) * 100);
+}
+
+function downloadText(filename, text, type = "text/plain;charset=utf-8") {
+  if (typeof window === "undefined") return;
+  const blob = new Blob([text], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function Kpi({ label, value, note, hero }) {
+  return (
+    <div className={hero ? "mq-kpi hero" : "mq-kpi"}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      <small>{note}</small>
+    </div>
+  );
+}
+
+function Bar({ label, value }) {
+  const v = clamp(value);
+  return (
+    <div className="mq-bar">
+      <span>{label}</span>
+      <div><i style={{ width: `${v}%`, background: riskColor(v) }} /></div>
+      <b>{Math.round(v)}%</b>
+    </div>
+  );
+}
+
+function DataMartSchema() {
+  return (
+    <svg className="mq-svg" viewBox="0 0 980 560">
+      <rect width="980" height="560" rx="30" fill="#f8fafc" />
+      <text x="330" y="46" fontSize="25" fontWeight="900" fill="#111827">Schéma Data Mart Power BI · Modèle en étoile</text>
+
+      <rect x="350" y="210" width="280" height="130" rx="28" fill="#111827" />
+      <text x="490" y="258" textAnchor="middle" fontSize="18" fontWeight="900" fill="#ffffff">fact_questionnaire_tms</text>
+      <text x="490" y="286" textAnchor="middle" fontSize="12" fill="#d1d5db">response_id · operator_id · station_id</text>
+      <text x="490" y="310" textAnchor="middle" fontSize="12" fill="#d1d5db">score · dimension · source · language</text>
+
+      {[
+        ["dim_operator", 80, 95],
+        ["dim_station", 685, 95],
+        ["dim_site", 80, 365],
+        ["dim_date", 685, 365],
+        ["fact_video_analysis", 350, 60],
+        ["fact_prescrit_reel", 350, 395],
+      ].map(([label, x, y]) => (
+        <g key={label}>
+          <rect x={x} y={y} width="220" height="78" rx="22" fill="#ffffff" stroke="#94a3b8" strokeWidth="2" />
+          <text x={x + 110} y={y + 35} textAnchor="middle" fontSize="15" fontWeight="900" fill="#111827">{label}</text>
+          <text x={x + 110} y={y + 58} textAnchor="middle" fontSize="11" fill="#64748b">dimension / table BI</text>
+          <path d={`M${x + 110} ${y + 78} C 420 230, 440 260, 490 275`} stroke="#64748b" strokeWidth="2" fill="none" strokeDasharray="6 6" />
+        </g>
+      ))}
+
+      <text x="330" y="520" fontSize="14" fontWeight="800" fill="#475569">
+        Lecture direction : site → atelier → station → opérateur → dimension → score → action.
+      </text>
+    </svg>
+  );
+}
+
+function BodySchema({ scores }) {
+  const neck = scores["Symptômes TMS"] || 0;
+  const shoulder = Math.max(scores["Exposition biomécanique"] || 0, scores["Fatigue"] || 0);
+  const back = Math.max(scores["Exposition biomécanique"] || 0, scores["Organisation"] || 0);
+  const wrist = Math.max(scores["Symptômes TMS"] || 0, scores["Qualité"] || 0);
+  const global = Math.max(neck, shoulder, back, wrist);
+
+  return (
+    <svg className="mq-body" viewBox="0 0 360 460">
+      <rect width="360" height="460" rx="28" fill="#f8fafc" />
+      <text x="180" y="36" textAnchor="middle" fontSize="18" fontWeight="900" fill="#111827">Carte corporelle TMS</text>
+
+      <circle cx="180" cy="82" r="34" fill="#e5e7eb" stroke="#111827" />
+      <rect x="145" y="118" width="70" height="34" rx="17" fill={riskColor(neck)} opacity="0.75" stroke="#111827" />
+      <rect x="125" y="154" width="110" height="135" rx="45" fill={riskColor(back)} opacity="0.65" stroke="#111827" />
+      <rect x="72" y="160" width="62" height="150" rx="28" fill={riskColor(shoulder)} opacity="0.65" stroke="#111827" />
+      <rect x="226" y="160" width="62" height="150" rx="28" fill={riskColor(shoulder)} opacity="0.65" stroke="#111827" />
+      <rect x="78" y="300" width="56" height="46" rx="20" fill={riskColor(wrist)} opacity="0.75" stroke="#111827" />
+      <rect x="226" y="300" width="56" height="46" rx="20" fill={riskColor(wrist)} opacity="0.75" stroke="#111827" />
+      <rect x="140" y="294" width="48" height="118" rx="22" fill={riskColor(global * 0.6)} opacity="0.55" stroke="#111827" />
+      <rect x="192" y="294" width="48" height="118" rx="22" fill={riskColor(global * 0.6)} opacity="0.55" stroke="#111827" />
+
+      <text x="28" y="435" fontSize="12" fontWeight="800" fill="#475569">Rouge = exposition / symptôme élevé</text>
+    </svg>
+  );
+}
+
+function Radar({ scores }) {
+  const entries = DIMENSIONS.filter((d) => d !== "Questions ouvertes").map((d) => [d, scores[d] || 0]);
+  const size = 360;
+  const cx = 180;
+  const cy = 180;
+  const r = 120;
+  const points = entries.map(([label, value], i) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / entries.length;
+    const rr = r * clamp(value) / 100;
+    return {
+      label,
+      value,
+      x: cx + Math.cos(a) * rr,
+      y: cy + Math.sin(a) * rr,
+      lx: cx + Math.cos(a) * (r + 34),
+      ly: cy + Math.sin(a) * (r + 34),
+    };
+  });
+
+  return (
+    <svg className="mq-radar" viewBox={`0 0 ${size} ${size}`}>
+      <rect width={size} height={size} rx="28" fill="#f8fafc" />
+      {[0.25, 0.5, 0.75, 1].map((s) => (
+        <circle key={s} cx={cx} cy={cy} r={r * s} fill="none" stroke="#cbd5e1" />
+      ))}
+      {points.map((p) => (
+        <line key={p.label} x1={cx} y1={cy} x2={p.lx} y2={p.ly} stroke="#cbd5e1" />
+      ))}
+      <polygon points={points.map((p) => `${p.x},${p.y}`).join(" ")} fill="#ef4444" opacity="0.22" stroke="#ef4444" strokeWidth="3" />
+      {points.map((p) => (
+        <g key={p.label}>
+          <circle cx={p.x} cy={p.y} r="4" fill="#111827" />
+          <text x={p.lx - 22} y={p.ly} fontSize="9" fontWeight="800" fill="#111827">{p.label.slice(0, 12)}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+function RiskMatrix({ score }) {
+  const severity = Math.max(1, Math.min(5, Math.ceil(score / 20)));
+  const frequency = Math.max(1, Math.min(5, Math.ceil((score + 10) / 22)));
+  return (
+    <div className="mq-matrix-wrap">
+      <div className="mq-matrix">
+        {[5, 4, 3, 2, 1].map((g) =>
+          [1, 2, 3, 4, 5].map((f) => {
+            const v = g * f * 4;
+            const active = g === severity && f === frequency;
+            return (
+              <div className={active ? "mq-cell active" : "mq-cell"} key={`${g}-${f}`} style={{ background: riskColor(v) }}>
+                {active ? "●" : ""}
+              </div>
+            );
+          })
+        )}
+      </div>
+      <p>Gravité {severity}/5 · Fréquence {frequency}/5</p>
+    </div>
+  );
+}
+
+function PhotoEvidenceModule({ photos, setPhotos }) {
+  const inputRef = useRef(null);
+
+  const addFiles = (files) => {
+    const list = Array.from(files || []);
+    const mapped = list.map((file) => ({
+      id: `${file.name}-${Date.now()}-${Math.random()}`,
+      name: file.name,
+      url: URL.createObjectURL(file),
+      note: "",
+      tag: "preuve terrain",
+    }));
+    setPhotos((prev) => [...prev, ...mapped]);
+  };
+
+  const updateNote = (id, note) => {
+    setPhotos((prev) => prev.map((p) => p.id === id ? { ...p, note } : p));
+  };
+
+  const removePhoto = (id) => {
+    setPhotos((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  return (
+    <div className="mq-photo-module">
+      <div className="mq-photo-head">
+        <div>
+          <h3>Module photos · preuves terrain</h3>
+          <p>Ajoute des photos du poste, de la posture, de l’outil, de l’ambiance ou du défaut qualité.</p>
+        </div>
+        <button type="button" onClick={() => inputRef.current?.click()}>Ajouter photos</button>
+        <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => addFiles(e.target.files)} />
+      </div>
+
+      <div className="mq-photo-grid">
+        {photos.length ? photos.map((p) => (
+          <div className="mq-photo-card" key={p.id}>
+            <img src={p.url} alt={p.name} />
+            <b>{p.name}</b>
+            <textarea value={p.note} onChange={(e) => updateNote(p.id, e.target.value)} placeholder="Observation, risque, action..." />
+            <button type="button" onClick={() => removePhoto(p.id)}>Supprimer</button>
+          </div>
+        )) : (
+          <div className="mq-photo-empty">
+            Aucune photo. Ajoute des preuves : posture, table, éclairage, outil, défaut qualité, zone de circulation.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function MultilingualQuestionnaireVisualReportSBM() {
+  const [lang, setLang] = useState("fr");
+  const [filterDim, setFilterDim] = useState("Toutes");
+  const [query, setQuery] = useState("");
+  const [answers, setAnswers] = useState({});
+  const [comments, setComments] = useState({});
+  const [photos, setPhotos] = useState([]);
+
+  const answered = QUESTIONS.filter((q) => q.type === "score" ? Number(answers[q.id] || 0) > 0 : String(answers[q.id] || "").trim()).length;
+  const scoreQuestions = QUESTIONS.filter((q) => q.type === "score");
+
+  const dimensionScores = useMemo(() => {
+    const result = {};
+    for (const dim of DIMENSIONS) {
+      const qs = scoreQuestions.filter((q) => q.dim === dim);
+      if (!qs.length) {
+        result[dim] = 0;
+        continue;
+      }
+      const values = qs.map((q) => normalizeScore(q, answers[q.id]));
+      result[dim] = values.reduce((s, v) => s + v, 0) / values.length;
+    }
+    return result;
+  }, [answers]);
+
+  const globalScore = useMemo(() => {
+    const dims = Object.entries(dimensionScores).filter(([d]) => d !== "Questions ouvertes");
+    if (!dims.length) return 0;
+    return dims.reduce((s, [, v]) => s + v, 0) / dims.length;
+  }, [dimensionScores]);
+
+  const criticalCount = scoreQuestions.filter((q) => normalizeScore(q, answers[q.id]) >= 75).length;
+
+  const visibleQuestions = QUESTIONS.filter((q) => {
+    const byDim = filterDim === "Toutes" || q.dim === filterDim;
+    const text = `${q.fr} ${q.ar} ${q.tn} ${q.en} ${q.dim} ${q.source}`.toLowerCase();
+    const byQuery = !query.trim() || text.includes(query.toLowerCase());
+    return byDim && byQuery;
+  });
+
+  const setScore = (id, value) => {
+    setAnswers((prev) => ({ ...prev, [id]: value }));
+  };
+
+  const setText = (id, value) => {
+    setAnswers((prev) => ({ ...prev, [id]: value }));
+  };
+
+  const exportPayload = {
+    module: "MultilingualQuestionnaireVisualReportSBM",
+    generatedAt: new Date().toISOString(),
+    language: lang,
+    globalScore,
+    riskLabel: riskLabel(globalScore),
+    criticalCount,
+    answered,
+    dimensionScores,
+    answers,
+    comments,
+    photos: photos.map((p) => ({ name: p.name, note: p.note, tag: p.tag })),
+    questions: QUESTIONS,
+    powerBiContract: {
+      facts: ["fact_questionnaire_tms", "fact_analyses_tms", "fact_prescrit_reel", "fact_fatigue_timeline"],
+      dimensions: ["dim_operator", "dim_station", "dim_site", "dim_date"],
+      grain: "1 response questionnaire",
+      keys: ["response_id", "operator_id", "station_id", "site_id", "datetime_id"],
+    },
+  };
+
+  const exportJson = () => {
+    downloadText("sbm-multilingual-questionnaire-powerbi.json", JSON.stringify(exportPayload, null, 2), "application/json;charset=utf-8");
+  };
+
+  const exportCsv = () => {
+    const rows = [
+      ["dimension", "source", "question_fr", "question_ar", "question_tn", "question_en", "answer", "risk_score", "comment"],
+      ...QUESTIONS.map((q) => [
+        q.dim,
+        q.source,
+        q.fr,
+        q.ar,
+        q.tn,
+        q.en,
+        answers[q.id] || "",
+        q.type === "score" ? Math.round(normalizeScore(q, answers[q.id])) : "",
+        comments[q.id] || "",
+      ]),
+    ];
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(";")).join("\n");
+    downloadText("sbm-questionnaire-powerbi.csv", csv, "text/csv;charset=utf-8");
+  };
+
+  const restoreDemo = () => {
+    const demo = {};
+    QUESTIONS.forEach((q, index) => {
+      if (q.type === "score") demo[q.id] = [2, 3, 4, 5, 1][index % 5];
+      else demo[q.id] = "";
+    });
+    setAnswers(demo);
+  };
+
+  return (
+    <>
+      <a className="mq-jump-visible" href="#questionnaire-bi-visible">QUESTIONNAIRE BI</a>
+      <section id="questionnaire-bi-visible" className="page mq-page mq-force-visible">
+        <p className="kicker">QUESTIONNAIRE BI · MULTILINGUE · POWER BI · DATA MART</p>
+        <h2>Questionnaires, schémas, photos terrain et tableaux analytiques</h2>
+
+        <p>
+          Banque robuste de questions FR / AR / TN / EN pour analyser TMS, activité réelle, qualité, HSE,
+          organisation, ambiances physiques, fatigue et prévention. Les réponses alimentent un Data Mart
+          Power BI exploitable par site, atelier, station, opérateur et date.
+        </p>
+
+        <div className="mq-toolbar">
+          {Object.entries(LANGS).map(([id, label]) => (
+            <button key={id} type="button" className={lang === id ? "active" : ""} onClick={() => setLang(id)}>
+              {label}
+            </button>
+          ))}
+          <button type="button" onClick={restoreDemo}>Remplir démo</button>
+          <button type="button" onClick={exportCsv}>Export CSV</button>
+          <button type="button" onClick={exportJson}>Export JSON Power BI</button>
+        </div>
+
+        <div className="mq-kpi-grid">
+          <Kpi hero label="Score moyen" value={`${(globalScore / 20).toFixed(2)}/5`} note={`${riskLabel(globalScore)} · ${Math.round(globalScore)}%`} />
+          <Kpi label="Risque global" value={riskLabel(globalScore)} note="Composite toutes dimensions" />
+          <Kpi label="Questions répondues" value={`${answered}/${QUESTIONS.length}`} note="Score + questions ouvertes" />
+          <Kpi label="Questions critiques" value={criticalCount} note="Score ≥ 75%" />
+          <Kpi label="Langue active" value={LANGS[lang]} note="FR · AR · TN · EN" />
+          <Kpi label="Photos terrain" value={photos.length} note="Preuves posture / outil / ambiance" />
+          <Kpi label="Dimensions" value={DIMENSIONS.length} note="TMS · BI · HSE · Qualité" />
+          <Kpi label="Power BI" value="Ready" note="fact_* + dim_*" />
+        </div>
+      </section>
+
+      <section className="page mq-page">
+        <p className="kicker">SCHEMA DATA MART</p>
+        <h2>Modèle en étoile Power BI et tables analytiques</h2>
+
+        <DataMartSchema />
+
+        <table>
+          <thead>
+            <tr><th>Table</th><th>Granularité</th><th>Clés</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>fact_questionnaire_tms</b></td><td>1 réponse questionnaire</td><td>response_id, operator_id, station_id, site_id, datetime_id</td><td>Réponses scorées, langue, commentaire, dimension, source.</td></tr>
+            <tr><td><b>fact_analyses_tms</b></td><td>1 analyse vidéo / observation</td><td>analysis_id, operator_id, station_id, site_id</td><td>Scores TMS, synthèses et indicateurs globaux.</td></tr>
+            <tr><td><b>fact_prescrit_reel</b></td><td>1 sous-tâche mesurée</td><td>task_id, analysis_id, operator_id</td><td>Temps prescrit, temps réel, écart, cause probable.</td></tr>
+            <tr><td><b>fact_fatigue_timeline</b></td><td>1 bucket temporel</td><td>timeline_bucket_id, analysis_id</td><td>Dérive fatigue, micro-pauses, vigilance et segments dégradés.</td></tr>
+            <tr><td><b>dim_operator</b></td><td>1 opérateur</td><td>operator_id</td><td>Ancienneté, polyvalence, profil opérateur.</td></tr>
+            <tr><td><b>dim_station</b></td><td>1 poste</td><td>station_id</td><td>Atelier, famille poste, contraintes dominantes.</td></tr>
+            <tr><td><b>dim_site</b></td><td>1 site / atelier</td><td>site_id</td><td>Lecture direction, HSE et management.</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section className="page mq-page">
+        <p className="kicker">Dashboard questionnaire</p>
+        <h2>Lecture visuelle : radar, corps TMS, matrice risque et dimensions</h2>
+
+        <div className="mq-visual-grid">
+          <div className="mq-panel"><h3>Radar dimensions</h3><Radar scores={dimensionScores} /></div>
+          <div className="mq-panel"><h3>Carte corporelle</h3><BodySchema scores={dimensionScores} /></div>
+          <div className="mq-panel"><h3>Matrice risque</h3><RiskMatrix score={globalScore} /></div>
+          <div className="mq-panel">
+            <h3>Scores par dimension</h3>
+            {DIMENSIONS.filter((d) => d !== "Questions ouvertes").map((dim) => (
+              <Bar key={dim} label={dim} value={dimensionScores[dim] || 0} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="page mq-page">
+        <p className="kicker">Photos · schémas · preuves terrain</p>
+        <h2>Module de preuves visuelles pour le rapport global</h2>
+        <PhotoEvidenceModule photos={photos} setPhotos={setPhotos} />
+      </section>
+
+      <section className="page mq-page">
+        <p className="kicker">Questionnaire actif</p>
+        <h2>Série de questions multilingues et scorées</h2>
+
+        <div className="mq-filters">
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher une question..." />
+          <select value={filterDim} onChange={(e) => setFilterDim(e.target.value)}>
+            <option value="Toutes">Toutes les dimensions</option>
+            {DIMENSIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </div>
+
+        <div className="mq-question-list">
+          {visibleQuestions.map((q) => {
+            const score = q.type === "score" ? normalizeScore(q, answers[q.id]) : 0;
+            return (
+              <div className="mq-question-card" key={q.id}>
+                <div className="mq-question-head">
+                  <span>{q.dim}</span>
+                  <b>{q.source}</b>
+                </div>
+
+                <h3>{q[lang]}</h3>
+                <p className="mq-translation">
+                  FR: {q.fr}<br />
+                  AR: {q.ar}<br />
+                  TN: {q.tn}<br />
+                  EN: {q.en}
+                </p>
+
+                {q.type === "score" ? (
+                  <>
+                    <div className="mq-score-buttons">
+                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                        <button key={n} type="button" className={Number(answers[q.id] || 0) === n ? "active" : ""} onClick={() => setScore(q.id, n)}>
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                    <Bar label={riskLabel(score)} value={score} />
+                  </>
+                ) : (
+                  <textarea value={answers[q.id] || ""} onChange={(e) => setText(q.id, e.target.value)} placeholder="Réponse ouverte..." />
+                )}
+
+                <textarea
+                  value={comments[q.id] || ""}
+                  onChange={(e) => setComments((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                  placeholder="Commentaire, constat terrain, nuance, action..."
+                />
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="page mq-page">
+        <p className="kicker">Synthèse rapport</p>
+        <h2>Interprétation automatique et actions proposées</h2>
+
+        <div className="grid2">
+          <div className="box">
+            <h3>Lecture ergonomique</h3>
+            <ul>
+              <li>Score global : <b>{Math.round(globalScore)}%</b> — {riskLabel(globalScore)}.</li>
+              <li>Dimensions critiques : {Object.entries(dimensionScores).filter(([, v]) => v >= 75).map(([d]) => d).join(" · ") || "Aucune dimension critique pour le moment"}.</li>
+              <li>Les photos terrain renforcent la preuve observable : posture, outil, ambiance, défaut qualité.</li>
+              <li>Le Data Mart permet une lecture par site, atelier, station, opérateur et date.</li>
+            </ul>
+          </div>
+          <div className="box">
+            <h3>Actions recommandées</h3>
+            <ul>
+              <li>Relier les questions critiques à une action CAPA.</li>
+              <li>Associer chaque commentaire à une preuve photo ou vidéo.</li>
+              <li>Comparer questionnaire opérateur avec observation réelle.</li>
+              <li>Exporter JSON/CSV vers Power BI ou backend FastAPI.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <style>{
+
+        .mq-jump-visible{
+          position:fixed;
+          right:18px;
+          bottom:18px;
+          z-index:99999;
+          background:#ef4444;
+          color:#fff;
+          border:3px solid #fff;
+          box-shadow:0 14px 35px rgba(15,23,42,.35);
+          padding:12px 16px;
+          border-radius:999px;
+          font-weight:900;
+          text-decoration:none;
+          letter-spacing:.04em;
+        }
+
+        .mq-force-visible{
+          display:block !important;
+          visibility:visible !important;
+          opacity:1 !important;
+          min-height:900px !important;
+          height:auto !important;
+          overflow:visible !important;
+          position:relative !important;
+          z-index:9999 !important;
+          background:#ffffff !important;
+          border:6px solid #ef4444 !important;
+        }
+
+        #questionnaire-bi-visible *{
+          visibility:visible !important;
+        }
+
+        .mq-page { position: relative; }
+
+        .mq-toolbar,
+        .mq-filters {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin: 16px 0;
+        }
+
+        .mq-toolbar button {
+          border: 1px solid #111827;
+          border-radius: 999px;
+          padding: 9px 14px;
+          background: #fff;
+          color: #111827;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .mq-toolbar button.active,
+        .mq-toolbar button:hover {
+          background: #111827;
+          color: #fff;
+        }
+
+        .mq-kpi-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 12px;
+          margin: 18px 0;
+        }
+
+        .mq-kpi {
+          border: 1px solid #d1d5db;
+          border-radius: 18px;
+          padding: 14px;
+          background: #fff;
+          box-shadow: 0 10px 24px rgba(15,23,42,.08);
+          min-height: 110px;
+        }
+
+        .mq-kpi.hero {
+          background: linear-gradient(135deg, #111827, #334155);
+          color: #fff;
+        }
+
+        .mq-kpi span {
+          display: block;
+          font-size: 11px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+          opacity: .72;
+          font-weight: 900;
+        }
+
+        .mq-kpi strong {
+          display: block;
+          font-size: 24px;
+          margin: 8px 0;
+          line-height: 1.1;
+        }
+
+        .mq-kpi small {
+          display: block;
+          font-size: 11px;
+          opacity: .76;
+          line-height: 1.35;
+        }
+
+        .mq-svg,
+        .mq-radar,
+        .mq-body {
+          width: 100%;
+          display: block;
+          border: 1px solid #e5e7eb;
+          border-radius: 24px;
+          background: #fff;
+          box-shadow: 0 14px 35px rgba(15,23,42,.08);
+          margin: 18px 0;
+        }
+
+        .mq-visual-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+          margin: 18px 0;
+        }
+
+        .mq-panel,
+        .mq-photo-module,
+        .mq-question-card {
+          border: 1px solid #d1d5db;
+          border-radius: 22px;
+          padding: 16px;
+          background: #fff;
+          box-shadow: 0 14px 30px rgba(15,23,42,.08);
+        }
+
+        .mq-bar {
+          display: grid;
+          grid-template-columns: 150px 1fr 48px;
+          align-items: center;
+          gap: 10px;
+          margin: 10px 0;
+          font-size: 12px;
+          font-weight: 800;
+        }
+
+        .mq-bar div {
+          height: 12px;
+          border-radius: 999px;
+          background: #e5e7eb;
+          overflow: hidden;
+        }
+
+        .mq-bar i {
+          display: block;
+          height: 100%;
+          border-radius: 999px;
+        }
+
+        .mq-matrix {
+          display: grid;
+          grid-template-columns: repeat(5, 42px);
+          grid-auto-rows: 42px;
+          gap: 6px;
+          justify-content: center;
+          margin: 24px auto;
+        }
+
+        .mq-cell {
+          border-radius: 12px;
+          opacity: .58;
+          display: grid;
+          place-items: center;
+          color: white;
+          font-weight: 900;
+        }
+
+        .mq-cell.active {
+          opacity: 1;
+          outline: 4px solid #111827;
+        }
+
+        .mq-matrix-wrap p {
+          text-align: center;
+          color: #475569;
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .mq-photo-head {
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+          align-items: center;
+          margin-bottom: 14px;
+        }
+
+        .mq-photo-head p {
+          color: #64748b;
+          margin: 4px 0 0;
+          font-size: 12px;
+        }
+
+        .mq-photo-head button,
+        .mq-photo-card button {
+          border: 1px solid #111827;
+          border-radius: 999px;
+          padding: 9px 12px;
+          background: #111827;
+          color: white;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .mq-photo-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .mq-photo-card {
+          border: 1px solid #e5e7eb;
+          border-radius: 18px;
+          padding: 10px;
+          background: #f8fafc;
+          display: grid;
+          gap: 8px;
+        }
+
+        .mq-photo-card img {
+          width: 100%;
+          height: 160px;
+          object-fit: cover;
+          border-radius: 14px;
+          border: 1px solid #d1d5db;
+        }
+
+        .mq-photo-card b {
+          font-size: 12px;
+          color: #111827;
+        }
+
+        .mq-photo-empty {
+          grid-column: 1 / -1;
+          border: 1px dashed #94a3b8;
+          border-radius: 18px;
+          padding: 24px;
+          color: #64748b;
+          text-align: center;
+          font-weight: 800;
+        }
+
+        .mq-filters input,
+        .mq-filters select,
+        .mq-question-card textarea,
+        .mq-photo-card textarea {
+          border: 1px solid #cbd5e1;
+          border-radius: 14px;
+          padding: 10px;
+          font-weight: 700;
+          width: 100%;
+          background: #fff;
+        }
+
+        .mq-filters input {
+          flex: 1;
+          min-width: 240px;
+        }
+
+        .mq-question-list {
+          display: grid;
+          gap: 14px;
+          margin: 18px 0;
+        }
+
+        .mq-question-head {
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          align-items: center;
+        }
+
+        .mq-question-head span,
+        .mq-question-head b {
+          display: inline-flex;
+          border-radius: 999px;
+          padding: 5px 9px;
+          font-size: 11px;
+          font-weight: 900;
+          background: #f8fafc;
+          border: 1px solid #e5e7eb;
+          color: #475569;
+        }
+
+        .mq-question-card h3 {
+          margin: 12px 0;
+          font-size: 18px;
+          color: #111827;
+        }
+
+        .mq-translation {
+          color: #64748b;
+          font-size: 12px;
+          line-height: 1.5;
+          background: #f8fafc;
+          border: 1px solid #e5e7eb;
+          border-radius: 14px;
+          padding: 10px;
+        }
+
+        .mq-score-buttons {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin: 12px 0;
+        }
+
+        .mq-score-buttons button {
+          width: 40px;
+          height: 40px;
+          border-radius: 50%;
+          border: 1px solid #cbd5e1;
+          background: #fff;
+          font-weight: 900;
+          cursor: pointer;
+        }
+
+        .mq-score-buttons button.active {
+          background: #111827;
+          color: white;
+          border-color: #111827;
+        }
+
+        @media print {
+          .mq-toolbar,
+          .mq-filters,
+          .mq-photo-head button,
+          .mq-photo-card button,
+          .mq-score-buttons {
+            display: none;
+          }
+
+          .mq-page {
+            break-inside: avoid;
+            page-break-inside: avoid;
+          }
+        }
+
+        @media (max-width: 900px) {
+          .mq-kpi-grid,
+          .mq-visual-grid,
+          .mq-photo-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+    </>
+  );
+}
+
+

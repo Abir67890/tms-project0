@@ -1,0 +1,1570 @@
+﻿"use client";
+
+import React, { useMemo, useState } from "react";
+
+const LANGS = {
+  fr: { label: "FR", dir: "ltr", title: "Français" },
+  en: { label: "EN", dir: "ltr", title: "English" },
+  ar: { label: "AR", dir: "rtl", title: "العربية" },
+  tn: { label: "TN", dir: "rtl", title: "تونسي" },
+};
+
+const DIMENSIONS = [
+  {
+    id: "symptoms",
+    color: "#ff4d6d",
+    icon: "🧍",
+    label: {
+      fr: "Symptômes TMS",
+      en: "MSD Symptoms",
+      ar: "أعراض الاضطرابات العضلية الهيكلية",
+      tn: "أوجاع وتعب TMS",
+    },
+  },
+  {
+    id: "biomechanics",
+    color: "#7c3aed",
+    icon: "🦴",
+    label: {
+      fr: "Exposition biomécanique",
+      en: "Biomechanical exposure",
+      ar: "التعرض البيوميكانيكي",
+      tn: "الحركات والوضعيات المتعبة",
+    },
+  },
+  {
+    id: "prescrit_reel",
+    color: "#06b6d4",
+    icon: "📏",
+    label: {
+      fr: "Prescrit / Réel",
+      en: "Prescribed / Real work",
+      ar: "العمل الموصوف / العمل الحقيقي",
+      tn: "المكتوب / اللي يصير في الواقع",
+    },
+  },
+  {
+    id: "organization",
+    color: "#f59e0b",
+    icon: "🏭",
+    label: {
+      fr: "Organisation",
+      en: "Work organization",
+      ar: "تنظيم العمل",
+      tn: "تنظيم الخدمة",
+    },
+  },
+  {
+    id: "rps",
+    color: "#ec4899",
+    icon: "🧠",
+    label: {
+      fr: "RPS",
+      en: "Psychosocial risks",
+      ar: "المخاطر النفسية والاجتماعية",
+      tn: "الستراس والضغط",
+    },
+  },
+  {
+    id: "environment",
+    color: "#22c55e",
+    icon: "🌡️",
+    label: {
+      fr: "Ambiances physiques",
+      en: "Physical environment",
+      ar: "الظروف الفيزيائية للعمل",
+      tn: "الضو والحرارة والغبرة",
+    },
+  },
+  {
+    id: "fatigue",
+    color: "#fb7185",
+    icon: "⏱️",
+    label: {
+      fr: "Fatigue",
+      en: "Fatigue",
+      ar: "الإرهاق",
+      tn: "التعب",
+    },
+  },
+  {
+    id: "prevention",
+    color: "#84cc16",
+    icon: "🛡️",
+    label: {
+      fr: "Prévention",
+      en: "Prevention",
+      ar: "الوقاية",
+      tn: "الحلول والوقاية",
+    },
+  },
+];
+
+const QUESTIONS = [
+  {
+    id: "q_sym_01",
+    dimension: "symptoms",
+    source: "operateur",
+    weight: 1.2,
+    type: "scale",
+    text: {
+      fr: "Douleurs cervicales au cours des 7 derniers jours",
+      en: "Neck pain during the last 7 days",
+      ar: "هل شعرت بآلام في الرقبة خلال آخر 7 أيام؟",
+      tn: "حسّيت بوجيعة في الرقبة في آخر 7 أيام؟",
+    },
+  },
+  {
+    id: "q_sym_02",
+    dimension: "symptoms",
+    source: "operateur",
+    weight: 1.3,
+    type: "scale",
+    text: {
+      fr: "Douleurs épaules au cours des 7 derniers jours",
+      en: "Shoulder pain during the last 7 days",
+      ar: "هل شعرت بآلام في الكتفين خلال آخر 7 أيام؟",
+      tn: "وجعاتك كتافك في آخر 7 أيام؟",
+    },
+  },
+  {
+    id: "q_sym_03",
+    dimension: "symptoms",
+    source: "operateur",
+    weight: 1.4,
+    type: "scale",
+    text: {
+      fr: "Douleurs poignets ou mains",
+      en: "Wrist or hand pain",
+      ar: "هل توجد آلام في المعصم أو اليد؟",
+      tn: "عندك وجيعة في اليدين ولا المعصم؟",
+    },
+  },
+  {
+    id: "q_sym_04",
+    dimension: "symptoms",
+    source: "operateur",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Fourmillements, engourdissements ou perte de force dans la main",
+      en: "Tingling, numbness or loss of hand strength",
+      ar: "هل توجد تنميلات أو فقدان قوة في اليد؟",
+      tn: "تحس بتنميل ولا يدك تضعف؟",
+    },
+  },
+  {
+    id: "q_sym_05",
+    dimension: "symptoms",
+    source: "operateur",
+    weight: 1.4,
+    type: "scale",
+    text: {
+      fr: "Douleurs lombaires au cours des 7 derniers jours",
+      en: "Low-back pain during the last 7 days",
+      ar: "هل شعرت بآلام أسفل الظهر خلال آخر 7 أيام؟",
+      tn: "وجعاتك ظهرك لتحت في آخر 7 أيام؟",
+    },
+  },
+  {
+    id: "q_bio_01",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Tronc souvent penché vers l'avant pendant le travail",
+      en: "Trunk often bent forward during work",
+      ar: "هل يكون الجذع غالباً منحنياً إلى الأمام أثناء العمل؟",
+      tn: "بدنك ديما مايل للقدام وقت الخدمة؟",
+    },
+  },
+  {
+    id: "q_bio_02",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.3,
+    type: "scale",
+    text: {
+      fr: "Cou souvent fléchi ou tourné pour contrôler la précision",
+      en: "Neck often bent or rotated to control precision",
+      ar: "هل تكون الرقبة منحنية أو ملتفة لمراقبة الدقة؟",
+      tn: "رقبتك تتلوى ولا تهبط باش تركز؟",
+    },
+  },
+  {
+    id: "q_bio_03",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.4,
+    type: "scale",
+    text: {
+      fr: "Épaules souvent élevées ou bras éloignés du corps",
+      en: "Shoulders often raised or arms away from the body",
+      ar: "هل تكون الأكتاف مرتفعة أو الذراعان بعيدتين عن الجسم؟",
+      tn: "كتافك طالعة ولا يديك بعاد على بدنك؟",
+    },
+  },
+  {
+    id: "q_bio_04",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.6,
+    type: "scale",
+    text: {
+      fr: "Poignets souvent pliés, déviés ou en torsion",
+      en: "Wrists often bent, deviated or twisted",
+      ar: "هل يكون المعصم منثنياً أو منحرفاً أو ملتفاً؟",
+      tn: "معصمك يتلوى ولا يتعوج برشا؟",
+    },
+  },
+  {
+    id: "q_bio_05",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Gestes répétitifs avec mains ou doigts",
+      en: "Repetitive hand or finger movements",
+      ar: "هل توجد حركات متكررة باليدين أو الأصابع؟",
+      tn: "نفس الحركة باليدين ولا الصوابع تتعاود برشا؟",
+    },
+  },
+  {
+    id: "q_bio_06",
+    dimension: "biomechanics",
+    source: "observation",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Manipulation fréquente de tissus lourds ou volumineux",
+      en: "Frequent handling of heavy or bulky fabrics",
+      ar: "هل يتم التعامل المتكرر مع أقمشة ثقيلة أو كبيرة الحجم؟",
+      tn: "تشد برشا ثياب ثقيلة ولا كبار؟",
+    },
+  },
+  {
+    id: "q_pr_01",
+    dimension: "prescrit_reel",
+    source: "fiche operation",
+    weight: 1.3,
+    type: "scale",
+    reverse: true,
+    text: {
+      fr: "Le travail réel correspond à la fiche d'opération prescrite",
+      en: "Real work corresponds to the prescribed operation sheet",
+      ar: "هل يتطابق العمل الحقيقي مع بطاقة العملية الموصوفة؟",
+      tn: "الخدمة في الواقع كيف اللي مكتوب في الفيـشة؟",
+    },
+  },
+  {
+    id: "q_pr_02",
+    dimension: "prescrit_reel",
+    source: "observation",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Ajustements non prévus fréquents",
+      en: "Frequent unplanned adjustments",
+      ar: "هل توجد تعديلات غير مبرمجة بشكل متكرر؟",
+      tn: "تصير تعديلات مش محسوبة برشا؟",
+    },
+  },
+  {
+    id: "q_pr_03",
+    dimension: "prescrit_reel",
+    source: "video",
+    weight: 1.4,
+    type: "scale",
+    text: {
+      fr: "Cadence réelle supérieure à la cadence prescrite",
+      en: "Real pace higher than prescribed pace",
+      ar: "هل النسق الحقيقي أسرع من النسق الموصوف؟",
+      tn: "الرتم الحقيقي أسرع من اللي مكتوب؟",
+    },
+  },
+  {
+    id: "q_org_01",
+    dimension: "organization",
+    source: "operateur",
+    weight: 1.2,
+    type: "scale",
+    reverse: true,
+    text: {
+      fr: "Volume de production compatible avec le temps disponible",
+      en: "Production volume compatible with available time",
+      ar: "هل حجم الإنتاج مناسب للوقت المتاح؟",
+      tn: "كمية الخدمة مناسبة للوقت؟",
+    },
+  },
+  {
+    id: "q_org_02",
+    dimension: "organization",
+    source: "observation",
+    weight: 1.4,
+    type: "scale",
+    text: {
+      fr: "Espace insuffisant pour manipuler les grandes pièces textiles",
+      en: "Insufficient space to handle large textile pieces",
+      ar: "هل المساحة غير كافية للتعامل مع القطع النسيجية الكبيرة؟",
+      tn: "البلاصة ما تكفيش للثياب الكبار؟",
+    },
+  },
+  {
+    id: "q_rps_01",
+    dimension: "rps",
+    source: "operateur",
+    weight: 1.3,
+    type: "scale",
+    text: {
+      fr: "Devoir travailler très vite",
+      en: "Having to work very fast",
+      ar: "هل يجب عليك العمل بسرعة كبيرة؟",
+      tn: "لازمك تخدم بسرعة برشا؟",
+    },
+  },
+  {
+    id: "q_rps_02",
+    dimension: "rps",
+    source: "operateur",
+    weight: 1.3,
+    type: "scale",
+    text: {
+      fr: "Fatigue ou stress poussant à adopter de mauvaises postures",
+      en: "Fatigue or stress leading to poor postures",
+      ar: "هل يدفعك التعب أو الضغط إلى اتخاذ وضعيات سيئة؟",
+      tn: "التعب ولا الستراس يخليك تقعد بوضعيات موش باهية؟",
+    },
+  },
+  {
+    id: "q_env_01",
+    dimension: "environment",
+    source: "mesure environnementale",
+    weight: 1.2,
+    type: "scale",
+    reverse: true,
+    text: {
+      fr: "Éclairage suffisant pour les tâches de précision",
+      en: "Lighting sufficient for precision tasks",
+      ar: "هل الإضاءة كافية للمهام الدقيقة؟",
+      tn: "الضو كافي للخدمة الدقيقة؟",
+    },
+  },
+  {
+    id: "q_env_02",
+    dimension: "environment",
+    source: "operateur",
+    weight: 1.3,
+    type: "scale",
+    text: {
+      fr: "Poussière textile ou fibres provoquant une gêne respiratoire",
+      en: "Textile dust or fibers causing respiratory discomfort",
+      ar: "هل تسبب غبار أو ألياف النسيج إزعاجاً تنفسياً؟",
+      tn: "الغبرة ولا الفايبر متاع الثياب يقلقك في النفس؟",
+    },
+  },
+  {
+    id: "q_fat_01",
+    dimension: "fatigue",
+    source: "observation",
+    weight: 1.5,
+    type: "scale",
+    text: {
+      fr: "Posture se dégradant en fin de poste",
+      en: "Posture deteriorates at the end of the shift",
+      ar: "هل تتدهور الوضعية في نهاية الحصة؟",
+      tn: "وقفتك/قعدتك تتعب وتفسد في آخر النهار؟",
+    },
+  },
+  {
+    id: "q_prev_01",
+    dimension: "prevention",
+    source: "interpretation ergonomique",
+    weight: 1.1,
+    type: "scale",
+    text: {
+      fr: "Adaptation de la hauteur du poste réduirait les douleurs",
+      en: "Adjusting workstation height would reduce pain",
+      ar: "هل تعديل ارتفاع محطة العمل يمكن أن يقلل الألم؟",
+      tn: "كان نعدلو علوّ poste تنقص الوجيعة؟",
+    },
+  },
+  {
+    id: "q_open_01",
+    dimension: "prevention",
+    source: "operateur",
+    weight: 1,
+    type: "open",
+    text: {
+      fr: "Quelle tâche semble la plus pénible physiquement et pourquoi ?",
+      en: "Which task feels the most physically demanding and why?",
+      ar: "ما هي المهمة الأكثر إرهاقاً بدنياً ولماذا؟",
+      tn: "شنية أكثر خدمة تتعبك في بدنك وعلاش؟",
+    },
+  },
+];
+
+const PHOTO_CARDS = [
+  {
+    title: "Poste de coupe textile",
+    emoji: "✂️",
+    caption: {
+      fr: "Manipulation de grandes pièces, flexion du tronc, atteintes longues.",
+      en: "Large fabric handling, trunk flexion, long reaches.",
+      ar: "تعامل مع قطع كبيرة، انحناء الجذع، مدى وصول طويل.",
+      tn: "ثياب كبار، بدن مايل، ومدّ يدين بعيد.",
+    },
+  },
+  {
+    title: "Poste d'assemblage",
+    emoji: "🧵",
+    caption: {
+      fr: "Précision, répétitivité main-poignet, contrainte visuelle.",
+      en: "Precision, hand-wrist repetition, visual load.",
+      ar: "دقة، تكرار اليد والمعصم، ضغط بصري.",
+      tn: "دقة، تكرار باليد والمعصم، وتركيز بالعين.",
+    },
+  },
+  {
+    title: "Poste de repassage",
+    emoji: "🔥",
+    caption: {
+      fr: "Station debout, chaleur, épaules et dos sollicités.",
+      en: "Standing work, heat, shoulder and back load.",
+      ar: "عمل وقوف، حرارة، ضغط على الكتفين والظهر.",
+      tn: "خدمة واقف، سخانة، كتاف وظهر يتعبو.",
+    },
+  },
+];
+
+function riskLabel(score, lang) {
+  if (score >= 75) {
+    return { fr: "Critique", en: "Critical", ar: "حرج", tn: "خطر برشا" }[lang];
+  }
+  if (score >= 55) {
+    return { fr: "Élevé", en: "High", ar: "مرتفع", tn: "عالي" }[lang];
+  }
+  if (score >= 35) {
+    return { fr: "Modéré", en: "Moderate", ar: "متوسط", tn: "متوسط" }[lang];
+  }
+  if (score > 0) {
+    return { fr: "Faible", en: "Low", ar: "منخفض", tn: "ضعيف" }[lang];
+  }
+  return { fr: "Non coté", en: "Not rated", ar: "غير مقيّم", tn: "مازال" }[lang];
+}
+
+function scoreToRisk(value, reverse) {
+  const v = Number(value || 0);
+  if (reverse) return Math.max(0, Math.min(100, (5 - v) * 25));
+  return Math.max(0, Math.min(100, v * 25));
+}
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+
+function DataMartSchema_DISABLED({ lang }) {
+  const rtl = LANGS[lang].dir === "rtl";
+  return (
+    <div className="schemaCard">
+      <div className="schemaTitle">
+        <span>🧩</span>
+        <b>{lang === "en" ? "Power BI Star Schema" : lang === "ar" ? "نموذج نجمي Power BI" : lang === "tn" ? "موديل نجمي Power BI" : "Modèle en étoile Power BI"}</b>
+      </div>
+      <svg viewBox="0 0 720 310" className="schemaSvg" role="img">
+        <defs>
+          <linearGradient id="g1" x1="0" x2="1">
+            <stop offset="0%" stopColor="#22d3ee" />
+            <stop offset="100%" stopColor="#a3e635" />
+          </linearGradient>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        {[
+          [360, 60, "dim_operator"],
+          [160, 150, "dim_station"],
+          [560, 150, "dim_site"],
+          [360, 250, "dim_date"],
+        ].map(([x, y, label]) => (
+          <g key={label}>
+            <line x1="360" y1="155" x2={x} y2={y} stroke="rgba(255,255,255,.32)" strokeWidth="2" />
+            <rect x={x - 82} y={y - 24} width="164" height="48" rx="16" fill="rgba(255,255,255,.07)" stroke="rgba(255,255,255,.18)" />
+            <text x={x} y={y + 5} textAnchor="middle" fill="#e5f9ff" fontSize="14">{label}</text>
+          </g>
+        ))}
+        <rect x="235" y="105" width="250" height="100" rx="24" fill="url(#g1)" opacity="0.92" filter="url(#glow)" />
+        <text x="360" y="145" textAnchor="middle" fill="#061019" fontWeight="800" fontSize="18">fact_questionnaire_tms</text>
+        <text x="360" y="172" textAnchor="middle" fill="#061019" fontSize="13">
+          {rtl ? "الجدول المركزي" : "central fact table"}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+
+function TheoreticalModelsPanel({ lang }) {
+  const title =
+    lang === "en"
+      ? "Theoretical models & evaluation scales"
+      : lang === "ar"
+      ? "النماذج النظرية وسلالم التقييم"
+      : lang === "tn"
+      ? "موديلات نظرية وسلالم تقييم"
+      : "Modèles théoriques & échelles d’évaluation";
+
+  const subtitle =
+    lang === "en"
+      ? "This section replaces the technical Data Mart view with scientific interpretation models for ergonomics, psychosocial risks and real work analysis."
+      : lang === "ar"
+      ? "هذا القسم يعوّض عرض Data Mart التقني بنماذج علمية لتفسير الأرغونوميا والمخاطر النفسية والاجتماعية وتحليل العمل الحقيقي."
+      : lang === "tn"
+      ? "القسم هذا يعوض Data Mart بحاجات علمية تفسر TMS، stress، burnout، والعمل الحقيقي."
+      : "Cette section remplace la vue technique Data Mart par des modèles scientifiques d’interprétation ergonomique, psychosociale et d’analyse du travail réel.";
+
+  const models = [
+    {
+      id: "karasek",
+      icon: "🧠",
+      color: "#f43f5e",
+      title: {
+        fr: "Modèle de Karasek · Stress au travail",
+        en: "Karasek model · Work stress",
+        ar: "نموذج كارازيك · الضغط في العمل",
+        tn: "Karasek · الستراس في الخدمة",
+      },
+      explanation: {
+        fr: "Le stress augmente lorsque la demande psychologique est élevée, que la latitude décisionnelle est faible et que le soutien social est insuffisant.",
+        en: "Stress increases when psychological demand is high, decision latitude is low and social support is insufficient.",
+        ar: "يرتفع الضغط عندما تكون المتطلبات النفسية عالية، والاستقلالية ضعيفة، والدعم الاجتماعي غير كافٍ.",
+        tn: "الستراس يطلع كي تكون الخدمة طالبة برشا، حرية التصرف قليلة، والسند ناقص.",
+      },
+      axes: ["Demande", "Autonomie", "Soutien"],
+    },
+    {
+      id: "siegrist",
+      icon: "⚖️",
+      color: "#fb923c",
+      title: {
+        fr: "Modèle de Siegrist · Effort / Récompense",
+        en: "Siegrist model · Effort / Reward",
+        ar: "نموذج سيغريست · الجهد / المكافأة",
+        tn: "Siegrist · المجهود / التقدير",
+      },
+      explanation: {
+        fr: "Le risque psychosocial augmente quand les efforts fournis sont élevés mais que la reconnaissance, la sécurité ou la récompense sont faibles.",
+        en: "Psychosocial risk increases when effort is high but recognition, security or reward are low.",
+        ar: "يزداد الخطر النفسي والاجتماعي عندما يكون الجهد عالياً والمكافأة أو الاعتراف ضعيفاً.",
+        tn: "الخطر يزيد كي المجهود كبير والتقدير ولا المكافأة ناقصة.",
+      },
+      axes: ["Effort", "Récompense", "Équilibre"],
+    },
+    {
+      id: "maslach",
+      icon: "🕯️",
+      color: "#ef4444",
+      title: {
+        fr: "Modèle de Maslach · Burnout",
+        en: "Maslach model · Burnout",
+        ar: "نموذج ماسلاش · الاحتراق الوظيفي",
+        tn: "Maslach · burnout",
+      },
+      explanation: {
+        fr: "Le burnout est lu à travers l’épuisement émotionnel, la distance/cynisme et la baisse du sentiment d’efficacité professionnelle.",
+        en: "Burnout is interpreted through emotional exhaustion, detachment/cynicism and reduced professional efficacy.",
+        ar: "يُفهم الاحتراق الوظيفي عبر الإرهاق العاطفي، التباعد أو السخرية، وانخفاض الإحساس بالكفاءة المهنية.",
+        tn: "burnout يتقاس بالتعب العاطفي، البعد على الخدمة، ونقص الإحساس بالكفاءة.",
+      },
+      axes: ["Épuisement", "Cynisme", "Efficacité"],
+    },
+    {
+      id: "nordic",
+      icon: "🧍",
+      color: "#06b6d4",
+      title: {
+        fr: "Questionnaire Nordique · Symptômes TMS",
+        en: "Nordic Questionnaire · MSD symptoms",
+        ar: "الاستبيان النوردي · أعراض TMS",
+        tn: "Nordic · أوجاع TMS",
+      },
+      explanation: {
+        fr: "Il repère les douleurs par zones corporelles : cou, épaules, coudes, poignets/mains, dos, lombaires, genoux et chevilles.",
+        en: "It identifies pain by body region: neck, shoulders, elbows, wrists/hands, back, low back, knees and ankles.",
+        ar: "يحدد الألم حسب مناطق الجسم: الرقبة، الكتفين، المرفقين، اليدين، الظهر، أسفل الظهر، الركبتين والكاحلين.",
+        tn: "يعطيك وين الوجيعة: رقبة، كتاف، يدين، ظهر، ركايب...",
+      },
+      axes: ["Zone", "Durée", "Gêne"],
+    },
+    {
+      id: "rula_reba",
+      icon: "🦴",
+      color: "#8b5cf6",
+      title: {
+        fr: "RULA / REBA · Charge posturale",
+        en: "RULA / REBA · Postural load",
+        ar: "RULA / REBA · الحمل الوضعي",
+        tn: "RULA / REBA · وضعيات متعبة",
+      },
+      explanation: {
+        fr: "Ces méthodes évaluent l’exposition biomécanique : posture du tronc, cou, épaules, bras, poignets, jambes, force et répétitivité.",
+        en: "These methods assess biomechanical exposure: trunk, neck, shoulders, arms, wrists, legs, force and repetition.",
+        ar: "تقيّم هذه الطرق التعرض البيوميكانيكي: الجذع، الرقبة، الكتفين، الذراعين، المعصم، الساقين، القوة والتكرار.",
+        tn: "يقيسو وضعيات البدن، الرقبة، الكتاف، اليدين، القوة والتكرار.",
+      },
+      axes: ["Posture", "Force", "Répétition"],
+    },
+    {
+      id: "prescrit_reel",
+      icon: "📏",
+      color: "#22c55e",
+      title: {
+        fr: "Analyse prescrit / réel · Écart d’activité",
+        en: "Prescribed / real work · Activity gap",
+        ar: "تحليل الموصوف / الحقيقي · فجوة النشاط",
+        tn: "المكتوب / الواقع · فرق الخدمة",
+      },
+      explanation: {
+        fr: "Le diagnostic compare ce qui est prévu dans la fiche d’opération avec ce que l’opérateur fait réellement face aux contraintes du terrain.",
+        en: "The diagnosis compares what is prescribed in the operation sheet with what the operator actually does under real constraints.",
+        ar: "يقارن التشخيص بين ما هو مكتوب في بطاقة العملية وما يفعله العامل فعلاً أمام قيود الواقع.",
+        tn: "نقارنو اللي مكتوب في الفيـشة باللي يصير في الخدمة الحقيقية.",
+      },
+      axes: ["Fiche", "Réel", "Écart"],
+    },
+    {
+      id: "physical_environment",
+      icon: "🌡️",
+      color: "#a3e635",
+      title: {
+        fr: "Ambiances physiques · Confort et contrainte",
+        en: "Physical environment · Comfort and constraints",
+        ar: "الظروف الفيزيائية · الراحة والقيود",
+        tn: "الضو والحرارة والغبرة",
+      },
+      explanation: {
+        fr: "L’éclairage, le bruit, la température, l’humidité et les poussières textiles peuvent augmenter fatigue, erreur, inconfort et contraintes posturales.",
+        en: "Lighting, noise, temperature, humidity and textile dust can increase fatigue, errors, discomfort and postural constraints.",
+        ar: "الإضاءة والضجيج والحرارة والرطوبة وغبار النسيج قد تزيد التعب والأخطاء والانزعاج والوضعيات السيئة.",
+        tn: "الضو، الضجيج، السخانة، الرطوبة والغبرة ينجم يزيدو التعب والغلط والوضعيات الخايبة.",
+      },
+      axes: ["Lux", "Bruit", "Température"],
+    },
+  ];
+
+  return (
+    <div className="schemaCard">
+      <div className="schemaTitle">
+        <span>📚</span>
+        <b>{title}</b>
+      </div>
+
+      <p style={{ color: "rgba(236,254,255,.72)", lineHeight: 1.55, marginTop: -4 }}>
+        {subtitle}
+      </p>
+
+      <EvaluationScale lang={lang} />
+
+      <div
+        style={{
+          display: "grid",
+          gap: 12,
+          marginTop: 16,
+        }}
+      >
+        {models.map((model) => (
+          <TheoreticalModelCard key={model.id} model={model} lang={lang} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EvaluationScale({ lang }) {
+  const rows = [
+    {
+      score: "0",
+      level: { fr: "Non évalué", en: "Not assessed", ar: "غير مقيّم", tn: "مازال ما تقاسش" },
+      meaning: {
+        fr: "Aucune réponse ou aucune preuve disponible.",
+        en: "No answer or evidence available.",
+        ar: "لا توجد إجابة أو دليل متاح.",
+        tn: "ما فماش إجابة ولا preuve.",
+      },
+      color: "rgba(148,163,184,.45)",
+    },
+    {
+      score: "1",
+      level: { fr: "Très faible", en: "Very low", ar: "ضعيف جداً", tn: "ضعيف برشا" },
+      meaning: {
+        fr: "Exposition rare, gêne faible, situation acceptable.",
+        en: "Rare exposure, low discomfort, acceptable situation.",
+        ar: "تعرض نادر، إزعاج ضعيف، وضع مقبول.",
+        tn: "تعرض قليل والوضعية مقبولة.",
+      },
+      color: "rgba(34,197,94,.35)",
+    },
+    {
+      score: "2",
+      level: { fr: "Faible", en: "Low", ar: "ضعيف", tn: "ضعيف" },
+      meaning: {
+        fr: "Exposition présente mais maîtrisée.",
+        en: "Exposure exists but is controlled.",
+        ar: "التعرض موجود لكنه تحت السيطرة.",
+        tn: "الخطر موجود أما متحكم فيه.",
+      },
+      color: "rgba(132,204,22,.35)",
+    },
+    {
+      score: "3",
+      level: { fr: "Modéré", en: "Moderate", ar: "متوسط", tn: "متوسط" },
+      meaning: {
+        fr: "Exposition régulière nécessitant une action de prévention.",
+        en: "Regular exposure requiring preventive action.",
+        ar: "تعرض متكرر يتطلب إجراء وقائي.",
+        tn: "تعرض يتعاود ويلزمو وقاية.",
+      },
+      color: "rgba(245,158,11,.42)",
+    },
+    {
+      score: "4",
+      level: { fr: "Élevé", en: "High", ar: "مرتفع", tn: "عالي" },
+      meaning: {
+        fr: "Risque important, action corrective prioritaire.",
+        en: "Significant risk, priority corrective action.",
+        ar: "خطر مهم، يلزم تدخل تصحيحي ذو أولوية.",
+        tn: "خطر عالي ويلزمو تدخل بسرعة.",
+      },
+      color: "rgba(249,115,22,.45)",
+    },
+    {
+      score: "5",
+      level: { fr: "Critique", en: "Critical", ar: "حرج", tn: "خطر برشا" },
+      meaning: {
+        fr: "Situation critique, intervention rapide nécessaire.",
+        en: "Critical situation, rapid intervention required.",
+        ar: "وضع حرج يتطلب تدخلاً سريعاً.",
+        tn: "وضعية خطيرة وتستلزم تدخل فوري.",
+      },
+      color: "rgba(239,68,68,.55)",
+    },
+  ];
+
+  const title =
+    lang === "en"
+      ? "Evaluation scale used for each item"
+      : lang === "ar"
+      ? "سلم التقييم المستعمل لكل عنصر"
+      : lang === "tn"
+      ? "سلم التقييم لكل سؤال"
+      : "Échelle d’évaluation utilisée pour chaque item";
+
+  const explain =
+    lang === "en"
+      ? "Each question is rated from 0 to 5. The score is converted into a risk level. Reverse items are automatically interpreted in the opposite direction: a good answer lowers the risk."
+      : lang === "ar"
+      ? "كل سؤال يتم تقييمه من 0 إلى 5. يتم تحويل النتيجة إلى مستوى خطر. الأسئلة العكسية تُفسر آلياً بالعكس: الإجابة الجيدة تخفض الخطر."
+      : lang === "tn"
+      ? "كل سؤال يتقيّم من 0 لـ 5. السكور يتحول لمستوى خطر. الأسئلة reverse تتقرا بالعكس: الإجابة الباهية تنقص الخطر."
+      : "Chaque question est cotée de 0 à 5. Le score est converti en niveau de risque. Les items inversés sont interprétés automatiquement en sens opposé : une bonne réponse diminue le risque.";
+
+  return (
+    <div
+      style={{
+        marginTop: 14,
+        padding: 14,
+        borderRadius: 22,
+        background: "rgba(255,255,255,.055)",
+        border: "1px solid rgba(255,255,255,.12)",
+      }}
+    >
+      <b style={{ display: "block", marginBottom: 8 }}>{title}</b>
+      <p style={{ margin: "0 0 12px", color: "rgba(236,254,255,.70)", lineHeight: 1.5 }}>
+        {explain}
+      </p>
+
+      <div style={{ display: "grid", gap: 7 }}>
+        {rows.map((row) => (
+          <div
+            key={row.score}
+            style={{
+              display: "grid",
+              gridTemplateColumns: "42px 96px 1fr",
+              gap: 8,
+              alignItems: "center",
+              padding: 9,
+              borderRadius: 14,
+              background: row.color,
+              border: "1px solid rgba(255,255,255,.10)",
+            }}
+          >
+            <strong>{row.score}</strong>
+            <b>{row.level[lang]}</b>
+            <span style={{ color: "rgba(255,255,255,.80)", fontSize: 12 }}>
+              {row.meaning[lang]}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function TheoreticalModelCard({ model, lang }) {
+  return (
+    <div
+      style={{
+        borderRadius: 22,
+        padding: 14,
+        border: "1px solid rgba(255,255,255,.12)",
+        background: "rgba(255,255,255,.055)",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}>
+        <div>
+          <div style={{ fontWeight: 950, marginBottom: 6 }}>
+            {model.icon} {model.title[lang]}
+          </div>
+          <div style={{ color: "rgba(236,254,255,.72)", lineHeight: 1.48, fontSize: 13 }}>
+            {model.explanation[lang]}
+          </div>
+        </div>
+      </div>
+
+      <svg viewBox="0 0 520 150" style={{ width: "100%", marginTop: 12 }}>
+        <defs>
+          <linearGradient id={`grad-${model.id}`} x1="0" x2="1">
+            <stop offset="0%" stopColor={model.color} stopOpacity="0.88" />
+            <stop offset="100%" stopColor="#22d3ee" stopOpacity="0.88" />
+          </linearGradient>
+        </defs>
+
+        <rect x="10" y="16" width="500" height="118" rx="24" fill="rgba(2,6,23,.35)" stroke="rgba(255,255,255,.12)" />
+
+        <circle cx="96" cy="75" r="34" fill={model.color} opacity="0.34" stroke={model.color} strokeWidth="2" />
+        <text x="96" y="80" textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
+          {model.axes[0]}
+        </text>
+
+        <line x1="132" y1="75" x2="222" y2="75" stroke={`url(#grad-${model.id})`} strokeWidth="6" strokeLinecap="round" />
+
+        <circle cx="260" cy="75" r="38" fill="rgba(34,211,238,.24)" stroke="#22d3ee" strokeWidth="2" />
+        <text x="260" y="80" textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
+          {model.axes[1]}
+        </text>
+
+        <line x1="300" y1="75" x2="390" y2="75" stroke={`url(#grad-${model.id})`} strokeWidth="6" strokeLinecap="round" />
+
+        <circle cx="426" cy="75" r="34" fill="rgba(163,230,53,.22)" stroke="#a3e635" strokeWidth="2" />
+        <text x="426" y="80" textAnchor="middle" fill="#fff" fontSize="12" fontWeight="800">
+          {model.axes[2]}
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+function BodyRiskSchema({ scores, lang }) {
+  const neck = scores.symptoms || 0;
+  const wrist = scores.biomechanics || 0;
+  const back = Math.max(scores.biomechanics || 0, scores.fatigue || 0);
+  const shoulder = Math.max(scores.symptoms || 0, scores.biomechanics || 0);
+
+  return (
+    <div className="schemaCard">
+      <div className="schemaTitle">
+        <span>🧍</span>
+        <b>{lang === "en" ? "Segmental MSD body map" : lang === "ar" ? "خريطة جسدية لمخاطر TMS" : lang === "tn" ? "كارت بدنية للمخاطر" : "Cartographie corporelle TMS"}</b>
+      </div>
+      <svg viewBox="0 0 360 420" className="bodySvg" role="img">
+        <circle cx="180" cy="62" r="34" fill="rgba(255,255,255,.08)" stroke="rgba(255,255,255,.22)" />
+        <line x1="180" y1="96" x2="180" y2="225" stroke="#e5f9ff" strokeWidth="18" strokeLinecap="round" />
+        <line x1="115" y1="128" x2="245" y2="128" stroke="#e5f9ff" strokeWidth="16" strokeLinecap="round" />
+        <line x1="115" y1="128" x2="82" y2="215" stroke="#e5f9ff" strokeWidth="13" strokeLinecap="round" />
+        <line x1="245" y1="128" x2="278" y2="215" stroke="#e5f9ff" strokeWidth="13" strokeLinecap="round" />
+        <line x1="180" y1="225" x2="130" y2="340" stroke="#e5f9ff" strokeWidth="15" strokeLinecap="round" />
+        <line x1="180" y1="225" x2="230" y2="340" stroke="#e5f9ff" strokeWidth="15" strokeLinecap="round" />
+
+        {[
+          [180, 98, neck, "Neck"],
+          [112, 128, shoulder, "Shoulder"],
+          [278, 215, wrist, "Wrist"],
+          [180, 190, back, "Back"],
+        ].map(([x, y, score, label]) => (
+          <g key={label}>
+            <circle cx={x} cy={y} r={18 + score / 12} fill="rgba(255,77,109,.35)" stroke="#ff4d6d" strokeWidth="2" />
+            <text x={x} y={y + 4} textAnchor="middle" fill="#fff" fontSize="11" fontWeight="800">{Math.round(score)}</text>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function RiskMatrix({ lang }) {
+  return (
+    <div className="schemaCard">
+      <div className="schemaTitle">
+        <span>📊</span>
+        <b>{lang === "en" ? "Severity × Frequency matrix" : lang === "ar" ? "مصفوفة الخطورة × التكرار" : lang === "tn" ? "ماتريس الخطورة والتكرار" : "Matrice gravité × fréquence"}</b>
+      </div>
+      <div className="matrix">
+        {Array.from({ length: 25 }, (_, i) => {
+          const row = 4 - Math.floor(i / 5);
+          const col = i % 5;
+          const level = row + col;
+          return (
+            <div
+              key={i}
+              className="matrixCell"
+              style={{
+                background:
+                  level >= 7
+                    ? "rgba(255,77,109,.55)"
+                    : level >= 5
+                    ? "rgba(245,158,11,.45)"
+                    : "rgba(34,197,94,.32)",
+              }}
+            >
+              {level >= 7 ? "H" : level >= 5 ? "M" : "L"}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function RadarFigure({ dimensions, scores }) {
+  const size = 260;
+  const c = size / 2;
+  const r = 88;
+  const points = dimensions.map((d, i) => {
+    const a = -Math.PI / 2 + (i * 2 * Math.PI) / dimensions.length;
+    const value = (scores[d.id] || 0) / 100;
+    return {
+      x: c + Math.cos(a) * r * value,
+      y: c + Math.sin(a) * r * value,
+      ax: c + Math.cos(a) * r,
+      ay: c + Math.sin(a) * r,
+      d,
+    };
+  });
+
+  return (
+    <div className="schemaCard">
+      <div className="schemaTitle">
+        <span>🕸️</span>
+        <b>Radar BI</b>
+      </div>
+      <svg viewBox={`0 0 ${size} ${size}`} className="radarSvg">
+        {[0.25, 0.5, 0.75, 1].map((k) => (
+          <polygon
+            key={k}
+            points={dimensions
+              .map((_, i) => {
+                const a = -Math.PI / 2 + (i * 2 * Math.PI) / dimensions.length;
+                return `${c + Math.cos(a) * r * k},${c + Math.sin(a) * r * k}`;
+              })
+              .join(" ")}
+            fill="none"
+            stroke="rgba(255,255,255,.12)"
+          />
+        ))}
+        {points.map((p) => (
+          <line key={p.d.id} x1={c} y1={c} x2={p.ax} y2={p.ay} stroke="rgba(255,255,255,.12)" />
+        ))}
+        <polygon
+          points={points.map((p) => `${p.x},${p.y}`).join(" ")}
+          fill="rgba(34,211,238,.32)"
+          stroke="#22d3ee"
+          strokeWidth="2"
+        />
+        {points.map((p) => (
+          <circle key={p.d.id} cx={p.x} cy={p.y} r="4" fill={p.d.color} />
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+export default function QuestionnaireBIMultilang() {
+  const [lang, setLang] = useState("fr");
+  const [dimension, setDimension] = useState("all");
+  const [answers, setAnswers] = useState({});
+  const [comments, setComments] = useState({});
+  const [search, setSearch] = useState("");
+
+  const L = LANGS[lang];
+  const rtl = L.dir === "rtl";
+
+  const filteredQuestions = useMemo(() => {
+    return QUESTIONS.filter((q) => {
+      const okDim = dimension === "all" || q.dimension === dimension;
+      const text = q.text[lang] || q.text.fr;
+      const okSearch = !search || text.toLowerCase().includes(search.toLowerCase());
+      return okDim && okSearch;
+    });
+  }, [dimension, lang, search]);
+
+  const analytics = useMemo(() => {
+    const byDim = {};
+    DIMENSIONS.forEach((d) => {
+      const qs = QUESTIONS.filter((q) => q.dimension === d.id && q.type !== "open");
+      let weighted = 0;
+      let weights = 0;
+      let answered = 0;
+      qs.forEach((q) => {
+        const raw = Number(answers[q.id] || 0);
+        if (raw > 0) answered += 1;
+        const risk = scoreToRisk(raw, q.reverse);
+        weighted += risk * q.weight;
+        weights += q.weight;
+      });
+      byDim[d.id] = weights ? Math.round(weighted / weights) : 0;
+      byDim[d.id + "_answered"] = answered;
+      byDim[d.id + "_total"] = qs.length;
+    });
+
+    const values = DIMENSIONS.map((d) => byDim[d.id] || 0);
+    const globalRisk = values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+    const answered = Object.values(answers).filter((v) => Number(v) > 0).length;
+    const roi = Math.round(clamp(globalRisk * 1.7 + answered * 1.1, 0, 100));
+    const inaction = Math.round(globalRisk * 230 + answered * 75);
+
+    return { byDim, globalRisk, answered, roi, inaction };
+  }, [answers]);
+
+  const t = {
+    title: {
+      fr: "QUESTIONNAIRE BI · MULTILINGUE · POWER BI · RAPPORT GLOBAL",
+      en: "BI QUESTIONNAIRE · MULTILINGUAL · POWER BI · GLOBAL REPORT",
+      ar: "استبيان BI · متعدد اللغات · Power BI · تقرير شامل",
+      tn: "Questionnaire BI · بلغات متعددة · Power BI · Rapport global",
+    },
+    subtitle: {
+      fr: "Banque structurée de questions, lecture par site/atelier/station/opérateur, schémas, figures, KPI et exports.",
+      en: "Structured question bank, analysis by site/workshop/station/operator, schemas, figures, KPIs and exports.",
+      ar: "بنك أسئلة منظم، تحليل حسب الموقع والورشة والمحطة والعامل، مع مخططات ومؤشرات وتصدير.",
+      tn: "بنك أسئلة منظم، تحليل بالsite والatelier والposte والoperateur، مع schemas و KPI و exports.",
+    },
+    search: {
+      fr: "Rechercher une question...",
+      en: "Search a question...",
+      ar: "ابحث عن سؤال...",
+      tn: "لوج على سؤال...",
+    },
+    all: {
+      fr: "Toutes les dimensions",
+      en: "All dimensions",
+      ar: "كل الأبعاد",
+      tn: "كل المحاور",
+    },
+  };
+
+  return (
+    <section className="qbi" dir={L.dir}>
+      <style>{`
+        .qbi {
+          min-height: 100vh;
+          padding: 28px;
+          color: #ecfeff;
+          background:
+            radial-gradient(circle at top left, rgba(34,211,238,.22), transparent 35%),
+            radial-gradient(circle at top right, rgba(163,230,53,.18), transparent 32%),
+            linear-gradient(135deg, #061019 0%, #0f172a 45%, #111827 100%);
+          font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        .hero {
+          display: grid;
+          grid-template-columns: minmax(0, 1.4fr) minmax(300px, .6fr);
+          gap: 18px;
+          align-items: stretch;
+        }
+        .panel {
+          border: 1px solid rgba(255,255,255,.14);
+          border-radius: 28px;
+          background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.045));
+          box-shadow: 0 24px 80px rgba(0,0,0,.35);
+          backdrop-filter: blur(18px);
+        }
+        .heroMain {
+          padding: 26px;
+          position: relative;
+          overflow: hidden;
+        }
+        .heroMain:before {
+          content: "";
+          position: absolute;
+          inset: -80px;
+          background: conic-gradient(from 120deg, transparent, rgba(34,211,238,.18), transparent, rgba(163,230,53,.16), transparent);
+          animation: spin 18s linear infinite;
+          opacity: .7;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .heroMain > * { position: relative; }
+        .eyebrow {
+          display: inline-flex;
+          gap: 8px;
+          align-items: center;
+          padding: 8px 12px;
+          border: 1px solid rgba(255,255,255,.14);
+          border-radius: 999px;
+          background: rgba(255,255,255,.07);
+          color: #a7f3d0;
+          font-weight: 800;
+          letter-spacing: .08em;
+          font-size: 12px;
+        }
+        h1 {
+          margin: 16px 0 10px;
+          font-size: clamp(28px, 4vw, 52px);
+          line-height: .96;
+          letter-spacing: -0.05em;
+        }
+        .subtitle {
+          max-width: 900px;
+          color: rgba(236,254,255,.78);
+          font-size: 16px;
+          line-height: 1.65;
+        }
+        .langBar {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-top: 18px;
+        }
+        .langBtn, .chipBtn, .exportBtn {
+          border: 1px solid rgba(255,255,255,.16);
+          color: #ecfeff;
+          background: rgba(255,255,255,.07);
+          border-radius: 16px;
+          padding: 10px 13px;
+          cursor: pointer;
+          font-weight: 800;
+        }
+        .langBtn.active {
+          background: linear-gradient(135deg, #22d3ee, #a3e635);
+          color: #061019;
+        }
+        .kpiGrid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0,1fr));
+          gap: 12px;
+          padding: 16px;
+        }
+        .kpi {
+          padding: 16px;
+          border-radius: 22px;
+          background: rgba(255,255,255,.075);
+          border: 1px solid rgba(255,255,255,.12);
+        }
+        .kpi span {
+          display: block;
+          color: rgba(236,254,255,.68);
+          font-size: 12px;
+          margin-bottom: 8px;
+        }
+        .kpi strong {
+          font-size: 28px;
+          letter-spacing: -0.04em;
+        }
+        .toolbar {
+          display: grid;
+          grid-template-columns: 1fr 260px;
+          gap: 12px;
+          margin: 18px 0;
+        }
+        .input, .select {
+          width: 100%;
+          box-sizing: border-box;
+          border: 1px solid rgba(255,255,255,.14);
+          color: #ecfeff;
+          background: rgba(2,6,23,.72);
+          border-radius: 18px;
+          padding: 14px 16px;
+          outline: none;
+        }
+        .contentGrid {
+          display: grid;
+          grid-template-columns: 380px minmax(0,1fr);
+          gap: 18px;
+        }
+        .leftStack, .rightStack {
+          display: grid;
+          gap: 18px;
+          align-content: start;
+        }
+        .schemaCard {
+          padding: 18px;
+          border-radius: 24px;
+          border: 1px solid rgba(255,255,255,.13);
+          background: rgba(255,255,255,.065);
+          overflow: hidden;
+        }
+        .schemaTitle {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+        .schemaSvg, .bodySvg, .radarSvg {
+          width: 100%;
+          height: auto;
+          display: block;
+        }
+        .dimensionCards {
+          display: grid;
+          gap: 10px;
+        }
+        .dimCard {
+          padding: 14px;
+          border-radius: 20px;
+          border: 1px solid rgba(255,255,255,.12);
+          background: rgba(255,255,255,.055);
+          cursor: pointer;
+        }
+        .dimTop {
+          display: flex;
+          justify-content: space-between;
+          gap: 8px;
+          align-items: center;
+          margin-bottom: 8px;
+        }
+        .bar {
+          height: 9px;
+          border-radius: 999px;
+          background: rgba(255,255,255,.10);
+          overflow: hidden;
+        }
+        .bar > i {
+          display: block;
+          height: 100%;
+          border-radius: inherit;
+        }
+        .questionList {
+          display: grid;
+          gap: 12px;
+        }
+        .questionCard {
+          border: 1px solid rgba(255,255,255,.12);
+          border-radius: 24px;
+          background: rgba(255,255,255,.06);
+          padding: 16px;
+        }
+        .qHead {
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          align-items: flex-start;
+        }
+        .qText {
+          font-weight: 850;
+          line-height: 1.45;
+        }
+        .pill {
+          display: inline-flex;
+          border-radius: 999px;
+          padding: 6px 10px;
+          background: rgba(255,255,255,.08);
+          border: 1px solid rgba(255,255,255,.12);
+          color: rgba(236,254,255,.75);
+          font-size: 12px;
+          white-space: nowrap;
+        }
+        .scale {
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 8px;
+          margin: 14px 0;
+        }
+        .scale button {
+          border: 1px solid rgba(255,255,255,.14);
+          background: rgba(255,255,255,.06);
+          color: #ecfeff;
+          border-radius: 14px;
+          padding: 10px;
+          cursor: pointer;
+          font-weight: 900;
+        }
+        .scale button.active {
+          background: linear-gradient(135deg, #22d3ee, #a3e635);
+          color: #061019;
+        }
+        textarea {
+          width: 100%;
+          min-height: 70px;
+          resize: vertical;
+          border: 1px solid rgba(255,255,255,.13);
+          border-radius: 16px;
+          color: #ecfeff;
+          background: rgba(2,6,23,.6);
+          padding: 12px;
+          box-sizing: border-box;
+          outline: none;
+        }
+        .matrix {
+          display: grid;
+          grid-template-columns: repeat(5, 1fr);
+          gap: 6px;
+        }
+        .matrixCell {
+          aspect-ratio: 1;
+          display: grid;
+          place-items: center;
+          border-radius: 12px;
+          font-weight: 900;
+          border: 1px solid rgba(255,255,255,.12);
+        }
+        .photoGrid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 12px;
+        }
+        .photoCard {
+          min-height: 150px;
+          padding: 16px;
+          border-radius: 24px;
+          border: 1px solid rgba(255,255,255,.12);
+          background:
+            linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.04)),
+            radial-gradient(circle at top, rgba(34,211,238,.2), transparent 55%);
+        }
+        .photoIcon {
+          font-size: 38px;
+          margin-bottom: 12px;
+        }
+        .photoCard b {
+          display: block;
+          margin-bottom: 8px;
+        }
+        .photoCard p {
+          color: rgba(236,254,255,.72);
+          line-height: 1.45;
+          margin: 0;
+          font-size: 13px;
+        }
+        .exportRow {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        @media (max-width: 1100px) {
+          .hero, .contentGrid, .toolbar {
+            grid-template-columns: 1fr;
+          }
+          .photoGrid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+
+      <div className="hero">
+        <div className="panel heroMain">
+          <div className="eyebrow">SBM Tunisie · TMS · BI · Questionnaire</div>
+          <h1>{t.title[lang]}</h1>
+          <p className="subtitle">{t.subtitle[lang]}</p>
+
+          <div className="langBar">
+            {Object.entries(LANGS).map(([key, item]) => (
+              <button
+                key={key}
+                type="button"
+                className={`langBtn ${lang === key ? "active" : ""}`}
+                onClick={() => setLang(key)}
+              >
+                {item.label} · {item.title}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel kpiGrid">
+          <div className="kpi">
+            <span>{lang === "en" ? "Global risk" : lang === "ar" ? "الخطر العام" : lang === "tn" ? "الخطر العام" : "Risque global"}</span>
+            <strong>{analytics.globalRisk}/100</strong>
+          </div>
+          <div className="kpi">
+            <span>{lang === "en" ? "Risk class" : lang === "ar" ? "تصنيف الخطر" : lang === "tn" ? "نوع الخطر" : "Classe risque"}</span>
+            <strong>{riskLabel(analytics.globalRisk, lang)}</strong>
+          </div>
+          <div className="kpi">
+            <span>{lang === "en" ? "Answered" : lang === "ar" ? "إجابات" : lang === "tn" ? "إجابات" : "Réponses"}</span>
+            <strong>{analytics.answered}/{QUESTIONS.length}</strong>
+          </div>
+          <div className="kpi">
+            <span>{lang === "en" ? "Prevention ROI" : lang === "ar" ? "عائد الوقاية" : lang === "tn" ? "ROI وقاية" : "ROI prévention"}</span>
+            <strong>{analytics.roi}%</strong>
+          </div>
+        </div>
+      </div>
+
+      <div className="toolbar">
+        <input
+          className="input"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t.search[lang]}
+        />
+        <select className="select" value={dimension} onChange={(e) => setDimension(e.target.value)}>
+          <option value="all">{t.all[lang]}</option>
+          {DIMENSIONS.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.label[lang]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="contentGrid">
+        <aside className="leftStack">
+          <div className="panel schemaCard">
+            <div className="schemaTitle">
+              <b>{lang === "en" ? "Analytical dimensions" : lang === "ar" ? "الأبعاد التحليلية" : lang === "tn" ? "المحاور" : "Dimensions analytiques"}</b>
+              <span className="pill">{DIMENSIONS.length}</span>
+            </div>
+
+            <div className="dimensionCards">
+              {DIMENSIONS.map((d) => {
+                const score = analytics.byDim[d.id] || 0;
+                return (
+                  <div
+                    key={d.id}
+                    className="dimCard"
+                    onClick={() => setDimension(d.id)}
+                    style={{
+                      outline: dimension === d.id ? `2px solid ${d.color}` : "none",
+                    }}
+                  >
+                    <div className="dimTop">
+                      <b>{d.icon} {d.label[lang]}</b>
+                      <span>{score}/100</span>
+                    </div>
+                    <div className="bar">
+                      <i style={{ width: `${score}%`, background: d.color }} />
+                    </div>
+                    <div style={{ marginTop: 8, color: "rgba(236,254,255,.65)", fontSize: 12 }}>
+                      {analytics.byDim[d.id + "_answered"] || 0}/{analytics.byDim[d.id + "_total"] || 0} questions
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <TheoreticalModelsPanel lang={lang} />
+          <BodyRiskSchema scores={analytics.byDim} lang={lang} />
+          <RiskMatrix lang={lang} />
+          <RadarFigure dimensions={DIMENSIONS} scores={analytics.byDim} />
+        </aside>
+
+        <main className="rightStack">
+          <div className="panel schemaCard">
+            <div className="schemaTitle">
+              <b>{lang === "en" ? "Modules, photos and figures" : lang === "ar" ? "وحدات وصور وأشكال" : lang === "tn" ? "Modules وصور وfigures" : "Modules, photos et figures"}</b>
+              <span className="pill">Textile SBM</span>
+            </div>
+
+            <div className="photoGrid">
+              {PHOTO_CARDS.map((p) => (
+                <div className="photoCard" key={p.title}>
+                  <div className="photoIcon">{p.emoji}</div>
+                  <b>{p.title}</b>
+                  <p>{p.caption[lang]}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="panel schemaCard">
+            <div className="schemaTitle">
+              <b>{lang === "en" ? "Question bank" : lang === "ar" ? "بنك الأسئلة" : lang === "tn" ? "بنك الأسئلة" : "Banque de questions"}</b>
+              <span className="pill">{filteredQuestions.length} / {QUESTIONS.length}</span>
+            </div>
+
+            <div className="exportRow" style={{ marginBottom: 14 }}>
+              {["Excel", "Word", "PDF", "JSON Power BI", "Rapport global"].map((x) => (
+                <button className="exportBtn" type="button" key={x}>{x}</button>
+              ))}
+            </div>
+
+            <div className="questionList">
+              {filteredQuestions.map((q) => {
+                const dim = DIMENSIONS.find((d) => d.id === q.dimension);
+                const value = Number(answers[q.id] || 0);
+                const risk = q.type === "open" ? 0 : scoreToRisk(value, q.reverse);
+                return (
+                  <article className="questionCard" key={q.id}>
+                    <div className="qHead">
+                      <div>
+                        <div className="qText">{q.text[lang] || q.text.fr}</div>
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                          <span className="pill" style={{ borderColor: dim?.color }}>{dim?.icon} {dim?.label[lang]}</span>
+                          <span className="pill">{q.source}</span>
+                          <span className="pill">{q.type}</span>
+                        </div>
+                      </div>
+                      <span className="pill">{riskLabel(risk, lang)} · {Math.round(risk)}/100</span>
+                    </div>
+
+                    {q.type === "scale" ? (
+                      <div className="scale">
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <button
+                            type="button"
+                            key={n}
+                            className={value === n ? "active" : ""}
+                            onClick={() => setAnswers((prev) => ({ ...prev, [q.id]: n }))}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <textarea
+                        value={comments[q.id] || ""}
+                        onChange={(e) => setComments((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                        placeholder={
+                          lang === "en"
+                            ? "Write the operator answer or field observation..."
+                            : lang === "ar"
+                            ? "اكتب إجابة العامل أو الملاحظة الميدانية..."
+                            : lang === "tn"
+                            ? "اكتب إجابة العامل ولا ملاحظة من terrain..."
+                            : "Ajouter la réponse opérateur ou le constat terrain..."
+                        }
+                      />
+                    )}
+
+                    {q.type !== "open" && (
+                      <textarea
+                        value={comments[q.id] || ""}
+                        onChange={(e) => setComments((prev) => ({ ...prev, [q.id]: e.target.value }))}
+                        placeholder={
+                          lang === "en"
+                            ? "Comment, evidence, photo reference, video timestamp..."
+                            : lang === "ar"
+                            ? "تعليق، دليل، مرجع صورة، توقيت فيديو..."
+                            : lang === "tn"
+                            ? "Commentaire، preuve، photo، timing vidéo..."
+                            : "Commentaire, preuve, photo, timestamp vidéo..."
+                        }
+                      />
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        </main>
+      </div>
+    </section>
+  );
+}
+

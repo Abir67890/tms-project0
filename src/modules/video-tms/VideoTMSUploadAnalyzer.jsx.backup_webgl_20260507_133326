@@ -1,0 +1,1402 @@
+﻿"use client";
+
+import React, { useMemo, useRef, useState } from "react";
+import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+import * as XLSX from "xlsx";
+
+const C = {
+  bg: "#05070B",
+  panel: "rgba(8,13,24,.92)",
+  panel2: "rgba(12,20,36,.92)",
+  text: "#EEF5FF",
+  muted: "#9DB0CF",
+  line: "rgba(180,210,255,.18)",
+  cyan: "#45E7FF",
+  blue: "#6FA8FF",
+  green: "#7CFFB2",
+  yellow: "#F5D061",
+  orange: "#FF9A62",
+  red: "#FF5C7A",
+  violet: "#A88BFF",
+};
+
+const BONES = [
+  [11, 12, "Ceinture scapulaire"],
+  [11, 13, "Bras gauche"],
+  [13, 15, "Avant-bras gauche"],
+  [12, 14, "Bras droit"],
+  [14, 16, "Avant-bras droit"],
+  [11, 23, "Tronc gauche"],
+  [12, 24, "Tronc droit"],
+  [23, 24, "Bassin"],
+  [23, 25, "Cuisse gauche"],
+  [25, 27, "Jambe gauche"],
+  [24, 26, "Cuisse droite"],
+  [26, 28, "Jambe droite"],
+];
+
+const SCIENTIFIC_SCALE = [
+  {
+    min: 0,
+    max: 24,
+    level: "Faible",
+    color: C.green,
+    action: "Surveillance simple",
+    meaning:
+      "Écart postural léger ou bref. Le risque TMS est faible si la posture reste non répétitive et si la récupération est suffisante.",
+  },
+  {
+    min: 25,
+    max: 49,
+    level: "Modéré",
+    color: C.yellow,
+    action: "Correction ergonomique souhaitable",
+    meaning:
+      "Écart postural observable. Le risque augmente avec la répétition, la durée d’exposition, la force appliquée et l’absence de micro-pauses.",
+  },
+  {
+    min: 50,
+    max: 74,
+    level: "Élevé",
+    color: C.orange,
+    action: "Action prioritaire",
+    meaning:
+      "Déviation biomécanique importante. Une intervention sur hauteur, distance, cadence, outil ou organisation est recommandée.",
+  },
+  {
+    min: 75,
+    max: 100,
+    level: "Critique",
+    color: C.red,
+    action: "Action immédiate",
+    meaning:
+      "Posture très contrainte ou durable. Le segment devient prioritaire pour réduction d’exposition, redesign du poste et contrôle terrain.",
+  },
+];
+
+const JOINTS = [
+  {
+    name: "Nuque / cervicales",
+    points: [11, 12, 0],
+    neutral: 165,
+    weight: 1.15,
+    coef: 2.1,
+    rationale:
+      "La nuque est sensible aux flexions prolongées. Le seuil est volontairement strict car une petite inclinaison répétée peut générer fatigue cervicale.",
+    prevention:
+      "Remonter la zone visuelle, rapprocher les informations utiles, éviter la tête penchée vers l’avant.",
+  },
+  {
+    name: "Épaule gauche",
+    points: [23, 11, 13],
+    neutral: 45,
+    weight: 1.2,
+    coef: 1.35,
+    rationale:
+      "L’élévation du bras augmente la charge statique sur deltoïde et trapèze. Le bras levé devient prioritaire si l’exposition est fréquente.",
+    prevention:
+      "Rapprocher l’objet, réduire la hauteur de travail, éviter les bras au-dessus du niveau confortable.",
+  },
+  {
+    name: "Épaule droite",
+    points: [24, 12, 14],
+    neutral: 45,
+    weight: 1.2,
+    coef: 1.35,
+    rationale:
+      "Même logique que l’épaule gauche : l’élévation et l’abduction répétées augmentent la contrainte musculaire.",
+    prevention:
+      "Positionner les outils dans la zone d’atteinte proche, limiter les gestes en extension.",
+  },
+  {
+    name: "Coude gauche",
+    points: [11, 13, 15],
+    neutral: 100,
+    weight: 0.9,
+    coef: 1.35,
+    rationale:
+      "Le coude est évalué par écart à une zone fonctionnelle proche de 90–110°. Les extrêmes répétés fatiguent avant-bras et épaule.",
+    prevention:
+      "Garder le coude proche du tronc, ajuster la hauteur du plan de travail.",
+  },
+  {
+    name: "Coude droit",
+    points: [12, 14, 16],
+    neutral: 100,
+    weight: 0.9,
+    coef: 1.35,
+    rationale:
+      "Les postures extrêmes du coude deviennent critiques lorsqu’elles sont associées à force, cadence et faible récupération.",
+    prevention:
+      "Réduire la distance de prise, stabiliser l’avant-bras, limiter les mouvements rapides inutiles.",
+  },
+  {
+    name: "Poignet gauche",
+    points: [13, 15, 19],
+    neutral: 175,
+    weight: 1.35,
+    coef: 2.15,
+    rationale:
+      "Le poignet est fortement pondéré car flexion, extension ou déviation répétées favorisent tendinites et syndrome du canal carpien.",
+    prevention:
+      "Maintenir le poignet neutre, réduire la force de préhension, choisir un outil aligné avec l’avant-bras.",
+  },
+  {
+    name: "Poignet droit",
+    points: [14, 16, 20],
+    neutral: 175,
+    weight: 1.35,
+    coef: 2.15,
+    rationale:
+      "Le score est strict car le poignet est très exposé dans les tâches fines, répétitives ou avec outil manuel.",
+    prevention:
+      "Aligner main-outil-avant-bras, éviter torsion, intégrer micro-pauses et alternance de gestes.",
+  },
+  {
+    name: "Tronc / lombaires",
+    points: [11, 23, 25],
+    neutral: 175,
+    weight: 1.55,
+    coef: 2.25,
+    rationale:
+      "Le tronc reçoit la plus forte pondération car flexion lombaire, torsion et maintien prolongé augmentent nettement la charge rachidienne.",
+    prevention:
+      "Ajuster hauteur, rapprocher la charge, éviter flexion/torsion simultanée, organiser la zone de travail frontale.",
+  },
+  {
+    name: "Genou gauche",
+    points: [23, 25, 27],
+    neutral: 170,
+    weight: 0.85,
+    coef: 1.55,
+    rationale:
+      "Le genou est moins prioritaire que tronc/poignet, mais flexion prolongée ou accroupissement augmente la contrainte articulaire.",
+    prevention:
+      "Réduire l’accroupissement, adapter hauteur, prévoir appui ou assise réglable.",
+  },
+  {
+    name: "Genou droit",
+    points: [24, 26, 28],
+    neutral: 170,
+    weight: 0.85,
+    coef: 1.55,
+    rationale:
+      "La flexion répétée du genou devient significative lorsqu’elle se combine à durée, charge et instabilité.",
+    prevention:
+      "Limiter les postures basses, stabiliser les appuis, adapter la hauteur de manipulation.",
+  },
+];
+
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, Number.isFinite(n) ? n : 0));
+}
+
+function mean(values) {
+  const v = values.filter(Number.isFinite);
+  if (!v.length) return 0;
+  return Math.round(v.reduce((a, b) => a + b, 0) / v.length);
+}
+
+function percentile(values, p) {
+  const v = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!v.length) return 0;
+  const i = Math.ceil((p / 100) * v.length) - 1;
+  return Math.round(v[clamp(i, 0, v.length - 1)]);
+}
+
+function scaleOf(score) {
+  return SCIENTIFIC_SCALE.find((s) => score >= s.min && score <= s.max) || SCIENTIFIC_SCALE[0];
+}
+
+function riskColor(score) {
+  return scaleOf(score).color;
+}
+
+function px(point, w, h) {
+  if (!point) return null;
+  return {
+    x: point.x * w,
+    y: point.y * h,
+    visibility: point.visibility ?? point.presence ?? 1,
+  };
+}
+
+function angle3(a, b, c) {
+  if (!a || !b || !c) return null;
+  const ab = { x: a.x - b.x, y: a.y - b.y };
+  const cb = { x: c.x - b.x, y: c.y - b.y };
+  const dot = ab.x * cb.x + ab.y * cb.y;
+  const magA = Math.hypot(ab.x, ab.y);
+  const magC = Math.hypot(cb.x, cb.y);
+  if (!magA || !magC) return null;
+  return Math.round((Math.acos(clamp(dot / (magA * magC), -1, 1)) * 180) / Math.PI);
+}
+
+function inclinationDeg(a, b) {
+  if (!a || !b) return null;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const horizontalAngle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  return Math.round(Math.abs(90 - Math.abs(horizontalAngle)));
+}
+
+function drawRoundRect(ctx, x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawLabel(ctx, text, x, y, color, size = 12) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  ctx.save();
+  ctx.font = `900 ${size}px Inter, Arial`;
+  const w = ctx.measureText(text).width + 18;
+  const h = size + 14;
+  drawRoundRect(ctx, x - w / 2, y - h / 2, w, h, 9);
+  ctx.fillStyle = "rgba(5,7,11,.88)";
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, x, y + 1);
+  ctx.restore();
+}
+
+function drawLine(ctx, a, b, color, width = 7) {
+  if (!a || !b) return;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPoint(ctx, p, color, r = 7) {
+  if (!p) return;
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawArc(ctx, a, b, c, color, deg) {
+  if (!a || !b || !c || deg == null) return;
+  const radius = 38;
+  const start = Math.atan2(a.y - b.y, a.x - b.x);
+  const end = Math.atan2(c.y - b.y, c.x - b.x);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 5;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, radius, start, end);
+  ctx.stroke();
+  ctx.restore();
+
+  const mid = (start + end) / 2;
+  drawLabel(ctx, `${deg}°`, b.x + Math.cos(mid) * 58, b.y + Math.sin(mid) * 58, color, 12);
+}
+
+function scoreJoint(joint, angle, inclination) {
+  if (angle == null) return 0;
+
+  const deviation = Math.abs(angle - joint.neutral);
+  const posturePenalty = deviation * joint.coef;
+
+  const inclinationPenalty =
+    inclination == null ? 0 : clamp((inclination - 10) * 0.45, 0, 24);
+
+  return clamp(Math.round(posturePenalty + inclinationPenalty), 0, 100);
+}
+
+function buildInterpretation(segment) {
+  const s = scaleOf(segment.score);
+  const exposureText =
+    segment.exposureHigh >= 35
+      ? "L’exposition élevée est fréquente : le risque dépend surtout de la durée cumulée et de la répétition."
+      : segment.exposureHigh >= 15
+      ? "L’exposition élevée existe mais reste intermittente : l’objectif est de réduire les pics posturaux."
+      : "L’exposition élevée est limitée : maintenir la surveillance et vérifier les tâches longues.";
+
+  return `${s.level} : ${s.meaning} ${exposureText}`;
+}
+
+function buildStats(stats, frames) {
+  const segments = JOINTS.map((j) => {
+    const bucket = stats[j.name] || { angles: [], inclinations: [], scores: [], visibility: [] };
+
+    const score = mean(bucket.scores);
+    const p90 = percentile(bucket.scores, 90);
+    const high = bucket.scores.filter((x) => x >= 50).length;
+    const exposureHigh = bucket.scores.length
+      ? Math.round((high / bucket.scores.length) * 100)
+      : 0;
+
+    const visibility = bucket.visibility.length ? mean(bucket.visibility) : 0;
+    const sampleQuality = clamp(
+      Math.round(visibility * 0.65 + clamp(bucket.scores.length / 120, 0, 1) * 35),
+      0,
+      100
+    );
+
+    return {
+      segment: j.name,
+      angle: mean(bucket.angles),
+      inclination: mean(bucket.inclinations),
+      score,
+      p90,
+      weight: j.weight,
+      level: scaleOf(score).level,
+      action: scaleOf(score).action,
+      detections: bucket.scores.length,
+      exposureHigh,
+      confidence: sampleQuality,
+      rationale: j.rationale,
+      prevention: j.prevention,
+    };
+  });
+
+  const weightedNumerator = segments.reduce((sum, s) => sum + s.score * s.weight, 0);
+  const weightedDenominator = segments.reduce((sum, s) => sum + s.weight, 0);
+  const globalScore = Math.round(weightedNumerator / weightedDenominator);
+
+  const confidence = clamp(
+    Math.round(
+      mean(segments.map((s) => s.confidence)) * 0.75 +
+        clamp(frames / 180, 0, 1) * 25
+    ),
+    0,
+    100
+  );
+
+  const sorted = [...segments].sort((a, b) => b.score - a.score);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    source: "camera-live-mediapipe",
+    frames,
+    globalScore,
+    globalLevel: scaleOf(globalScore).level,
+    globalAction: scaleOf(globalScore).action,
+    confidence,
+    methods: {
+      REBA_estime: clamp(Math.round(globalScore / 8.5 + 1), 1, 15),
+      RULA_estime: clamp(Math.round(globalScore / 14 + 1), 1, 7),
+      OCRA_proxy: Number(clamp(globalScore / 18 + 1.1, 1, 9.9).toFixed(2)),
+      NIOSH_LI_proxy: Number(clamp(globalScore / 36 + 0.55, 0.4, 4.5).toFixed(2)),
+    },
+    scale: SCIENTIFIC_SCALE,
+    segments: sorted.map((s) => ({
+      ...s,
+      interpretation: buildInterpretation(s),
+    })),
+  };
+}
+
+function Button({ children, onClick, disabled, active }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 14,
+        padding: "11px 14px",
+        color: disabled ? "rgba(255,255,255,.35)" : active ? "#061015" : C.text,
+        background: disabled
+          ? "rgba(255,255,255,.05)"
+          : active
+          ? `linear-gradient(135deg, ${C.green}, ${C.cyan})`
+          : `linear-gradient(135deg, rgba(69,231,255,.22), rgba(168,139,255,.22))`,
+        fontWeight: 900,
+        cursor: disabled ? "not-allowed" : "pointer",
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Card({ title, subtitle, children }) {
+  return (
+    <section
+      style={{
+        border: `1px solid ${C.line}`,
+        borderRadius: 24,
+        padding: 18,
+        background: "linear-gradient(145deg, rgba(13,22,38,.94), rgba(7,11,20,.90))",
+        boxShadow: "0 24px 80px rgba(0,0,0,.35)",
+      }}
+    >
+      <h2 style={{ margin: 0, fontSize: 18 }}>{title}</h2>
+      {subtitle ? (
+        <p style={{ margin: "6px 0 16px", color: C.muted, lineHeight: 1.55 }}>
+          {subtitle}
+        </p>
+      ) : null}
+      {children}
+    </section>
+  );
+}
+
+function MiniBar({ value, color }) {
+  return (
+    <div
+      style={{
+        height: 8,
+        borderRadius: 99,
+        background: "rgba(255,255,255,.08)",
+        overflow: "hidden",
+        marginTop: 8,
+      }}
+    >
+      <div
+        style={{
+          width: `${clamp(value, 0, 100)}%`,
+          height: "100%",
+          borderRadius: 99,
+          background: color,
+        }}
+      />
+    </div>
+  );
+}
+
+export default function VideoTMSUploadAnalyzer() {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const landmarkerRef = useRef(null);
+  const loopRef = useRef(null);
+  const streamRef = useRef(null);
+  const runningRef = useRef(false);
+  const statsRef = useRef({});
+  const frameRef = useRef(0);
+
+  const [devices, setDevices] = useState([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
+  const [status, setStatus] = useState("Connecte une caméra pour démarrer.");
+  const [isModelReady, setIsModelReady] = useState(false);
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [isRunning, setIsRunning] = useState(false);
+  const [liveSegments, setLiveSegments] = useState([]);
+  const [globalScore, setGlobalScore] = useState(0);
+  const [report, setReport] = useState(null);
+
+  const liveScale = useMemo(() => scaleOf(globalScore), [globalScore]);
+
+  function resetStats() {
+    const next = {};
+    JOINTS.forEach((j) => {
+      next[j.name] = {
+        angles: [],
+        inclinations: [],
+        scores: [],
+        visibility: [],
+      };
+    });
+    statsRef.current = next;
+    frameRef.current = 0;
+    setLiveSegments([]);
+    setGlobalScore(0);
+    setReport(null);
+  }
+
+  function stopLoop() {
+    runningRef.current = false;
+    if (loopRef.current) cancelAnimationFrame(loopRef.current);
+    loopRef.current = null;
+    setIsRunning(false);
+  }
+
+  function stopCamera() {
+    stopLoop();
+
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+    }
+
+    streamRef.current = null;
+    setIsCameraReady(false);
+
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
+
+    setStatus("Caméra arrêtée.");
+  }
+
+  async function loadCameras() {
+    try {
+      const temp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      temp.getTracks().forEach((t) => t.stop());
+
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const cams = all.filter((d) => d.kind === "videoinput");
+      setDevices(cams);
+
+      if (cams.length && !selectedDeviceId) {
+        setSelectedDeviceId(cams[0].deviceId);
+      }
+
+      setStatus(`${cams.length} caméra(s) détectée(s).`);
+    } catch (e) {
+      console.error(e);
+      setStatus("Permission caméra refusée ou caméra occupée.");
+    }
+  }
+
+  async function startCamera(deviceId = selectedDeviceId) {
+    try {
+      stopCamera();
+      resetStats();
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: deviceId
+          ? {
+              deviceId: { exact: deviceId },
+              width: { ideal: 960 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 24 },
+            }
+          : {
+              width: { ideal: 960 },
+              height: { ideal: 720 },
+              frameRate: { ideal: 24 },
+            },
+        audio: false,
+      });
+
+      streamRef.current = stream;
+
+      const video = videoRef.current;
+      video.srcObject = stream;
+      video.muted = true;
+      video.playsInline = true;
+
+      await video.play();
+
+      setIsCameraReady(true);
+      setStatus("Caméra connectée. Clique sur Démarrer suivi live.");
+    } catch (e) {
+      console.error(e);
+      setStatus("Erreur caméra. Ferme Iriun/DroidCam/OBS puis reconnecte.");
+    }
+  }
+
+  async function startVirtualCamera() {
+    await loadCameras();
+
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const cams = all.filter((d) => d.kind === "videoinput");
+
+    const target = cams.find((d) => {
+      const label = (d.label || "").toLowerCase();
+      return (
+        label.includes("iriun") ||
+        label.includes("droidcam") ||
+        label.includes("obs") ||
+        label.includes("virtual") ||
+        label.includes("webcam")
+      );
+    });
+
+    if (!target) {
+      setStatus("Aucune caméra virtuelle trouvée. Lance Iriun/DroidCam/OBS puis clique Rafraîchir.");
+      return;
+    }
+
+    setSelectedDeviceId(target.deviceId);
+    await startCamera(target.deviceId);
+  }
+
+  async function initModel() {
+    if (landmarkerRef.current) {
+      setIsModelReady(true);
+      return landmarkerRef.current;
+    }
+
+    setStatus("Chargement MediaPipe PoseLandmarker...");
+
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+    );
+
+    const model = await PoseLandmarker.createFromOptions(vision, {
+      baseOptions: {
+        modelAssetPath:
+          "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+        delegate: "CPU",
+      },
+      runningMode: "VIDEO",
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.45,
+      minPosePresenceConfidence: 0.45,
+      minTrackingConfidence: 0.45,
+    });
+
+    landmarkerRef.current = model;
+    setIsModelReady(true);
+    setStatus("Modèle prêt.");
+    return model;
+  }
+
+  function drawLiveOverlay(results) {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(720, Math.round(rect.width || 720));
+    const h = Math.max(520, Math.round(rect.height || 520));
+
+    canvas.width = w;
+    canvas.height = h;
+
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, w, h);
+
+    const landmarks = results?.landmarks?.[0];
+
+    if (!landmarks) {
+      ctx.fillStyle = "rgba(5,7,11,.82)";
+      drawRoundRect(ctx, 24, 24, 560, 104, 18);
+      ctx.fill();
+      ctx.strokeStyle = C.yellow;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = C.yellow;
+      ctx.font = "900 20px Inter, Arial";
+      ctx.fillText("Aucun corps détecté", 48, 62);
+
+      ctx.fillStyle = C.text;
+      ctx.font = "700 14px Inter, Arial";
+      ctx.fillText("Conseil : corps entier visible, recul suffisant, lumière stable.", 48, 94);
+      return;
+    }
+
+    const pts = landmarks.map((p) => px(p, w, h));
+
+    BONES.forEach(([a, b, name]) => {
+      const pa = pts[a];
+      const pb = pts[b];
+      const inc = inclinationDeg(pa, pb);
+      const localScore = clamp(Math.round((inc || 0) * 1.45), 0, 100);
+      const color = riskColor(localScore);
+
+      drawLine(ctx, pa, pb, color, 8);
+
+      if (pa && pb) {
+        drawLabel(
+          ctx,
+          `${name} · incl ${inc ?? "--"}°`,
+          (pa.x + pb.x) / 2,
+          (pa.y + pb.y) / 2 - 18,
+          color,
+          12
+        );
+      }
+    });
+
+    pts.forEach((p) => drawPoint(ctx, p, C.green, 4));
+
+    const segments = JOINTS.map((j) => {
+      const [ia, ib, ic] = j.points;
+      const a = pts[ia];
+      const b = pts[ib];
+      const c = pts[ic];
+
+      const deg = angle3(a, b, c);
+      const inc = inclinationDeg(a, c);
+      const score = scoreJoint(j, deg, inc);
+      const color = riskColor(score);
+
+      drawPoint(ctx, b, color, 10);
+      drawArc(ctx, a, b, c, color, deg);
+
+      if (b) {
+        drawLabel(ctx, `${j.name} · ${score}/100`, b.x, Math.max(30, b.y - 60), color, 12);
+      }
+
+      const visibility = Math.round(
+        mean([a?.visibility ?? 0, b?.visibility ?? 0, c?.visibility ?? 0]) * 100
+      );
+
+      if (deg !== null) {
+        statsRef.current[j.name]?.angles.push(deg);
+        statsRef.current[j.name]?.inclinations.push(inc);
+        statsRef.current[j.name]?.scores.push(score);
+        statsRef.current[j.name]?.visibility.push(visibility);
+      }
+
+      return {
+        name: j.name,
+        angle: deg,
+        inclination: inc,
+        score,
+        p90: score,
+        level: scaleOf(score).level,
+        action: scaleOf(score).action,
+        confidence: visibility,
+        rationale: j.rationale,
+        prevention: j.prevention,
+      };
+    });
+
+    frameRef.current += 1;
+
+    const weightedNumerator = segments.reduce((sum, s) => {
+      const j = JOINTS.find((x) => x.name === s.name);
+      return sum + s.score * (j?.weight || 1);
+    }, 0);
+
+    const weightedDenominator = JOINTS.reduce((sum, j) => sum + j.weight, 0);
+    const global = Math.round(weightedNumerator / weightedDenominator);
+
+    setGlobalScore(global);
+    setLiveSegments([...segments].sort((a, b) => b.score - a.score));
+
+    ctx.fillStyle = "rgba(5,7,11,.88)";
+    drawRoundRect(ctx, 18, 18, 560, 350, 20);
+    ctx.fill();
+    ctx.strokeStyle = riskColor(global);
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = C.text;
+    ctx.font = "900 22px Inter, Arial";
+    ctx.fillText(`Score TMS pondéré : ${global}/100`, 42, 56);
+
+    ctx.fillStyle = riskColor(global);
+    ctx.font = "900 15px Inter, Arial";
+    ctx.fillText(`Niveau : ${scaleOf(global).level} · ${scaleOf(global).action}`, 42, 84);
+
+    ctx.fillStyle = C.muted;
+    ctx.font = "700 13px Inter, Arial";
+    ctx.fillText(`Frames analysées : ${frameRef.current}`, 42, 110);
+
+    segments.slice(0, 9).forEach((s, i) => {
+      const y = 144 + i * 24;
+      ctx.fillStyle = riskColor(s.score);
+      ctx.font = "900 13px Inter, Arial";
+      ctx.fillText(
+        `${s.name}: angle ${s.angle ?? "--"}° · incl ${s.inclination ?? "--"}° · ${s.score}/100`,
+        42,
+        y
+      );
+    });
+  }
+
+  async function liveLoop() {
+    const video = videoRef.current;
+    const model = landmarkerRef.current;
+    if (!runningRef.current || !video || !model) return;
+
+    if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+      loopRef.current = requestAnimationFrame(liveLoop);
+      return;
+    }
+
+    try {
+      const results = model.detectForVideo(video, performance.now());
+      drawLiveOverlay(results);
+    } catch (e) {
+      console.warn(e);
+      setStatus("Frame ignorée : flux caméra instable.");
+    }
+
+    loopRef.current = requestAnimationFrame(liveLoop);
+  }
+
+  async function startLiveTracking() {
+    if (!isCameraReady || !videoRef.current) {
+      setStatus("Connecte d’abord une caméra.");
+      return;
+    }
+
+    try {
+      await initModel();
+      resetStats();
+      runningRef.current = true;
+      setIsRunning(true);
+      setStatus("Suivi live actif : scores, angles et interprétations se mettent à jour.");
+      loopRef.current = requestAnimationFrame(liveLoop);
+    } catch (e) {
+      console.error(e);
+      setStatus("Erreur MediaPipe. Vérifie Internet pour charger le modèle.");
+      setIsRunning(false);
+      runningRef.current = false;
+    }
+  }
+
+  function stopTrackingAndReport() {
+    stopLoop();
+    const r = buildStats(statsRef.current, frameRef.current);
+    setReport(r);
+    setStatus("Suivi arrêté. Rapport scientifique généré.");
+  }
+
+  function currentReport() {
+    return report || buildStats(statsRef.current, frameRef.current);
+  }
+
+  function exportJSON() {
+    const data = currentReport();
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "rapport_tms_scientifique_live.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportExcel() {
+    const data = currentReport();
+    const wb = XLSX.utils.book_new();
+
+    const summary = [
+      ["Champ", "Valeur"],
+      ["Source", data.source],
+      ["Frames analysées", data.frames],
+      ["Score global pondéré", data.globalScore],
+      ["Niveau global", data.globalLevel],
+      ["Action globale", data.globalAction],
+      ["Confiance mesure", `${data.confidence}%`],
+      ["REBA estimé", data.methods.REBA_estime],
+      ["RULA estimé", data.methods.RULA_estime],
+      ["OCRA proxy", data.methods.OCRA_proxy],
+      ["NIOSH LI proxy", data.methods.NIOSH_LI_proxy],
+    ];
+
+    const scale = [
+      ["Min", "Max", "Niveau", "Action", "Justification"],
+      ...data.scale.map((s) => [s.min, s.max, s.level, s.action, s.meaning]),
+    ];
+
+    const segments = [
+      [
+        "Segment",
+        "Angle moyen",
+        "Inclinaison moyenne",
+        "Score moyen",
+        "P90",
+        "Niveau",
+        "Exposition >=50",
+        "Confiance",
+        "Action",
+        "Justification du choix",
+        "Prévention",
+        "Interprétation",
+      ],
+      ...data.segments.map((s) => [
+        s.segment,
+        s.angle,
+        s.inclination,
+        s.score,
+        s.p90,
+        s.level,
+        `${s.exposureHigh}%`,
+        `${s.confidence}%`,
+        s.action,
+        s.rationale,
+        s.prevention,
+        s.interpretation,
+      ]),
+    ];
+
+    const ws1 = XLSX.utils.aoa_to_sheet(summary);
+    const ws2 = XLSX.utils.aoa_to_sheet(scale);
+    const ws3 = XLSX.utils.aoa_to_sheet(segments);
+
+    ws1["!cols"] = [{ wch: 28 }, { wch: 80 }];
+    ws2["!cols"] = [{ wch: 8 }, { wch: 8 }, { wch: 16 }, { wch: 36 }, { wch: 100 }];
+    ws3["!cols"] = [
+      { wch: 26 },
+      { wch: 14 },
+      { wch: 20 },
+      { wch: 14 },
+      { wch: 10 },
+      { wch: 14 },
+      { wch: 16 },
+      { wch: 14 },
+      { wch: 28 },
+      { wch: 90 },
+      { wch: 70 },
+      { wch: 100 },
+    ];
+
+    XLSX.utils.book_append_sheet(wb, ws1, "Synthèse");
+    XLSX.utils.book_append_sheet(wb, ws2, "Échelle");
+    XLSX.utils.book_append_sheet(wb, ws3, "Segments");
+    XLSX.writeFile(wb, "rapport_tms_scientifique_live.xlsx");
+  }
+
+  function exportPDF() {
+    const data = currentReport();
+    const doc = new jsPDF("p", "mm", "a4");
+
+    doc.setFillColor(5, 7, 11);
+    doc.rect(0, 0, 210, 30, "F");
+
+    doc.setTextColor(238, 245, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("Rapport scientifique TMS live · analyse posturale mesurable", 14, 18);
+
+    doc.setTextColor(25, 35, 55);
+    doc.setFontSize(16);
+    doc.text("Synthèse", 14, 42);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text(`Frames analysées : ${data.frames}`, 14, 54);
+    doc.text(`Score global pondéré : ${data.globalScore}/100`, 14, 60);
+    doc.text(`Niveau global : ${data.globalLevel}`, 14, 66);
+    doc.text(`Action : ${data.globalAction}`, 14, 72);
+    doc.text(`Confiance de mesure : ${data.confidence}%`, 14, 78);
+
+    autoTable(doc, {
+      startY: 88,
+      theme: "grid",
+      head: [["Échelle", "Niveau", "Action", "Sens scientifique"]],
+      body: data.scale.map((s) => [
+        `${s.min}-${s.max}`,
+        s.level,
+        s.action,
+        s.meaning,
+      ]),
+      styles: { fontSize: 8 },
+      headStyles: { fillColor: [5, 7, 11] },
+      columnStyles: { 3: { cellWidth: 80 } },
+    });
+
+    doc.addPage();
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(15);
+    doc.text("Analyse par segment", 14, 18);
+
+    autoTable(doc, {
+      startY: 28,
+      theme: "grid",
+      head: [["Segment", "Angle", "Score", "P90", "Exposition", "Niveau", "Prévention"]],
+      body: data.segments.map((s) => [
+        s.segment,
+        `${s.angle}°`,
+        `${s.score}/100`,
+        `${s.p90}/100`,
+        `${s.exposureHigh}%`,
+        s.level,
+        s.prevention,
+      ]),
+      styles: { fontSize: 7.5 },
+      headStyles: { fillColor: [5, 7, 11] },
+      columnStyles: { 6: { cellWidth: 55 } },
+    });
+
+    doc.save("rapport_tms_scientifique_live.pdf");
+  }
+
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background:
+          "radial-gradient(circle at top left, rgba(69,231,255,.18), transparent 32%), radial-gradient(circle at top right, rgba(168,139,255,.18), transparent 34%), #05070B",
+        color: C.text,
+        fontFamily: "Inter, system-ui, Segoe UI, sans-serif",
+        padding: 24,
+      }}
+    >
+      <div style={{ maxWidth: 1500, margin: "0 auto", display: "grid", gap: 18 }}>
+        <header
+          style={{
+            border: `1px solid ${C.line}`,
+            borderRadius: 30,
+            padding: 24,
+            background:
+              "linear-gradient(135deg, rgba(10,16,28,.96), rgba(10,20,38,.72))",
+          }}
+        >
+          <div
+            style={{
+              color: C.cyan,
+              fontWeight: 900,
+              letterSpacing: 1.2,
+              fontSize: 12,
+              textTransform: "uppercase",
+            }}
+          >
+            CAMERA LIVE · BIOMÉCANIQUE · ÉCHELLE SCIENTIFIQUE · TMS
+          </div>
+
+          <h1
+            style={{
+              margin: "10px 0 8px",
+              fontSize: "clamp(30px, 4vw, 58px)",
+              lineHeight: 0.95,
+              letterSpacing: -2,
+            }}
+          >
+            Analyse TMS mesurable, fonctionnelle et interprétative
+          </h1>
+
+          <p style={{ margin: 0, color: C.muted, lineHeight: 1.65 }}>
+            Cette version transforme la caméra en laboratoire ergonomique : angles articulaires,
+            inclinaisons, score pondéré, exposition temporelle, P90, confiance de mesure,
+            interprétation scientifique et recommandations argumentées.
+          </p>
+        </header>
+
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "minmax(680px, 1.25fr) minmax(390px, .75fr)",
+            gap: 18,
+          }}
+        >
+          <Card
+            title="Caméra live + overlay synchronisé"
+            subtitle="Connecte la caméra, puis démarre le suivi. Les segments corporels, angles et risques suivent le mouvement."
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "1fr auto auto auto",
+                gap: 10,
+                marginBottom: 14,
+              }}
+            >
+              <select
+                value={selectedDeviceId}
+                onChange={(e) => setSelectedDeviceId(e.target.value)}
+                style={{
+                  border: `1px solid ${C.line}`,
+                  borderRadius: 14,
+                  padding: "11px 12px",
+                  color: C.text,
+                  background: "rgba(5,7,11,.9)",
+                  outline: "none",
+                }}
+              >
+                {devices.length ? (
+                  devices.map((d, i) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || `Caméra ${i + 1}`}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Clique Rafraîchir caméras</option>
+                )}
+              </select>
+
+              <Button onClick={loadCameras}>Rafraîchir</Button>
+              <Button onClick={() => startCamera()}>Connecter</Button>
+              <Button onClick={startVirtualCamera}>Iriun / DroidCam</Button>
+            </div>
+
+            <div
+              style={{
+                marginBottom: 14,
+                border: `1px solid ${C.line}`,
+                borderRadius: 14,
+                padding: "10px 12px",
+                background: "rgba(255,255,255,.035)",
+                color: C.muted,
+                fontSize: 13,
+              }}
+            >
+              Caméra :{" "}
+              <strong style={{ color: isCameraReady ? C.green : C.yellow }}>
+                {isCameraReady ? "connectée" : "non connectée"}
+              </strong>{" "}
+              · Modèle :{" "}
+              <strong style={{ color: isModelReady ? C.green : C.yellow }}>
+                {isModelReady ? "prêt" : "non chargé"}
+              </strong>{" "}
+              · {status}
+            </div>
+
+            <div
+              style={{
+                position: "relative",
+                borderRadius: 24,
+                overflow: "hidden",
+                border: `1px solid ${C.line}`,
+                background: "#000",
+                height: 560,
+              }}
+            >
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                autoPlay
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                  background: "#000",
+                  zIndex: 1,
+                }}
+              />
+
+              <canvas
+                ref={canvasRef}
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  width: "100%",
+                  height: "100%",
+                  pointerEvents: "none",
+                  zIndex: 5,
+                  outline: "3px solid rgba(69,231,255,.45)",
+                }}
+              />
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 14 }}>
+              <Button onClick={startLiveTracking} disabled={!isCameraReady || isRunning} active>
+                Démarrer suivi live
+              </Button>
+
+              <Button onClick={stopTrackingAndReport} disabled={!isRunning}>
+                Stop + rapport
+              </Button>
+
+              <Button onClick={stopCamera} disabled={!isCameraReady}>
+                Arrêter caméra
+              </Button>
+            </div>
+          </Card>
+
+          <Card
+            title="Mesures live interprétatives"
+            subtitle="Chaque score est calculé à partir de l’écart à une posture de référence, pondéré selon la criticité biomécanique du segment."
+          >
+            <div style={{ display: "grid", gap: 12 }}>
+              <div
+                style={{
+                  border: `1px solid ${C.line}`,
+                  borderRadius: 20,
+                  padding: 16,
+                  background: "rgba(255,255,255,.04)",
+                }}
+              >
+                <div style={{ color: C.muted, fontSize: 13 }}>Score TMS global pondéré</div>
+
+                <div
+                  style={{
+                    fontSize: 50,
+                    fontWeight: 950,
+                    color: liveScale.color,
+                    lineHeight: 1,
+                    marginTop: 8,
+                  }}
+                >
+                  {globalScore}/100
+                </div>
+
+                <MiniBar value={globalScore} color={liveScale.color} />
+
+                <div style={{ color: C.muted, marginTop: 10, lineHeight: 1.55 }}>
+                  Niveau : <strong style={{ color: liveScale.color }}>{liveScale.level}</strong>
+                  <br />
+                  Action : <strong style={{ color: C.text }}>{liveScale.action}</strong>
+                  <br />
+                  Frames : {frameRef.current}
+                </div>
+              </div>
+
+              {liveSegments.length ? (
+                liveSegments.map((s) => (
+                  <div
+                    key={s.name}
+                    style={{
+                      border: `1px solid ${C.line}`,
+                      borderRadius: 16,
+                      padding: 12,
+                      background: "rgba(255,255,255,.035)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                      <strong>{s.name}</strong>
+                      <strong style={{ color: riskColor(s.score) }}>{s.score}/100</strong>
+                    </div>
+
+                    <MiniBar value={s.score} color={riskColor(s.score)} />
+
+                    <div style={{ color: C.muted, fontSize: 12, marginTop: 8, lineHeight: 1.5 }}>
+                      Angle : <strong style={{ color: C.text }}>{s.angle ?? "--"}°</strong> ·
+                      Inclinaison : <strong style={{ color: C.text }}>{s.inclination ?? "--"}°</strong> ·
+                      Niveau : <strong style={{ color: riskColor(s.score) }}>{s.level}</strong> ·
+                      Confiance : <strong style={{ color: C.text }}>{s.confidence}%</strong>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <div style={{ color: C.muted, lineHeight: 1.6 }}>
+                  Aucun segment encore détecté. Place-toi devant la caméra avec le corps entier visible,
+                  puis clique <strong style={{ color: C.text }}>Démarrer suivi live</strong>.
+                </div>
+              )}
+            </div>
+          </Card>
+        </section>
+
+        <Card
+          title="Échelle scientifique utilisée"
+          subtitle="L’échelle 0–100 est choisie car elle est lisible pour l’interface, comparable entre segments, exportable vers BI, et compatible avec une interprétation terrain rapide. Elle ne remplace pas un diagnostic médical : elle sert à prioriser le risque ergonomique observé."
+        >
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12 }}>
+            {SCIENTIFIC_SCALE.map((s) => (
+              <div
+                key={s.level}
+                style={{
+                  border: `1px solid ${s.color}`,
+                  borderRadius: 18,
+                  padding: 14,
+                  background: "rgba(255,255,255,.035)",
+                }}
+              >
+                <strong style={{ color: s.color, fontSize: 20 }}>
+                  {s.min}–{s.max}
+                </strong>
+                <div style={{ marginTop: 6, fontWeight: 900 }}>{s.level}</div>
+                <div style={{ color: C.muted, fontSize: 13, lineHeight: 1.5, marginTop: 6 }}>
+                  {s.action}
+                </div>
+                <p style={{ color: C.muted, fontSize: 12, lineHeight: 1.55 }}>
+                  {s.meaning}
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, 1fr)",
+            gap: 12,
+          }}
+        >
+          <Button onClick={exportPDF}>Export PDF scientifique</Button>
+          <Button onClick={exportExcel}>Export Excel BI</Button>
+          <Button onClick={exportJSON}>Export JSON structuré</Button>
+        </section>
+
+        {report ? (
+          <Card
+            title="Rapport interprétatif généré"
+            subtitle="Synthèse basée sur les frames réellement analysées : moyenne, P90, exposition élevée, confiance et recommandations."
+          >
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(5, 1fr)",
+                gap: 12,
+                marginBottom: 16,
+              }}
+            >
+              {[
+                ["Score", `${report.globalScore}/100`],
+                ["Niveau", report.globalLevel],
+                ["Action", report.globalAction],
+                ["Confiance", `${report.confidence}%`],
+                ["Frames", report.frames],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    background: "rgba(255,255,255,.035)",
+                  }}
+                >
+                  <div style={{ color: C.muted, fontSize: 12 }}>{label}</div>
+                  <strong style={{ fontSize: 20 }}>{value}</strong>
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: "grid", gap: 12 }}>
+              {report.segments.map((s) => (
+                <div
+                  key={s.segment}
+                  style={{
+                    border: `1px solid ${C.line}`,
+                    borderRadius: 18,
+                    padding: 14,
+                    background: "rgba(255,255,255,.035)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+                    <strong>{s.segment}</strong>
+                    <strong style={{ color: riskColor(s.score) }}>
+                      {s.score}/100 · {s.level}
+                    </strong>
+                  </div>
+
+                  <MiniBar value={s.score} color={riskColor(s.score)} />
+
+                  <div style={{ color: C.muted, marginTop: 8, fontSize: 13, lineHeight: 1.6 }}>
+                    Angle moyen : {s.angle}° · Inclinaison : {s.inclination}° · P90 : {s.p90}/100 ·
+                    Exposition élevée : {s.exposureHigh}% · Confiance : {s.confidence}% · Détections : {s.detections}
+                  </div>
+
+                  <p style={{ margin: "10px 0 0", lineHeight: 1.55 }}>
+                    <strong>Interprétation : </strong>
+                    {s.interpretation}
+                  </p>
+
+                  <p style={{ margin: "8px 0 0", color: C.muted, lineHeight: 1.55 }}>
+                    <strong style={{ color: C.text }}>Pourquoi ce choix : </strong>
+                    {s.rationale}
+                  </p>
+
+                  <p style={{ margin: "8px 0 0", color: C.muted, lineHeight: 1.55 }}>
+                    <strong style={{ color: C.text }}>Prévention : </strong>
+                    {s.prevention}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+      </div>
+    </main>
+  );
+}

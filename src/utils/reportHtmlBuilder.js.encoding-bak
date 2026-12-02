@@ -1,0 +1,1232 @@
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function humanizeKey(value) {
+  return String(value ?? "")
+    .replaceAll("_", " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function formatValue(value) {
+  if (Array.isArray(value)) {
+    return value.length ? value.map((item) => formatValue(item)).join(", ") : "n/a";
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, inner]) => `${humanizeKey(key)}: ${formatValue(inner)}`)
+      .join(" | ");
+  }
+  return value === null || value === undefined || value === "" ? "n/a" : String(value);
+}
+
+function normalizeFigureSrc(src) {
+  const value = String(src || "");
+  if (!value) {
+    return "";
+  }
+  if (value.startsWith("/") && typeof window !== "undefined") {
+    return `${window.location.origin}${value}`;
+  }
+  return value;
+}
+
+function renderMetricGrid(entries) {
+  const safeEntries = Array.isArray(entries) ? entries.filter(([, value]) => value !== undefined) : [];
+  return `
+    <div class="metric-grid">
+      ${safeEntries
+        .map(
+          ([label, value]) => `
+            <div class="metric-card">
+              <div class="metric-label">${escapeHtml(label)}</div>
+              <div class="metric-value">${escapeHtml(formatValue(value))}</div>
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderList(items) {
+  const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!safeItems.length) {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+  return `<ul class="report-list">${safeItems.map((item) => `<li>${escapeHtml(formatValue(item))}</li>`).join("")}</ul>`;
+}
+
+function renderRecursiveValue(value, depth = 0) {
+  if (value === null || value === undefined || value === "") {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      return '<p class="empty">Aucune donnee disponible.</p>';
+    }
+    return `<ul class="nested-list depth-${depth}">${value
+      .map((item) => `<li>${typeof item === "object" ? renderRecursiveValue(item, depth + 1) : escapeHtml(formatValue(item))}</li>`)
+      .join("")}</ul>`;
+  }
+  if (typeof value === "object") {
+    return `
+      <div class="detail-grid depth-${depth}">
+        ${Object.entries(value)
+          .filter(([, inner]) => inner !== undefined && inner !== null && inner !== "" && !(Array.isArray(inner) && !inner.length))
+          .map(
+            ([key, inner]) => `
+              <div class="detail-card">
+                <div class="detail-label">${escapeHtml(humanizeKey(key))}</div>
+                <div class="detail-value">${renderRecursiveValue(inner, depth + 1)}</div>
+              </div>
+            `
+          )
+          .join("")}
+      </div>
+    `;
+  }
+  return `<div class="detail-text">${escapeHtml(formatValue(value))}</div>`;
+}
+
+function renderSimpleTable(headers, rows, caption = "") {
+  const safeRows = Array.isArray(rows) ? rows.filter(Boolean) : [];
+  if (!safeRows.length) {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+
+  return `
+    <div class="table-wrap">
+      ${caption ? `<div class="table-caption">${escapeHtml(caption)}</div>` : ""}
+      <table>
+        <thead>
+          <tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>
+        </thead>
+        <tbody>
+          ${safeRows
+            .map(
+              (row) => `
+                <tr>
+                  ${row.map((cell) => `<td>${escapeHtml(formatValue(cell))}</td>`).join("")}
+                </tr>
+              `
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderFigureGallery(mediaItems) {
+  const items = Array.isArray(mediaItems) ? mediaItems.filter(Boolean) : [];
+  if (!items.length) {
+    return '<p class="empty">Aucune figure disponible.</p>';
+  }
+
+  return `
+    <div class="figure-grid">
+      ${items
+        .map((item, index) => {
+          const src = normalizeFigureSrc(item?.src || item?.image_url || item?.image_path || "");
+          const caption = item?.caption || item?.annotation || item?.note || item?.title || `Figure ${index + 1}`;
+          return `
+            <figure class="figure-card">
+              ${src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(item?.title || item?.label || caption)}" />` : ""}
+              <figcaption>
+                <div class="figure-id">${escapeHtml(item?.figure_id || `Figure ${index + 1}`)}</div>
+                <div class="figure-caption">${escapeHtml(caption)}</div>
+                <div class="figure-meta">${escapeHtml(item?.segment || "")}</div>
+                <div class="figure-source">${escapeHtml(item?.source_label || item?.sourceLabel || "")}</div>
+              </figcaption>
+            </figure>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function asArray(value) {
+  if (Array.isArray(value)) {
+    return value.filter(Boolean);
+  }
+  if (value === null || value === undefined || value === "") {
+    return [];
+  }
+  return [value];
+}
+
+function normalizeText(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+function ensureSentence(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return "";
+  }
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+function formatNumber(value, options = {}) {
+  if (value === null || value === undefined || value === "") {
+    return "n/a";
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return String(value);
+  }
+  return numeric.toLocaleString("fr-FR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    ...options,
+  });
+}
+
+function joinHumanList(items, { limit = 3, fallback = "à préciser" } = {}) {
+  const safeItems = asArray(items).map((item) => normalizeText(formatValue(item))).filter(Boolean);
+  if (!safeItems.length) {
+    return fallback;
+  }
+  const trimmed = safeItems.slice(0, limit);
+  if (trimmed.length === 1) {
+    return trimmed[0];
+  }
+  if (trimmed.length === 2) {
+    return `${trimmed[0]} et ${trimmed[1]}`;
+  }
+  return `${trimmed.slice(0, -1).join(", ")} et ${trimmed.at(-1)}`;
+}
+
+function renderParagraphs(paragraphs, className = "narrative-paragraphs") {
+  const safeParagraphs = asArray(paragraphs).map((item) => ensureSentence(item)).filter(Boolean);
+  if (!safeParagraphs.length) {
+    return "";
+  }
+  return `
+    <div class="${className}">
+      ${safeParagraphs.map((paragraph) => `<p class="report-paragraph">${escapeHtml(paragraph)}</p>`).join("")}
+    </div>
+  `;
+}
+
+function renderSubheading(title) {
+  const safeTitle = normalizeText(title);
+  if (!safeTitle) {
+    return "";
+  }
+  return `<h3 class="subheading">${escapeHtml(safeTitle)}</h3>`;
+}
+
+function buildNarrativeBridge(section, details, extraParagraphs = []) {
+  const observed = joinHumanList(section?.observed, { limit: 3, fallback: "" });
+  const calculated = joinHumanList(section?.calculated, { limit: 3, fallback: "" });
+  const interpreted = joinHumanList(section?.interpreted, { limit: 2, fallback: "" });
+  const methodological = ensureSentence(section?.methodological_justification);
+  const paragraphs = [
+    `${ensureSentence(section?.managerial_synthesis)} ${observed ? `Les éléments les plus directement observés concernent ${observed}.` : ""}`.trim(),
+    `${ensureSentence(section?.expert_reading)} ${calculated ? `Les indicateurs calculés les plus saillants portent sur ${calculated}.` : ""}`.trim(),
+    `${ensureSentence(section?.operational_reading)} ${interpreted ? `Sur le plan interprétatif, ${interpreted.toLowerCase()}.` : ""} ${methodological}`.trim(),
+    ...extraParagraphs,
+  ].filter(Boolean);
+
+  if (!details || paragraphs.length >= 4) {
+    return paragraphs;
+  }
+
+  const detailKeys = Object.keys(details || {}).slice(0, 4).map((key) => humanizeKey(key).toLowerCase());
+  if (detailKeys.length) {
+    paragraphs.push(
+      `Cette section s'appuie également sur des éléments documentaires relatifs à ${joinHumanList(detailKeys, {
+        limit: 4,
+        fallback: "",
+      })}, afin de soutenir une lecture cohérente entre les observations, les scores et les implications opérationnelles.`
+    );
+  }
+  return paragraphs;
+}
+
+function buildBiomechanicsParagraphs(topSegments, summary) {
+  if (!topSegments.length) {
+    return [
+      "L'analyse biomécanique n'a pas mis en évidence de hiérarchie segmentaire suffisamment robuste pour construire une interprétation détaillée. Une observation terrain complémentaire est recommandée avant toute conclusion opérationnelle.",
+    ];
+  }
+
+  const intro = `L'analyse biomécanique met en évidence une sollicitation prioritaire au niveau de ${joinHumanList(
+    topSegments.map((item) => item?.label_fr || item?.segment),
+    { limit: 3 }
+  )}. Le risque global ${summary?.risk_band ? `est qualifié de ${summary.risk_band}` : "demeure significatif"} et semble porté par la combinaison d'une fréquence gestuelle soutenue, d'une posture contrainte et d'une récupération insuffisamment visible sur la séquence étudiée.`;
+
+  const segmentParagraphs = topSegments.slice(0, 5).map((item) => {
+    const segment = item?.label_fr || item?.segment || "segment non précisé";
+    const riskSeverity = item?.estimated_risk?.severity || item?.severity || "à préciser";
+    const hypotheses = joinHumanList(item?.likely_biomechanical_causes || item?.hypothese_biomecanique, {
+      limit: 3,
+      fallback: "des contraintes encore à documenter",
+    });
+    const actions = joinHumanList(item?.recommended_corrective_actions || item?.recommended_actions, {
+      limit: 3,
+      fallback: "des ajustements techniques et organisationnels à préciser",
+    });
+    return `${segment} constitue une zone de vigilance ${String(riskSeverity).toLowerCase()}. Le score atteint ${formatNumber(
+      item?.score ?? item?.segment_score
+    )}/100, avec une fréquence estimée à ${formatNumber(item?.repetition_frequency_per_min)} mouvements par minute, une exposition de ${formatNumber(
+      item?.exposure_duration_sec
+    )} secondes et une contribution de force évaluée à ${formatNumber(item?.force_contribution)}. Ce profil d'exposition paraît compatible avec ${String(
+      item?.probable_tms_disorder || item?.probable_disorder || "une surcharge probable"
+    ).toLowerCase()}, notamment sous l'effet de ${hypotheses}. À court terme, ${actions.toLowerCase()} pourraient réduire la charge biomécanique et améliorer la soutenabilité du poste.`;
+  });
+
+  const closing = `La convergence entre les segments dominants, la heatmap et les scores de méthode renforce la crédibilité ergonomique de cette hiérarchisation. Elle ne vaut toutefois qu'au titre d'un dépistage probable et doit être confrontée aux contraintes réelles de production, à la variabilité produit et à l'entretien opérateur.`;
+  return [intro, ...segmentParagraphs, closing];
+}
+
+function buildSectionParagraphs(sectionId, context) {
+  const { sections, summary, screening, gap, fatigue, psychosocial, roi, roadmap, reportBlueprint, sectionDataMap } = context;
+  const structuredSection = asArray(reportBlueprint?.sections).find((item) => item?.section_id === sectionId) || {};
+  const topSegments = Array.isArray(screening?.top_segments) ? screening.top_segments : [];
+
+  switch (sectionId) {
+    case "executive_summary":
+      return [
+        `L'analyse du poste met en évidence un niveau de risque global ${summary?.risk_band ? `qualifié de ${summary.risk_band}` : "à préciser"}, principalement porté par ${joinHumanList(
+          topSegments.map((item) => item?.label_fr || item?.segment),
+          { limit: 3 }
+        )}. Les résultats convergent vers une exposition combinant répétitivité, maintien postural et exigences de précision, dans un contexte où la récupération inter-cycle paraît limitée.`,
+        `La comparaison entre le travail prescrit et le travail réellement observé suggère des écarts significatifs de cadence, de posture et d'enveloppe de portée. Ces écarts peuvent traduire une adaptation opératoire à des contraintes de flux, à des variations de produit ou à une implantation insuffisamment alignée avec le standard formel.`,
+        `D'un point de vue managérial et HSE, la priorité consiste à sécuriser les segments les plus exposés, à réviser les standards lorsque le réel s'en écarte durablement et à structurer des actions de prévention à court, moyen et long terme. Les bénéfices attendus concernent à la fois la réduction du risque estimé, la stabilité de la performance et la soutenabilité du poste.`,
+      ];
+    case "context_and_objective":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Le présent rapport s'inscrit dans une logique de prévention ergonomique et non de diagnostic médical. Il vise à relier les constats vidéo, les indicateurs biomécaniques, les écarts au prescrit et les implications organisationnelles dans une même lecture professionnelle.`,
+      ]);
+    case "operator_station_task":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Le poste étudié concerne ${sections?.operator_station_task?.operator || "un opérateur non renseigné"} sur ${sections?.operator_station_task?.station || "un poste à préciser"}, pour une tâche décrite comme ${String(
+          sections?.operator_station_task?.task_name || "non précisée"
+        ).toLowerCase()}. Cette caractérisation est essentielle pour interpréter les contraintes observées à l'aune du contexte de production réel et des marges de manoeuvre disponibles.`,
+      ]);
+    case "prescribed_work":
+      return [
+        `Le travail prescrit constitue ici le référentiel de comparaison. Il décrit une tâche de ${String(
+          sections?.prescribed_work?.task_name || "travail non précisé"
+        ).toLowerCase()}, avec un temps de cycle théorique de ${formatNumber(
+          sections?.prescribed_work?.cycle_time_sec
+        )} secondes et une cadence cible de ${formatNumber(sections?.prescribed_work?.cadence_per_min)} actions par minute.`,
+        `Au-delà de la cadence, le standard encode implicitement une posture attendue, une enveloppe de portée, un schéma d'effort et un niveau de qualité. La valeur ergonomique du prescrit tient donc moins à son existence formelle qu'à sa capacité à représenter fidèlement les contraintes réelles du poste.`,
+      ];
+    case "observed_work":
+      return [
+        `Le travail réel observé sur la vidéo révèle une activité plus dynamique et plus contrainte que ne le suggère le standard seul. Le risque observé ${summary?.risk_band ? `s'inscrit dans une bande ${summary.risk_band}` : "reste à confirmer"}, avec une fréquence d'environ ${formatNumber(
+          summary?.frequency_per_min
+        )} mouvements par minute et une fatigue estimée à ${formatNumber(summary?.fatigue_index)}/100.`,
+        `La séquence observée semble marquée par des ajustements gestuels, une stabilité posturale inégale et des micro-pauses difficilement perceptibles. Ces éléments orientent l'analyse vers une logique de régulation opératoire, dans laquelle l'opérateur adapte son geste pour absorber les contraintes de rythme, de précision et d'implantation.`,
+      ];
+    case "prescribed_vs_real":
+      return [
+        `La comparaison entre le temps de cycle théorique (${formatNumber(
+          gap?.expected?.cycle_time_sec
+        )} secondes) et le temps observé (${formatNumber(gap?.observed?.cycle_time_sec)} secondes) fait apparaître un delta de ${formatNumber(
+          gap?.delta?.cycle_time_sec
+        )} secondes. Cet écart suggère soit une simplification réelle de la séquence, soit un standard qui ne traduit plus fidèlement la cadence effectivement absorbée sur le terrain.`,
+        `Les différences de posture, de portée et de pattern d'effort renforcent cette lecture. Lorsque le prescrit et le réel divergent durablement, l'opérateur tend à compenser par le tronc, les épaules ou les poignets, ce qui majore la charge biomécanique et réduit la marge de précision.`,
+        `Sur le plan organisationnel, un tel écart appelle une révision conjointe du standard opératoire, de l'implantation poste et des règles de cadence. L'objectif n'est pas seulement de corriger un document, mais de réaligner le prescrit, la qualité attendue et la réalité productive.`,
+      ];
+    case "biomechanics":
+      return buildBiomechanicsParagraphs(topSegments, summary);
+    case "scores_methods":
+      return [
+        `Les scores multi-méthodes renforcent la lecture ergonomique lorsqu'ils convergent. Dans le cas présent, les valeurs RULA (${formatNumber(
+          summary?.rula_score
+        )}), REBA (${formatNumber(summary?.reba_score)}), OCRA (${formatNumber(summary?.ocra_score)}), OWAS (${formatNumber(
+          summary?.owas_score
+        )}) et NIOSH (${formatNumber(summary?.niosh_score)}) décrivent des angles complémentaires de la même exposition.`,
+        `Leur intérêt n'est pas de produire un verdict isolé, mais de documenter la cohérence entre posture, répétitivité, effort, manutention éventuelle et dérive de fatigue. Le score global et l'indice de confiance doivent donc être lus comme des organisateurs de décision, non comme des certitudes indépendantes du contexte.`,
+      ];
+    case "tms_probable_screening":
+      return [
+        `Le dépistage TMS probable par segment vise à identifier des zones prioritaires de prévention et non à poser un diagnostic médical. Les segments dominants présentent un profil compatible avec une surcharge biomécanique probable, sous l'effet combiné de la fréquence gestuelle, de la déviation posturale et de la récupération limitée.`,
+        `Chaque hypothèse de trouble potentiel reste formulée avec prudence. Elle prend sens lorsqu'elle est reliée à la tâche, à l'outil, à la cadence réelle, aux contraintes de précision et aux ajustements organisationnels mis en évidence dans les autres sections du rapport.`,
+      ];
+    case "gaps_compensations":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Les compensations observées ne constituent pas de simples écarts techniques. Elles traduisent souvent une stratégie d'adaptation à l'environnement réel de production, à la cadence effective ou à l'accessibilité des zones de prise, ce qui explique leur intérêt central pour l'analyse ergonomique.`,
+      ]);
+    case "fatigue_drift":
+      return [
+        `La dynamique temporelle suggère une dérive de fatigue cotée à ${formatNumber(
+          fatigue?.fatigue_drift_score
+        )}/100. Entre le début (${formatNumber(fatigue?.comparisons?.beginning_of_task)}), le milieu (${formatNumber(
+          fatigue?.comparisons?.middle_of_task
+        )}) et la fin de tâche (${formatNumber(fatigue?.comparisons?.end_of_task)}), la trajectoire observée laisse penser à une augmentation progressive de la contrainte.`,
+        `Cette dérive paraît dominée par ${String(fatigue?.dominant_pattern || fatigue?.severity || "une dégradation posturale progressive").toLowerCase()}, avec des indices de compensation du tronc, d'élévation des épaules ou de majoration de la déviation des poignets. En pratique, elle plaide pour des micro-pauses plus précoces, une rotation mieux réglée et, si nécessaire, un redesign du poste.`,
+      ];
+    case "psychosocial_and_organizational":
+      return [
+        `Les facteurs organisationnels et psychosociaux ne remplacent pas la lecture biomécanique ; ils en modulent l'intensité et la soutenabilité. Avec un score combiné de ${formatNumber(
+          psychosocial?.overlay_score
+        )}/100, cette couche met en évidence l'effet potentiel de la pression de cadence, des interruptions, de l'incertitude ou de la fatigue perçue sur la stabilité du geste.`,
+        `Les amplificateurs les plus plausibles concernent ${joinHumanList(psychosocial?.amplifiers, { limit: 3 })}. Lorsqu'ils s'ajoutent à un delta prescrit/réel déjà marqué, ils peuvent accélérer la dérive de fatigue, favoriser des stratégies de compensation et réduire la qualité de régulation locale.`,
+      ];
+    case "media_and_figures":
+      return [
+        `Les figures, captures annotées et schémas corporels ont ici une fonction probatoire et pédagogique. Elles permettent de relier un segment, une posture ou un écart à un support visuel stable, compréhensible par l'atelier, le HSE, le management et la direction.`,
+        `Chaque figure a vocation à articuler une observation, un score, une zone corporelle et une recommandation. Cette logique visuelle renforce la lisibilité du rapport et facilite les arbitrages en réunion de prévention, en revue poste ou en soutenance.`,
+      ];
+    case "analytic_charts_tables":
+      return [
+        `Les tableaux et graphiques constituent l'ossature analytique du rapport. Ils rendent visibles la hiérarchie segmentaire, la chronologie des dérives, les écarts prescrit/réel, la matrice sévérité × fréquence et les priorités d'action qui en découlent.`,
+        `Leur objectif n'est pas uniquement descriptif. Ils servent à stabiliser la discussion entre experts, décideurs et terrain, en permettant une lecture rapide des zones critiques, des tendances temporelles et des marges de gain associées aux actions correctives.`,
+      ];
+    case "recommendations_hierarchized":
+      return [
+        `Les recommandations sont hiérarchisées selon la convergence entre la criticité segmentaire, les écarts opérationnels, la dérive de fatigue et la faisabilité terrain. Cette logique permet d'éviter les plans d'action génériques, au profit de mesures directement reliées aux mécanismes d'exposition identifiés.`,
+        `À ce stade, les mesures les plus structurantes concernent ${joinHumanList(roadmap?.actions, { limit: 4 })}. Elles doivent être lues comme un portefeuille d'actions graduées, combinant corrections immédiates, ajustements organisationnels et redesign plus stratégique du poste.`,
+      ];
+    case "action_plan":
+      return [
+        `Le plan d'action prévention doit articuler quick wins, ajustements progressifs et décisions structurantes. Il ne s'agit pas seulement d'énumérer des recommandations, mais d'organiser leur séquencement, leurs responsables, leurs dépendances et les indicateurs de suivi associés.`,
+        `La logique proposée privilégie des gains rapides sur la hauteur de poste, l'enveloppe de portée, les appuis et les micro-pauses, tout en préparant les arbitrages plus lourds sur le standard opératoire, l'implantation et l'outillage.`,
+      ];
+    case "benefits_adjustments":
+      return [
+        `Les bénéfices attendus portent à la fois sur la santé au travail, la qualité du geste et la robustesse opérationnelle. Une baisse du risque estimé sur les segments prioritaires devrait s'accompagner d'une meilleure stabilité posturale, d'une récupération plus lisible et d'une réduction des gestes parasites.`,
+        `Ces ajustements restent néanmoins dépendants de leur appropriation par le terrain et de la cohérence entre cadence cible, qualité attendue et capacité réelle du poste. L'amélioration doit donc être suivie dans le temps, idéalement dans une logique avant/après.`,
+      ];
+    case "roi_finance":
+      return [
+        `L'analyse économique vise à objectiver le coût probable de l'inaction et à prioriser les investissements de prévention. Avec un coût d'inaction estimé à ${formatNumber(
+          roi?.cost_of_inaction
+        )} et un ROI prévention projeté à ${formatNumber(roi?.prevention_roi)} %, le dossier permet de relier les enjeux ergonomiques aux arbitrages de gestion.`,
+        `Ce raisonnement financier doit rester prudent : il repose sur des hypothèses explicites concernant les jours perdus, le coût salarial, la probabilité de risque et le niveau de sévérité. Il constitue un outil d'aide à la décision, non une promesse de gain garantie indépendamment des conditions d'implémentation.`,
+      ];
+    case "performance_indicators":
+      return [
+        `Les indicateurs de performance ont été construits pour articuler prévention, qualité et soutenabilité. À court terme, l'enjeu principal réside dans la réduction des gestes parasites, la stabilisation posturale et l'amélioration de la conformité opératoire.`,
+        `À plus long terme, ces indicateurs doivent permettre de suivre la soutenabilité du poste, la robustesse organisationnelle, le maintien de la qualité et la capacité du système de travail à absorber la variabilité sans majorer l'exposition TMS.`,
+      ];
+    case "methodological_limits":
+      return [
+        `Comme tout rapport vidéo-instrumenté, ce document comporte des limites méthodologiques. Il ne mesure ni la douleur, ni l'effort interne, ni l'ensemble des contraintes contextuelles invisibles à l'image ; il propose une lecture prudente à partir des données disponibles.`,
+        `Les conclusions doivent donc être consolidées par l'observation terrain, l'entretien opérateur, la revue du standard et, si nécessaire, des mesures complémentaires. Cette prudence est constitutive de la qualité scientifique du rapport et non un affaiblissement de sa valeur.`,
+      ];
+    case "professional_conclusion":
+      return [
+        `En synthèse, le rapport met en évidence une exposition biomécanique prioritaire sur ${joinHumanList(
+          topSegments.map((item) => item?.label_fr || item?.segment),
+          { limit: 3 }
+        )}, dans un contexte marqué par des écarts notables entre prescrit et réel et par une dérive de fatigue à surveiller.`,
+        `Les résultats calculés et interprétés soutiennent une démarche de prévention structurée, mais ils conservent une part d'incertitude méthodologique explicitement documentée. Les décisions finales doivent donc être arbitrees avec le terrain, le HSE, la production et les contraintes réelles du poste.`,
+      ];
+    case "appendices":
+      return [
+        `Les annexes rassemblent les tableaux analytiques, les contrats d'export, les catalogues de figures et les éléments techniques utiles à une reprise experte du dossier. Elles prolongent le rapport principal sans en perturber la lecture narrative.`,
+      ];
+    case "references_apa":
+      return [
+        `La bibliographie finale reprend les cadres méthodologiques et les références ergonomiques mobilisés dans une logique compatible avec l'APA 7e édition. Elle assure la traçabilité scientifique du document et facilite sa reprise académique ou professionnelle.`,
+      ];
+    default:
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], []);
+  }
+}
+
+function renderBlueprintNarrative(section) {
+  if (!section) {
+    return "";
+  }
+  const blocks = [
+    ["Synthese manageriale", section?.managerial_synthesis],
+    ["Lecture experte", section?.expert_reading],
+    ["Lecture terrain", section?.operational_reading],
+    ["Niveau de confiance", section?.confidence_level],
+    ["Justification methodologique", section?.methodological_justification],
+  ].filter(([, value]) => normalizeText(value));
+
+  if (!blocks.length) {
+    return "";
+  }
+
+  return `
+    <div class="section-protocol">
+      ${blocks
+        .map(
+          ([label, value]) => `
+            <p class="protocol-paragraph">
+              <span class="protocol-label">${escapeHtml(label)}.</span>
+              ${escapeHtml(String(value))}
+            </p>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderDistinctionModel(section) {
+  if (!section) {
+    return "";
+  }
+  const blocks = [
+    ["Observe", section?.observed],
+    ["Calcule", section?.calculated],
+    ["Interprete", section?.interpreted],
+    ["Hypothetique", section?.hypothetical],
+    ["Analyse complementaire", section?.needs_additional_analysis],
+  ].filter(([, values]) => Array.isArray(values) && values.length);
+
+  if (!blocks.length) {
+    return "";
+  }
+
+  return `
+    <div class="distinction-grid">
+      ${blocks
+        .map(
+          ([label, values]) => `
+            <div class="distinction-card">
+              <div class="distinction-label">${escapeHtml(label)}</div>
+              ${renderList(values)}
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderSectionFrame(section, content) {
+  return `
+    <section class="section">
+      <div class="section-header">
+        <div class="section-eyebrow">Section ${escapeHtml(section?.section_number || "")}</div>
+        <h2>${escapeHtml(section?.title || "")}</h2>
+      </div>
+      ${renderBlueprintNarrative(section)}
+      ${renderDistinctionModel(section)}
+      <div class="section-body">${content}</div>
+    </section>
+  `;
+}
+
+function buildSectionDataMap({ sections, bundle }) {
+  return {
+    cover_page: sections?.report_cover,
+    executive_summary: sections?.executive_summary,
+    context_and_objective: sections?.context_and_objective,
+    operator_station_task: sections?.operator_station_task,
+    prescribed_work: sections?.prescribed_work,
+    observed_work: sections?.observed_work,
+    prescribed_vs_real: sections?.prescribed_vs_real,
+    biomechanics: sections?.biomechanical_analysis,
+    scores_methods: sections?.scores_and_methods,
+    tms_probable_screening: {
+      segments: sections?.segment_diagnosis,
+      troubles_potentiels_compatibles: sections?.troubles_potentiels_compatibles,
+    },
+    gaps_compensations: sections?.gaps_compensations,
+    fatigue_drift: sections?.fatigue_drift,
+    psychosocial_and_organizational: sections?.psychosocial_and_organizational,
+    media_and_figures: {
+      figure_catalog: sections?.figure_catalog,
+      image_captures: sections?.image_captures,
+    },
+    analytic_charts_tables: sections?.analytic_charts_tables,
+    recommendations_hierarchized: sections?.recommendations_hierarchized,
+    action_plan: sections?.action_plan,
+    benefits_adjustments: sections?.benefits_adjustments,
+    roi_finance: sections?.roi_finance || sections?.roi,
+    performance_indicators: sections?.performance_indicators,
+    methodological_limits: sections?.methodological_limits,
+    professional_conclusion: sections?.professional_conclusion,
+    appendices: sections?.appendices,
+    references_apa: sections?.apa_references || bundle?.literature_references || [],
+  };
+}
+
+function renderSectionContent(sectionId, context) {
+  const { sections, summary, screening, gap, fatigue, psychosocial, roi, roadmap, figures, reportBlueprint, sectionDataMap } = context;
+  const topSegments = Array.isArray(screening?.top_segments) ? screening.top_segments : [];
+  const narrative = renderParagraphs(buildSectionParagraphs(sectionId, context));
+
+  switch (sectionId) {
+    case "cover_page":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Analyse", sections?.report_cover?.analysis_id],
+          ["Date", sections?.report_cover?.date],
+          ["Operateur", sections?.report_cover?.operator],
+          ["Poste", sections?.report_cover?.station],
+          ["Scenario", sections?.report_cover?.scenario],
+          ["Duree video", sections?.report_cover?.duration_sec],
+          ["Version logiciel", sections?.report_cover?.software_version],
+          ["Confidentialite", sections?.report_cover?.confidentiality],
+        ])}
+        <div class="hero-note">Rapport d'aide a la prevention ergonomique, non diagnostic medical. Document multi-pages premium a diffusion HSE / management / direction / ergonomie.</div>
+      `;
+    case "executive_summary":
+      return `
+        ${narrative}
+        ${renderSubheading("Synthese manageriale et signaux prioritaires")}
+        ${renderMetricGrid([
+          ["Risque global", summary?.risk_band || summary?.risk],
+          ["Score global", summary?.global_risk_score],
+          ["Confiance", summary?.confidence_index],
+          ["Fatigue drift", sections?.executive_summary?.fatigue_drift],
+          ["Cout de l'inaction", sections?.executive_summary?.cost_of_inaction],
+          ["ROI prevention", sections?.executive_summary?.prevention_roi],
+        ])}
+        ${renderSubheading("Faits saillants et quick wins")}
+        <div class="two-col">
+          <div>${renderList(sections?.executive_summary?.key_gaps)}</div>
+          <div>${renderList(sections?.executive_summary?.quick_wins)}</div>
+        </div>
+      `;
+    case "context_and_objective":
+      return `
+        ${narrative}
+        ${renderSubheading("Cadre, objectifs et perimetre")}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "operator_station_task":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Operateur", sections?.operator_station_task?.operator],
+          ["Poste", sections?.operator_station_task?.station],
+          ["Tache", sections?.operator_station_task?.task_name],
+          ["Scenario", sections?.operator_station_task?.scenario],
+          ["Duree", sections?.operator_station_task?.duration_sec],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "prescribed_work":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Tache", sections?.prescribed_work?.task_name],
+          ["Poste", sections?.prescribed_work?.station],
+          ["Temps de cycle", sections?.prescribed_work?.cycle_time_sec],
+          ["Cadence / min", sections?.prescribed_work?.cadence_per_min],
+          ["Portee attendue", sections?.prescribed_work?.reach_envelope],
+          ["Pattern d'effort", sections?.prescribed_work?.force_pattern],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "observed_work":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Risque observe", summary?.risk_band || summary?.risk],
+          ["Frequence / min", summary?.frequency_per_min],
+          ["Duree", summary?.duration_sec],
+          ["Fatigue", summary?.fatigue_index],
+          ["Confiance", summary?.confidence_index],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "prescribed_vs_real":
+      return `
+        ${narrative}
+        ${renderSubheading("Tableau 1 - Comparaison prescrit / reel")}
+        ${renderSimpleTable(
+          ["Champ", "Expected", "Observed", "Delta", "Severite"],
+          [
+            ["Cycle", gap?.expected?.cycle_time_sec, gap?.observed?.cycle_time_sec, gap?.delta?.cycle_time_sec, gap?.deviation_severity],
+            ["Cadence", gap?.repetition_gap?.expected_cadence_per_min, gap?.repetition_gap?.observed_cadence_per_min, gap?.repetition_gap?.delta, gap?.deviation_severity],
+            ["Posture", gap?.delta?.posture?.expected, gap?.delta?.posture?.observed, gap?.delta?.posture?.changed ? "oui" : "non", gap?.deviation_severity],
+            ["Reach", gap?.delta?.reach_envelope?.expected, gap?.delta?.reach_envelope?.observed, gap?.delta?.reach_envelope?.changed ? "oui" : "non", gap?.deviation_severity],
+            ["Force", gap?.delta?.force_pattern?.expected, gap?.delta?.force_pattern?.observed, gap?.delta?.force_pattern?.changed ? "oui" : "non", gap?.deviation_severity],
+          ],
+          "Tableau 1. Comparaison prescrit vs reel"
+        )}
+        ${renderSubheading("Explications probables et pistes d'ajustement")}
+        <div class="two-col">
+          <div>${renderRecursiveValue(gap?.possible_causes)}</div>
+          <div>${renderRecursiveValue(gap?.corrective_redesign_proposal)}</div>
+        </div>
+      `;
+    case "biomechanics":
+      return `
+        ${narrative}
+        ${renderSubheading("Tableau 2 - Synthese segmentaire")}
+        ${renderSimpleTable(
+          ["Segment", "Score", "Severite", "Priorite", "Frequence", "Exposition", "Force", "Confiance"],
+          topSegments.map((item) => [
+            item?.label_fr || item?.segment,
+            item?.score,
+            item?.severity,
+            item?.urgency_level,
+            item?.repetition_frequency_per_min,
+            item?.exposure_duration_sec,
+            item?.force_contribution,
+            item?.confidence_index,
+          ]),
+          "Tableau 2. Analyse biomecanique segmentaire"
+        )}
+      `;
+    case "scores_methods":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["RULA", summary?.rula_score],
+          ["REBA", summary?.reba_score],
+          ["OCRA", summary?.ocra_score],
+          ["OWAS", summary?.owas_score],
+          ["NIOSH", summary?.niosh_score],
+          ["Confiance", summary?.confidence_index],
+          ["Severite globale", summary?.global_risk_score],
+          ["Priorite prevention", roadmap?.roadmap_score],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "tms_probable_screening":
+      return `
+        ${narrative}
+        ${renderSubheading("Tableau 3 - Depistage TMS probable par segment")}
+        ${renderSimpleTable(
+          ["Segment", "Risque estime", "Depistage TMS probable", "Hypothese biomecanique", "Actions correctives", "Confiance"],
+          topSegments.map((item) => [
+            item?.label_fr || item?.segment,
+            item?.estimated_risk?.severity || item?.estimated_risk,
+            item?.probable_tms_disorder || item?.probable_disorder,
+            item?.task_related_explanation || item?.likely_biomechanical_causes,
+            item?.recommended_corrective_actions,
+            item?.confidence_index,
+          ]),
+          "Tableau 3. Depistage TMS probable par segment"
+        )}
+        ${renderSubheading("Troubles potentiels compatibles avec l'exposition observee")}
+        <div class="two-col">
+          <div>${renderRecursiveValue(sections?.troubles_potentiels_compatibles)}</div>
+          <div>${renderRecursiveValue(sections?.confidence_and_limits)}</div>
+        </div>
+      `;
+    case "gaps_compensations":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "fatigue_drift":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Fatigue drift score", fatigue?.fatigue_drift_score],
+          ["Severite", fatigue?.severity],
+          ["Pattern dominant", fatigue?.dominant_pattern],
+          ["Trigger rotation", fatigue?.rotation_trigger],
+          ["Reprise active", fatigue?.active_recovery_proposal],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "psychosocial_and_organizational":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Charge psychosociale", psychosocial?.overlay_score],
+          ["Severite", psychosocial?.severity],
+          ["Risque biomecanique", psychosocial?.biomechanical_risk],
+          ["Fatigue drift", psychosocial?.fatigue_drift],
+          ["Delta prescrit / reel", psychosocial?.prescribed_vs_real_delta],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "media_and_figures":
+      return `
+        ${narrative}
+        ${renderSubheading("Figures et captures liees aux segments prioritaires")}
+        ${renderFigureGallery(figures)}
+        ${renderRecursiveValue(sectionDataMap[sectionId]?.image_captures?.counts || sectionDataMap[sectionId])}
+      `;
+    case "analytic_charts_tables":
+      return `
+        ${narrative}
+        ${renderSubheading("Tableau 4 - Catalogue des graphiques")}
+        ${renderSimpleTable(
+          ["Chart", "Titre", "Section liee"],
+          (reportBlueprint?.chart_catalog || []).map((item) => [item?.chart_id, item?.title, item?.linked_section]),
+          "Tableau 4. Catalogue des graphiques"
+        )}
+        ${renderSubheading("Tableau 5 - Contrat de tables analytiques")}
+        ${renderSimpleTable(
+          ["Table", "Champs"],
+          (reportBlueprint?.powerbi_tables || []).map((item) => [item?.table, (item?.fields || []).join(", ")]),
+          "Tableau 5. Contrat Power BI"
+        )}
+      `;
+    case "recommendations_hierarchized":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "action_plan":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "benefits_adjustments":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "roi_finance":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Cout de l'inaction", roi?.cost_of_inaction],
+          ["ROI prevention", roi?.prevention_roi],
+          ["ROP", roi?.rop_value],
+          ["Investissement", roi?.investment_cost],
+        ])}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "performance_indicators":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "methodological_limits":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "professional_conclusion":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "appendices":
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+    case "references_apa":
+      return `
+        ${narrative}
+        ${renderList(sectionDataMap[sectionId])}
+      `;
+    default:
+      return `
+        ${narrative}
+        ${renderRecursiveValue(sectionDataMap[sectionId])}
+      `;
+  }
+}
+
+export function buildDetailedReportPayload({ analysisId, operationSheet, operatorName, stationMode, scenarioMode }) {
+  return {
+    analysis_id: analysisId,
+    operator_profile: {
+      operator_id: operatorName || "Operateur",
+      first_name: operatorName || "Operateur",
+      position_title: stationMode || "Poste non precise",
+      department: scenarioMode || "Scenario non precise",
+      medical_notes: "Le present rapport constitue un support de prevention et de depistage TMS probable, non un diagnostic medical definitif.",
+    },
+    operation_task: operationSheet || {},
+    include_diagrams: true,
+    include_heatmap: true,
+    include_recommendations: true,
+    include_regulatory_info: true,
+    language: "fr",
+    report_format: "pdf",
+    report_variant: "full_scientific_multisection",
+    force_full_report: true,
+    allow_summary_only: false,
+    minimum_section_count: 24,
+  };
+}
+
+export function buildScientificHtmlReport({ bundle, operationSheet, operatorName, stationMode, scenarioMode, analysisId }) {
+  const sections = bundle?.report_sections || {};
+  const reportBlueprint = bundle?.report_blueprint || sections?.report_manifest || {};
+  const summary = bundle?.summary || {};
+  const screening = bundle?.screening || sections?.tms_probable_screening || {};
+  const gap = bundle?.gap_analysis || sections?.gap_analysis || {};
+  const fatigue = bundle?.fatigue_drift || sections?.fatigue_drift || {};
+  const psychosocial = bundle?.psychosocial_overlay || sections?.psychosocial_synthesis || {};
+  const roi = bundle?.roi || sections?.roi || {};
+  const roadmap = bundle?.roadmap || sections?.roadmap || {};
+  const figures = sections?.figure_catalog || bundle?.media_bundle?.reference_media || [];
+  const apaReferences = sections?.apa_references || bundle?.literature_references || [];
+  const structuredSections = reportBlueprint?.sections || sections?.structured_sections || [];
+  const generatedAt = bundle?.generated_at || new Date().toISOString();
+  const sectionDataMap = buildSectionDataMap({ sections, bundle });
+  const cover = sections?.report_cover || {};
+  const figureCatalog = sections?.figure_catalog || figures || [];
+  const tableCatalog = sections?.table_catalog || reportBlueprint?.powerbi_tables || [];
+
+  const context = {
+    bundle,
+    sections,
+    reportBlueprint,
+    summary,
+    screening,
+    gap,
+    fatigue,
+    psychosocial,
+    roi,
+    roadmap,
+    figures,
+    apaReferences,
+    sectionDataMap,
+  };
+
+  return `<!DOCTYPE html>
+  <html lang="fr">
+    <head>
+      <meta charset="utf-8" />
+      <title>Rapport scientifique TMS ${escapeHtml(String(analysisId || "courant"))}</title>
+      <style>
+        :root {
+          --bg: #f4eff7;
+          --paper: #fffdfd;
+          --ink: #1d1821;
+          --ink-soft: #605768;
+          --line: #d7cfdf;
+          --accent: #4d315d;
+          --accent-soft: #9470a8;
+          --accent-surface: #f4eef8;
+          --shadow: 0 18px 48px rgba(43, 24, 58, 0.08);
+        }
+        @page { size: A4; margin: 2.54cm; }
+        * { box-sizing: border-box; }
+        body {
+          margin: 0;
+          background: linear-gradient(180deg, #f7f2fa 0%, #efe8f5 55%, #ece5f0 100%);
+          color: var(--ink);
+          font-family: "Times New Roman", Times, serif;
+          font-size: 12pt;
+          line-height: 1.75;
+        }
+        .page { max-width: 210mm; margin: 0 auto; padding: 18px; }
+        .cover-sheet {
+          min-height: calc(100vh - 36px);
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          align-items: center;
+          text-align: center;
+          background: linear-gradient(155deg, #ffffff 0%, #f6eff9 35%, #ece2f4 100%);
+          border: 1px solid var(--line);
+          border-radius: 28px;
+          padding: 56px 42px;
+          box-shadow: var(--shadow);
+        }
+        .cover-kicker {
+          letter-spacing: 0.28em;
+          text-transform: uppercase;
+          font-size: 11px;
+          font-weight: 700;
+          color: var(--accent-soft);
+        }
+        .cover-brand {
+          margin-top: 18px;
+          font-size: 13px;
+          letter-spacing: 0.18em;
+          text-transform: uppercase;
+          color: var(--ink-soft);
+        }
+        .cover-sheet h1 {
+          margin: 18px 0 0;
+          font-size: 29pt;
+          line-height: 1.18;
+          text-transform: uppercase;
+          font-weight: 700;
+          letter-spacing: 0.03em;
+        }
+        .cover-subtitle {
+          margin: 18px auto 0;
+          max-width: 760px;
+          font-size: 14pt;
+          line-height: 1.65;
+          color: var(--ink-soft);
+        }
+        .cover-meta-grid {
+          width: 100%;
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 16px;
+          margin-top: 34px;
+        }
+        .cover-meta-card {
+          border: 1px solid var(--line);
+          border-radius: 18px;
+          padding: 16px;
+          background: rgba(255, 255, 255, 0.72);
+          backdrop-filter: blur(8px);
+        }
+        .cover-meta-label {
+          font-size: 10px;
+          letter-spacing: 0.16em;
+          text-transform: uppercase;
+          color: var(--accent-soft);
+          font-weight: 700;
+        }
+        .cover-meta-value {
+          margin-top: 8px;
+          font-size: 14px;
+          line-height: 1.5;
+          color: var(--ink);
+        }
+        .cover-disclaimer {
+          margin-top: 28px;
+          max-width: 760px;
+          padding: 18px 20px;
+          border-radius: 18px;
+          border: 1px solid rgba(77, 49, 93, 0.16);
+          background: rgba(77, 49, 93, 0.06);
+          line-height: 1.7;
+        }
+        .section {
+          margin-top: 24px;
+          background: rgba(255, 253, 253, 0.96);
+          border: 1px solid var(--line);
+          border-radius: 22px;
+          padding: 26px 28px;
+          box-shadow: var(--shadow);
+        }
+        .section-header { margin-bottom: 16px; }
+        .section-eyebrow { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent-soft); font-weight: 700; }
+        .section h2 {
+          margin: 6px 0 0;
+          font-size: 18pt;
+          line-height: 1.35;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.02em;
+        }
+        .section-body { margin-top: 18px; }
+        .subheading {
+          margin: 22px 0 12px;
+          font-size: 13.5pt;
+          font-weight: 700;
+          color: var(--accent);
+          letter-spacing: 0.01em;
+        }
+        .section-protocol {
+          margin-top: 14px;
+          padding: 18px 20px;
+          border-radius: 18px;
+          border: 1px solid var(--line);
+          background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(247,242,250,0.9));
+        }
+        .protocol-paragraph {
+          margin: 0 0 10px;
+          text-align: justify;
+          text-indent: 0;
+        }
+        .protocol-paragraph:last-child { margin-bottom: 0; }
+        .protocol-label { font-weight: 700; color: var(--accent); }
+        .metric-grid, .narrative-grid, .distinction-grid, .detail-grid, .two-col, .cover-meta-grid, .toc-layout { display: grid; gap: 14px; }
+        .metric-grid { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+        .narrative-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 14px; }
+        .distinction-grid { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-top: 14px; }
+        .detail-grid { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+        .two-col { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 16px; }
+        .toc-layout { grid-template-columns: 1.5fr 1fr; }
+        .metric-card, .narrative-card, .distinction-card, .detail-card {
+          border-radius: 18px;
+          border: 1px solid var(--line);
+          background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(246,240,250,0.92));
+          padding: 16px;
+        }
+        .narrative-card-wide { grid-column: 1 / -1; }
+        .metric-label, .narrative-label, .distinction-label, .detail-label { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); font-weight: 700; }
+        .metric-value { margin-top: 8px; font-size: 18px; font-weight: 700; color: var(--ink); }
+        .narrative-value, .detail-text { margin-top: 8px; line-height: 1.7; color: var(--ink); text-align: justify; }
+        .detail-value { margin-top: 8px; line-height: 1.65; }
+        .narrative-paragraphs { margin-top: 8px; }
+        .report-paragraph {
+          margin: 0 0 12px;
+          text-align: justify;
+          text-indent: 1.2cm;
+        }
+        .report-paragraph:last-child { margin-bottom: 0; }
+        .figure-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+        .figure-card { margin: 0; border-radius: 22px; overflow: hidden; border: 1px solid var(--line); background: linear-gradient(180deg, #fff, #f5eef9); box-shadow: 0 12px 32px rgba(53, 20, 69, 0.12); }
+        .figure-card img { width: 100%; height: 210px; object-fit: cover; display: block; background: #e6dbef; }
+        .figure-card figcaption { padding: 16px; line-height: 1.6; }
+        .figure-id { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent-soft); font-weight: 700; }
+        .figure-caption { margin-top: 8px; font-weight: 700; }
+        .figure-meta, .figure-source { margin-top: 6px; color: var(--ink-soft); font-size: 13px; }
+        .table-wrap { overflow: hidden; border-radius: 20px; border: 1px solid var(--line); background: #fff; }
+        .table-caption { padding: 14px 16px 0; color: var(--ink-soft); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 14px; border-bottom: 1px solid #efe6f5; text-align: left; vertical-align: top; font-size: 12.2px; line-height: 1.65; }
+        th { color: var(--ink-soft); background: #faf6fd; font-weight: 700; }
+        .report-list, .nested-list { margin: 0; padding-left: 18px; line-height: 1.7; }
+        .report-list li, .nested-list li { margin-bottom: 6px; }
+        .empty { color: var(--ink-soft); }
+        .toc-list, .inventory-list {
+          display: grid;
+          gap: 10px;
+        }
+        .toc-item, .inventory-item {
+          padding: 12px 14px;
+          border-radius: 16px;
+          border: 1px solid var(--line);
+          background: linear-gradient(180deg, rgba(255,255,255,0.98), rgba(245,239,249,0.9));
+          line-height: 1.55;
+        }
+        .toc-item strong, .inventory-item strong { color: var(--accent); }
+        .policy-banner, .hero-note {
+          margin-top: 18px;
+          padding: 14px 16px;
+          border-radius: 16px;
+          background: var(--accent-surface);
+          border: 1px solid rgba(77, 49, 93, 0.12);
+          line-height: 1.7;
+          text-align: justify;
+        }
+        .footer-note {
+          margin-top: 24px;
+          padding: 18px 20px;
+          border-radius: 20px;
+          background: linear-gradient(145deg, #ffffff, #f3ecf7);
+          border: 1px solid var(--line);
+          line-height: 1.75;
+          text-align: justify;
+        }
+        @media print {
+          body { background: #fff; }
+          .page { max-width: none; padding: 0; }
+          .section, .cover-sheet { box-shadow: none; break-inside: avoid; }
+          .cover-sheet { page-break-after: always; border-radius: 0; }
+          .section { border: 1px solid #d9c9e6; }
+        }
+        @media (max-width: 860px) {
+          .page { padding: 18px; }
+          .two-col, .cover-meta-grid, .toc-layout { grid-template-columns: 1fr; }
+        }
+      </style>
+    </head>
+    <body>
+      <div class="page">
+        <section class="cover-sheet">
+          <div class="cover-kicker">Rapport scientifique ergonomique premium</div>
+          <div class="cover-brand">ErgoAI TMS Scientific Cockpit</div>
+          <h1>${escapeHtml(cover?.title || "Rapport ergonomique complet TMS")}</h1>
+          <p class="cover-subtitle">
+            ${escapeHtml(
+              cover?.subtitle ||
+                "Document de prevention ergonomique, redige en francais selon une logique APA-compatible, destine aux ergonomes, psychologues du travail, acteurs HSE, management et direction."
+            )}
+          </p>
+          <div class="cover-meta-grid">
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Analyse</div>
+              <div class="cover-meta-value">${escapeHtml(String(analysisId || cover?.analysis_id || "courante"))}</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Operateur / poste</div>
+              <div class="cover-meta-value">${escapeHtml(
+                `${operatorName || sections?.operator_station_task?.operator || sections?.operator_profile || "Operateur"} / ${
+                  stationMode || sections?.operator_station_task?.station || operationSheet?.station || "Poste a preciser"
+                }`
+              )}</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Scenario</div>
+              <div class="cover-meta-value">${escapeHtml(String(scenarioMode || sections?.operator_station_task?.scenario || "Scenario a preciser"))}</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Date / version</div>
+              <div class="cover-meta-value">${escapeHtml(`${generatedAt} / ${cover?.software_version || "Version logicielle n/a"}`)}</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Confidentialite</div>
+              <div class="cover-meta-value">${escapeHtml(String(cover?.confidentiality || "usage interne"))}</div>
+            </div>
+            <div class="cover-meta-card">
+              <div class="cover-meta-label">Risque global</div>
+              <div class="cover-meta-value">${escapeHtml(String(summary?.risk_band || summary?.risk || "n/a"))}</div>
+            </div>
+          </div>
+          <div class="cover-disclaimer">
+            Rapport d'aide a la prevention ergonomique. Les constats, calculs et interpretations qui suivent ne constituent pas un diagnostic medical definitif. Ils visent a soutenir une decision de prevention, de redesign du poste et de pilotage HSE.
+          </div>
+        </section>
+
+        <section class="section toc-section">
+          <div class="section-header">
+            <div class="section-eyebrow">Sommaire et reperes documentaires</div>
+            <h2>Table des matieres</h2>
+          </div>
+          <div class="policy-banner">
+            Ce rapport suit une logique APA-compatible et applique une politique stricte: aucune fiche synthese, aucun fallback report, aucune interpretation medicale definitive.
+          </div>
+          <div class="toc-layout">
+            <div>
+              ${renderSubheading("Sommaire automatique")}
+              <div class="toc-list">
+                ${structuredSections
+                  .map(
+                    (item) => `
+                      <div class="toc-item">
+                        <strong>${escapeHtml(item?.section_number || "")}. ${escapeHtml(item?.title || "")}</strong><br />
+                        <span>${escapeHtml(item?.managerial_synthesis || "")}</span>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+            <div>
+              ${renderSubheading("Liste des figures")}
+              <div class="inventory-list">
+                ${figureCatalog
+                  .slice(0, 12)
+                  .map(
+                    (item, index) => `
+                      <div class="inventory-item">
+                        <strong>${escapeHtml(item?.figure_id || `Figure ${index + 1}`)}</strong><br />
+                        <span>${escapeHtml(item?.title || item?.caption || item?.annotation || `Figure ${index + 1}`)}</span>
+                      </div>
+                    `
+                  )
+                  .join("") || "<div class=\"inventory-item\">Aucune figure n'est actuellement disponible.</div>"}
+              </div>
+              ${renderSubheading("Liste des tableaux")}
+              <div class="inventory-list">
+                ${tableCatalog
+                  .slice(0, 12)
+                  .map(
+                    (item, index) => `
+                      <div class="inventory-item">
+                        <strong>${escapeHtml(item?.table_id || `Tableau ${index + 1}`)}</strong><br />
+                        <span>${escapeHtml(item?.title || item?.table || `Tableau analytique ${index + 1}`)}</span>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        ${structuredSections
+          .map((section) =>
+            renderSectionFrame(section, renderSectionContent(section?.section_id, context))
+          )
+          .join("")}
+
+        <section class="footer-note">
+          Toute conclusion distingue explicitement ce qui est observe, calcule, interprete, hypothetique et ce qui requiert une analyse complementaire.
+          Le rapport demeure un outil d'aide a la prevention ergonomique et ne remplace pas une evaluation medicale.
+          ${apaReferences.length ? `Bibliographie integree: ${escapeHtml(String(apaReferences.length))} references APA.` : ""}
+        </section>
+      </div>
+    </body>
+  </html>`;
+}

@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <title>ErgoAI TMS · Cartographie des ambiances industrielles</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg: #05070b;
+      --panel: rgba(8, 12, 18, 0.90);
+      --soft: rgba(255,255,255,.055);
+      --line: rgba(255,255,255,.15);
+      --text: #eef5ff;
+      --muted: #9fb0c7;
+      --accent: #c7ff2e;
+      --cyan: #58e6ff;
+      --green: #00ff88;
+      --yellow: #ffd166;
+      --orange: #ff8a3d;
+      --red: #ff1744;
+      --violet: #b28cff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(circle at top left, rgba(199,255,46,.11), transparent 35%),
+        radial-gradient(circle at top right, rgba(88,230,255,.11), transparent 30%),
+        linear-gradient(135deg, #05070b, #0a1020 50%, #05070b);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #app {
+      min-height: 100vh;
+      padding: 16px;
+      display: grid;
+      grid-template-columns: minmax(360px, .75fr) minmax(0, 1.25fr) minmax(360px, .72fr);
+      gap: 16px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 24px 80px rgba(0,0,0,.36);
+      padding: 16px;
+      overflow: auto;
+    }
+
+    .title {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 950;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 10px 0 8px;
+      font-size: clamp(25px, 3vw, 44px);
+      line-height: 1;
+      letter-spacing: -1.4px;
+    }
+
+    h2 {
+      margin: 18px 0 10px;
+      font-size: 18px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    label {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .7px;
+      margin: 10px 0 5px;
+    }
+
+    input, select, button {
+      width: 100%;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: 14px;
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      padding: 10px 11px;
+      font-weight: 800;
+      outline: none;
+    }
+
+    option { color: #111; }
+
+    button {
+      cursor: pointer;
+      border-color: rgba(199,255,46,.45);
+      background: rgba(199,255,46,.12);
+    }
+
+    .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .row3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 9px;
+    }
+
+    .kpiGrid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px;
+      margin-top: 12px;
+    }
+
+    .kpi {
+      border: 1px solid rgba(255,255,255,.11);
+      border-radius: 18px;
+      background: rgba(255,255,255,.045);
+      padding: 12px;
+    }
+
+    .kpi span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .7px;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    .kpi strong {
+      font-size: 25px;
+    }
+
+    #mapPanel {
+      position: relative;
+      min-height: calc(100vh - 32px);
+      border: 1px solid var(--line);
+      border-radius: 28px;
+      background:
+        radial-gradient(circle at 30% 15%, rgba(88,230,255,.09), transparent 28%),
+        radial-gradient(circle at 75% 15%, rgba(199,255,46,.10), transparent 30%),
+        rgba(8,12,18,.84);
+      overflow: hidden;
+      padding: 18px;
+    }
+
+    #factoryMap {
+      width: 100%;
+      height: 520px;
+      border-radius: 24px;
+      border: 1px solid rgba(255,255,255,.13);
+      background:
+        linear-gradient(135deg, rgba(255,255,255,.055), rgba(255,255,255,.02));
+      overflow: hidden;
+    }
+
+    .zoneCard {
+      border: 1px solid rgba(255,255,255,.11);
+      border-radius: 18px;
+      background: rgba(255,255,255,.045);
+      padding: 12px;
+      margin-bottom: 9px;
+    }
+
+    .zoneHeader {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .zoneName {
+      font-weight: 950;
+      font-size: 14px;
+    }
+
+    .zoneScore {
+      font-weight: 950;
+      font-size: 22px;
+    }
+
+    .bar {
+      height: 8px;
+      background: rgba(255,255,255,.10);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .barFill {
+      height: 100%;
+      border-radius: 999px;
+    }
+
+    .rec {
+      border: 1px solid rgba(255,255,255,.11);
+      border-radius: 18px;
+      background: rgba(255,255,255,.045);
+      padding: 12px;
+      margin-bottom: 9px;
+    }
+
+    .badge {
+      display: inline-flex;
+      padding: 5px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      border: 1px solid rgba(255,255,255,.14);
+      background: rgba(255,255,255,.06);
+    }
+
+    @media (max-width: 1180px) {
+      #app { grid-template-columns: 1fr; }
+      #mapPanel { min-height: 720px; }
+    }
+  </style>
+</head>
+
+<body>
+  <main id="app">
+    <aside class="panel">
+      <div class="title">ERGOAI · CARTOGRAPHIE AMBIANCES</div>
+      <h1>Ambiances industrielles</h1>
+      <p class="muted">
+        Ajoute les données réelles du terrain, calcule un risque prédictif TMS × environnement,
+        puis génère des recommandations d’aménagement adaptées aux postes SBM.
+      </p>
+
+      <h2>1. Poste / zone</h2>
+
+      <label>Zone analysée</label>
+      <select id="zoneInput">
+        <option>Coupe textile</option>
+        <option>Piquage / couture</option>
+        <option>Repassage</option>
+        <option>Finition</option>
+        <option>Contrôle qualité</option>
+        <option>Emballage</option>
+      </select>
+
+      <label>Type de travail dominant</label>
+      <select id="taskInput">
+        <option>Flexion répétée</option>
+        <option>Travail bras levés</option>
+        <option>Travail assis prolongé</option>
+        <option>Manutention textile</option>
+        <option>Précision main/poignet</option>
+        <option>Posture statique debout</option>
+      </select>
+
+      <div class="row3">
+        <div>
+          <label>Cadence/h</label>
+          <input id="cadenceInput" type="number" value="42" />
+        </div>
+        <div>
+          <label>Charge kg</label>
+          <input id="loadInput" type="number" value="2" />
+        </div>
+        <div>
+          <label>Durée min</label>
+          <input id="durationInput" type="number" value="15" />
+        </div>
+      </div>
+
+      <h2>2. Données physiques à ajouter</h2>
+
+      <div class="row3">
+        <div>
+          <label>Lux réel</label>
+          <input id="luxInput" type="number" value="420" />
+        </div>
+        <div>
+          <label>Temp °C</label>
+          <input id="tempInput" type="number" value="24" />
+        </div>
+        <div>
+          <label>Bruit dB</label>
+          <input id="noiseInput" type="number" value="68" />
+        </div>
+      </div>
+
+      <div class="row3">
+        <div>
+          <label>Humidité %</label>
+          <input id="humidityInput" type="number" value="55" />
+        </div>
+        <div>
+          <label>Vibration /10</label>
+          <input id="vibrationInput" type="number" value="1" />
+        </div>
+        <div>
+          <label>Poussière /10</label>
+          <input id="dustInput" type="number" value="3" />
+        </div>
+      </div>
+
+      <div class="row3">
+        <div>
+          <label>Ventilation /10</label>
+          <input id="ventilationInput" type="number" value="6" />
+        </div>
+        <div>
+          <label>Encombrement /10</label>
+          <input id="clutterInput" type="number" value="4" />
+        </div>
+        <div>
+          <label>Sol glissant /10</label>
+          <input id="floorInput" type="number" value="2" />
+        </div>
+      </div>
+
+      <h2>3. Données caméra / image</h2>
+      <p class="muted">
+        Mesures caméra réelles : luminosité image, contraste, flou, mouvement.
+        Elles ne remplacent pas les capteurs physiques calibrés.
+      </p>
+
+      <div class="row3">
+        <div>
+          <label>Luminosité image 0-255</label>
+          <input id="brightnessInput" type="number" value="145" />
+        </div>
+        <div>
+          <label>Contraste image</label>
+          <input id="contrastInput" type="number" value="48" />
+        </div>
+        <div>
+          <label>Flou image /10</label>
+          <input id="blurInput" type="number" value="2" />
+        </div>
+      </div>
+
+      <div class="row2">
+        <button id="computeBtn" type="button">Calculer cartographie</button>
+        <button id="pdfBtn" type="button">Exporter PDF</button>
+      </div>
+
+      <div class="row2" style="margin-top:9px;">
+        <button id="jsonBtn" type="button">Exporter JSON</button>
+        <button id="resetBtn" type="button">Réinitialiser</button>
+      </div>
+    </aside>
+
+    <section id="mapPanel">
+      <div class="title">SBM TUNISIE · MAP ENVIRONMENTAL RISK</div>
+      <h1>Cartographie prédictive des risques</h1>
+      <p class="muted">
+        La carte combine ambiance physique, contraintes de poste, qualité visuelle et facteurs TMS.
+      </p>
+
+      <div class="kpiGrid">
+        <div class="kpi">
+          <span>Score environnement</span>
+          <strong id="envScore">0</strong>
+        </div>
+        <div class="kpi">
+          <span>Score TMS prédictif</span>
+          <strong id="tmsScore">0</strong>
+        </div>
+        <div class="kpi">
+          <span>Priorité aménagement</span>
+          <strong id="priorityLabel">—</strong>
+        </div>
+        <div class="kpi">
+          <span>Zone dominante</span>
+          <strong id="dominantFactor">—</strong>
+        </div>
+      </div>
+
+      <div id="factoryMap" style="margin-top:16px;">
+        <svg id="mapSvg" viewBox="0 0 980 520" width="100%" height="100%">
+          <defs>
+            <filter id="glow">
+              <feGaussianBlur stdDeviation="5" result="coloredBlur"/>
+              <feMerge>
+                <feMergeNode in="coloredBlur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+
+          <rect x="30" y="35" width="920" height="450" rx="32" fill="rgba(255,255,255,.035)" stroke="rgba(255,255,255,.16)" />
+
+          <g id="zonesLayer"></g>
+          <g id="legendLayer"></g>
+        </svg>
+      </div>
+
+      <div style="margin-top:16px;" class="panel">
+        <div class="title">INTERPRÉTATION</div>
+        <p id="interpretation" class="muted">
+          Lance le calcul pour générer l’interprétation.
+        </p>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="title">ACTIONS · AMÉNAGEMENTS</div>
+      <h1>Recommandations</h1>
+
+      <h2>Zones / postes</h2>
+      <div id="zoneList"></div>
+
+      <h2>Plan d’amélioration</h2>
+      <div id="recommendationsList"></div>
+
+      <h2>Données à ajouter au projet</h2>
+      <div id="dataToAdd" class="muted"></div>
+    </aside>
+  </main>
+
+  <script>
+    const zones = [
+      { name: "Coupe textile", x: 70, y: 75, w: 260, h: 150, base: 74, factor: "Flexion tronc + manutention tissu" },
+      { name: "Piquage / couture", x: 360, y: 75, w: 250, h: 150, base: 68, factor: "Posture assise + poignet" },
+      { name: "Repassage", x: 640, y: 75, w: 260, h: 150, base: 76, factor: "Chaleur + station debout + épaule" },
+      { name: "Finition", x: 70, y: 270, w: 240, h: 150, base: 62, factor: "Gestes fins + répétitivité" },
+      { name: "Contrôle qualité", x: 360, y: 270, w: 250, h: 150, base: 54, factor: "Fatigue visuelle + attention" },
+      { name: "Emballage", x: 640, y: 270, w: 260, h: 150, base: 66, factor: "Port manuel + rotation tronc" }
+    ];
+
+    let lastReport = null;
+
+    const C = {
+      green: "#00ff88",
+      yellow: "#ffd166",
+      orange: "#ff8a3d",
+      red: "#ff1744",
+      cyan: "#58e6ff",
+      accent: "#c7ff2e",
+      muted: "#9fb0c7"
+    };
+
+    function clamp(v, min = 0, max = 100) {
+      return Math.max(min, Math.min(max, Number(v) || 0));
+    }
+
+    function val(id) {
+      return Number(document.getElementById(id).value || 0);
+    }
+
+    function textVal(id) {
+      return document.getElementById(id).value;
+    }
+
+    function riskColor(score) {
+      if (score >= 81) return C.red;
+      if (score >= 61) return C.orange;
+      if (score >= 41) return C.yellow;
+      return C.green;
+    }
+
+    function riskLabel(score) {
+      if (score >= 81) return "Critique";
+      if (score >= 61) return "Élevé";
+      if (score >= 41) return "Significatif";
+      if (score >= 21) return "Modéré";
+      return "Faible";
+    }
+
+    function computeEnvironmentScore(data) {
+      const luxRisk =
+        data.lux < 300 ? 35 :
+        data.lux > 1200 ? 20 :
+        0;
+
+      const tempRisk =
+        data.temp < 18 ? 25 :
+        data.temp > 30 ? 28 :
+        data.temp > 27 ? 15 :
+        0;
+
+      const noiseRisk =
+        data.noise >= 85 ? 30 :
+        data.noise >= 75 ? 18 :
+        0;
+
+      const humidityRisk =
+        data.humidity < 35 ? 12 :
+        data.humidity > 70 ? 18 :
+        0;
+
+      const vibrationRisk = data.vibration * 6;
+      const dustRisk = data.dust * 5;
+      const ventilationRisk = Math.max(0, 6 - data.ventilation) * 7;
+      const clutterRisk = data.clutter * 5;
+      const floorRisk = data.floor * 6;
+
+      const cameraRisk =
+        data.brightness < 70 ? 25 :
+        data.brightness > 220 ? 18 :
+        0;
+
+      const contrastRisk = data.contrast < 25 ? 16 : 0;
+      const blurRisk = data.blur * 6;
+
+      const score = clamp(
+        luxRisk +
+        tempRisk +
+        noiseRisk +
+        humidityRisk +
+        vibrationRisk +
+        dustRisk +
+        ventilationRisk +
+        clutterRisk +
+        floorRisk +
+        cameraRisk +
+        contrastRisk +
+        blurRisk,
+        0,
+        100
+      );
+
+      const factors = [
+        ["Éclairage", luxRisk + cameraRisk + contrastRisk + blurRisk],
+        ["Température", tempRisk],
+        ["Bruit", noiseRisk],
+        ["Air / poussière / ventilation", dustRisk + ventilationRisk + humidityRisk],
+        ["Sol / encombrement", clutterRisk + floorRisk],
+        ["Vibrations", vibrationRisk]
+      ].sort((a, b) => b[1] - a[1]);
+
+      return {
+        score,
+        factors,
+        dominantFactor: factors[0][0]
+      };
+    }
+
+    function computePredictiveTms(data, env) {
+      const taskRisk = {
+        "Flexion répétée": 22,
+        "Travail bras levés": 24,
+        "Travail assis prolongé": 18,
+        "Manutention textile": 25,
+        "Précision main/poignet": 21,
+        "Posture statique debout": 20
+      }[data.task] || 15;
+
+      const cadenceRisk = data.cadence >= 60 ? 20 : data.cadence >= 40 ? 12 : 4;
+      const loadRisk = data.load >= 8 ? 20 : data.load >= 4 ? 12 : data.load >= 2 ? 6 : 0;
+      const durationRisk = data.duration >= 60 ? 16 : data.duration >= 30 ? 10 : 4;
+
+      const score = clamp(
+        env.score * 0.42 +
+        data.zoneBase * 0.28 +
+        taskRisk +
+        cadenceRisk +
+        loadRisk +
+        durationRisk,
+        0,
+        100
+      );
+
+      return Math.round(score);
+    }
+
+    function getInputData() {
+      const zone = textVal("zoneInput");
+      const zoneBase = zones.find((z) => z.name === zone)?.base || 60;
+
+      return {
+        zone,
+        zoneBase,
+        task: textVal("taskInput"),
+        cadence: val("cadenceInput"),
+        load: val("loadInput"),
+        duration: val("durationInput"),
+        lux: val("luxInput"),
+        temp: val("tempInput"),
+        noise: val("noiseInput"),
+        humidity: val("humidityInput"),
+        vibration: val("vibrationInput"),
+        dust: val("dustInput"),
+        ventilation: val("ventilationInput"),
+        clutter: val("clutterInput"),
+        floor: val("floorInput"),
+        brightness: val("brightnessInput"),
+        contrast: val("contrastInput"),
+        blur: val("blurInput")
+      };
+    }
+
+    function buildZoneScores(data, env) {
+      return zones.map((z) => {
+        let modifier = 0;
+
+        if (z.name === data.zone) modifier += 16;
+        if (z.name.includes("Repassage") && data.temp > 27) modifier += 10;
+        if (z.name.includes("Contrôle") && (data.lux < 300 || data.brightness < 80)) modifier += 12;
+        if (z.name.includes("Coupe") && data.load >= 4) modifier += 12;
+        if (z.name.includes("Piquage") && data.task.includes("poignet")) modifier += 12;
+        if (z.name.includes("Emballage") && data.clutter >= 6) modifier += 10;
+
+        const score = clamp(z.base * 0.55 + env.score * 0.35 + modifier, 0, 100);
+
+        return {
+          ...z,
+          score: Math.round(score),
+          label: riskLabel(score),
+          color: riskColor(score)
+        };
+      });
+    }
+
+    function recommendations(data, env, tmsScore) {
+      const recs = [];
+
+      if (data.lux < 300 || data.brightness < 80) {
+        recs.push({
+          priority: "P1",
+          title: "Améliorer l’éclairage utile",
+          detail: "Ajouter éclairage local réglable, éviter ombres sur tissu, vérifier lux au plan de travail. Objectif: réduire fatigue visuelle et flexion cervicale compensatoire."
+        });
+      }
+
+      if (data.temp > 30 || data.temp < 18) {
+        recs.push({
+          priority: "P1",
+          title: "Stabiliser la température de travail",
+          detail: "Ventilation, pauses thermiques, adaptation textile/fer, zones de récupération. La température extrême augmente fatigue et crispation musculaire."
+        });
+      }
+
+      if (data.noise >= 75) {
+        recs.push({
+          priority: "P2",
+          title: "Réduire bruit et charge attentionnelle",
+          detail: "Maintenance machines, matériaux absorbants, organisation des flux. Le bruit favorise stress, erreurs qualité et tensions posturales."
+        });
+      }
+
+      if (data.dust >= 5 || data.ventilation <= 4) {
+        recs.push({
+          priority: "P1",
+          title: "Améliorer ventilation et captation poussières textiles",
+          detail: "Aspirations locales, nettoyage planifié, contrôle fibres textiles. Réduire inconfort respiratoire et postures compensatoires."
+        });
+      }
+
+      if (data.clutter >= 6 || data.floor >= 5) {
+        recs.push({
+          priority: "P1",
+          title: "Réorganiser circulation et zones de stockage",
+          detail: "5S, marquage au sol, séparation matière/flux/personnes, réduire torsions et déplacements contraints."
+        });
+      }
+
+      if (data.task === "Manutention textile" || data.load >= 4) {
+        recs.push({
+          priority: "P1",
+          title: "Réduire manutention textile et portée",
+          detail: "Tables réglables, supports roulants, binômes pour tissus lourds, rapprocher matière, limiter flexion tronc."
+        });
+      }
+
+      if (data.task === "Précision main/poignet") {
+        recs.push({
+          priority: "P2",
+          title: "Préserver poignet neutre",
+          detail: "Guides, appuis avant-bras, outils adaptés, cadence soutenable, micro-pauses ciblées."
+        });
+      }
+
+      if (data.task === "Travail bras levés") {
+        recs.push({
+          priority: "P1",
+          title: "Réduire hauteur des bras",
+          detail: "Ajuster hauteur poste, rapprocher zones de prise, support suspendu/latéral pour tissus."
+        });
+      }
+
+      if (!recs.length) {
+        recs.push({
+          priority: "P3",
+          title: "Maintenir surveillance périodique",
+          detail: "Réaliser mesures régulières, comparer prescrit/réel, intégrer retours opérateurs et suivi TMS."
+        });
+      }
+
+      return recs;
+    }
+
+    function dataToAddList() {
+      return [
+        "Mesure lux au plan de travail pour chaque poste.",
+        "Température et humidité par créneau horaire.",
+        "Bruit dB proche machine et zone opérateur.",
+        "Vibration outil/table si présente.",
+        "Poussière/fibres textiles : score ou capteur particules.",
+        "Indice d’encombrement : circulation, stockage, distance de prise.",
+        "Photos/vidéos de cadrage pour luminosité, flou, contraste.",
+        "Cadence réelle, pauses observées, durée posture statique.",
+        "Questionnaire Nordic TMS et ressenti fatigue.",
+        "Prescrit/réel : cycle attendu, cycle observé, micro-pauses, portée réelle."
+      ];
+    }
+
+    function renderMap(zoneScores) {
+      const layer = document.getElementById("zonesLayer");
+      layer.innerHTML = "";
+
+      zoneScores.forEach((z) => {
+        const opacity = 0.22 + z.score / 140;
+
+        layer.innerHTML += `
+          <g filter="${z.score >= 75 ? "url(#glow)" : ""}">
+            <rect x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}" rx="24"
+              fill="${z.color}" opacity="${opacity}"
+              stroke="${z.color}" stroke-width="3" />
+            <text x="${z.x + 18}" y="${z.y + 35}" fill="#eef5ff" font-size="18" font-weight="900">${z.name}</text>
+            <text x="${z.x + 18}" y="${z.y + 65}" fill="#eef5ff" font-size="14">${z.factor}</text>
+            <text x="${z.x + 18}" y="${z.y + 110}" fill="${z.color}" font-size="38" font-weight="950">${z.score}</text>
+            <text x="${z.x + 90}" y="${z.y + 110}" fill="#9fb0c7" font-size="14">/100 · ${z.label}</text>
+          </g>
+        `;
+      });
+
+      document.getElementById("legendLayer").innerHTML = `
+        <text x="55" y="470" fill="#9fb0c7" font-size="13">Vert: faible · Jaune: significatif · Orange: élevé · Rouge: critique</text>
+      `;
+    }
+
+    function renderResults(report) {
+      document.getElementById("envScore").textContent = report.environment.score;
+      document.getElementById("envScore").style.color = riskColor(report.environment.score);
+
+      document.getElementById("tmsScore").textContent = report.tmsScore;
+      document.getElementById("tmsScore").style.color = riskColor(report.tmsScore);
+
+      document.getElementById("priorityLabel").textContent =
+        report.tmsScore >= 81 ? "P1 immédiat" :
+        report.tmsScore >= 61 ? "P1/P2 court terme" :
+        report.tmsScore >= 41 ? "P2 surveillance" :
+        "P3 maintien";
+
+      document.getElementById("priorityLabel").style.color = riskColor(report.tmsScore);
+
+      document.getElementById("dominantFactor").textContent = report.environment.dominantFactor;
+
+      document.getElementById("zoneList").innerHTML = report.zoneScores.map((z) => `
+        <div class="zoneCard">
+          <div class="zoneHeader">
+            <div>
+              <div class="zoneName">${z.name}</div>
+              <div class="muted">${z.factor}</div>
+            </div>
+            <div class="zoneScore" style="color:${z.color}">${z.score}</div>
+          </div>
+          <div class="bar"><div class="barFill" style="width:${z.score}%;background:${z.color};"></div></div>
+        </div>
+      `).join("");
+
+      document.getElementById("recommendationsList").innerHTML = report.recommendations.map((r) => `
+        <div class="rec">
+          <span class="badge" style="color:${r.priority === "P1" ? C.red : r.priority === "P2" ? C.orange : C.yellow};">${r.priority}</span>
+          <strong style="display:block;margin-top:8px;">${r.title}</strong>
+          <p class="muted">${r.detail}</p>
+        </div>
+      `).join("");
+
+      document.getElementById("dataToAdd").innerHTML =
+        "<ul>" + dataToAddList().map((d) => `<li>${d}</li>`).join("") + "</ul>";
+
+      document.getElementById("interpretation").textContent =
+        `La zone ${report.input.zone} présente un score prédictif TMS de ${report.tmsScore}/100 (${riskLabel(report.tmsScore)}). ` +
+        `Le facteur dominant est ${report.environment.dominantFactor}. ` +
+        `L’analyse combine les ambiances physiques, le type de tâche, la cadence, la charge, la durée et les mesures caméra. ` +
+        `Les recommandations proposées doivent être validées par observation terrain, mesures calibrées et comparaison prescrit/réel.`;
+    }
+
+    function computeAll() {
+      const input = getInputData();
+      const environment = computeEnvironmentScore(input);
+      const tmsScore = computePredictiveTms(input, environment);
+      const zoneScores = buildZoneScores(input, environment);
+      const recs = recommendations(input, environment, tmsScore);
+
+      const report = {
+        generatedAt: new Date().toISOString(),
+        input,
+        environment,
+        tmsScore,
+        zoneScores,
+        recommendations: recs,
+        dataToAdd: dataToAddList(),
+        limitation: "Les valeurs lux, bruit et température doivent venir de capteurs calibrés. Les données image mesurent des pixels et servent au screening."
+      };
+
+      lastReport = report;
+
+      renderMap(zoneScores);
+      renderResults(report);
+
+      return report;
+    }
+
+    function exportJson() {
+      const report = lastReport || computeAll();
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "ergoai_env_risk_cartography.json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function exportPdf() {
+      const report = lastReport || computeAll();
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF();
+
+      let y = 14;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text("ErgoAI TMS - Cartographie des ambiances industrielles", 14, y);
+
+      y += 9;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      doc.text("Genere le: " + new Date().toLocaleString(), 14, y);
+
+      y += 10;
+      doc.setFont("helvetica", "bold");
+      doc.text("1. Contexte", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      doc.text("Zone: " + report.input.zone, 14, y); y += 6;
+      doc.text("Tache: " + report.input.task, 14, y); y += 6;
+      doc.text("Cadence/h: " + report.input.cadence + " | Charge kg: " + report.input.load + " | Duree min: " + report.input.duration, 14, y);
+
+      y += 10;
+      doc.setFont("helvetica", "bold");
+      doc.text("2. Scores", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      doc.text("Score environnement: " + report.environment.score + "/100", 14, y); y += 6;
+      doc.text("Score TMS predictif: " + report.tmsScore + "/100", 14, y); y += 6;
+      doc.text("Facteur dominant: " + report.environment.dominantFactor, 14, y);
+
+      y += 10;
+      doc.setFont("helvetica", "bold");
+      doc.text("3. Donnees physiques", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      doc.text("Lux: " + report.input.lux + " | Temp C: " + report.input.temp + " | Bruit dB: " + report.input.noise, 14, y); y += 6;
+      doc.text("Humidite: " + report.input.humidity + "% | Vibration: " + report.input.vibration + "/10 | Poussiere: " + report.input.dust + "/10", 14, y); y += 6;
+      doc.text("Ventilation: " + report.input.ventilation + "/10 | Encombrement: " + report.input.clutter + "/10 | Sol: " + report.input.floor + "/10", 14, y);
+
+      y += 10;
+      doc.setFont("helvetica", "bold");
+      doc.text("4. Donnees camera", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      doc.text("Luminosite image: " + report.input.brightness + "/255 | Contraste: " + report.input.contrast + " | Flou: " + report.input.blur + "/10", 14, y);
+
+      y += 10;
+      doc.setFont("helvetica", "bold");
+      doc.text("5. Recommandations prioritaires", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+
+      report.recommendations.slice(0, 6).forEach((r) => {
+        const lines = doc.splitTextToSize(r.priority + " - " + r.title + ": " + r.detail, 180);
+        doc.text(lines, 14, y);
+        y += lines.length * 5 + 4;
+
+        if (y > 270) {
+          doc.addPage();
+          y = 15;
+        }
+      });
+
+      y += 5;
+      doc.setFont("helvetica", "bold");
+      doc.text("6. Limite scientifique", 14, y);
+
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      const limitation = "La camera mesure des pixels et donne des indicateurs de screening. Les lux, dB, temperature, poussiere et vibrations doivent etre mesures par capteurs calibres ou releves terrain.";
+      doc.text(doc.splitTextToSize(limitation, 180), 14, y);
+
+      doc.save("ergoai_env_risk_cartography.pdf");
+    }
+
+    function resetAll() {
+      document.getElementById("zoneInput").value = "Coupe textile";
+      document.getElementById("taskInput").value = "Flexion répétée";
+      document.getElementById("luxInput").value = 420;
+      document.getElementById("tempInput").value = 24;
+      document.getElementById("noiseInput").value = 68;
+      document.getElementById("humidityInput").value = 55;
+      document.getElementById("vibrationInput").value = 1;
+      document.getElementById("dustInput").value = 3;
+      document.getElementById("ventilationInput").value = 6;
+      document.getElementById("clutterInput").value = 4;
+      document.getElementById("floorInput").value = 2;
+      document.getElementById("brightnessInput").value = 145;
+      document.getElementById("contrastInput").value = 48;
+      document.getElementById("blurInput").value = 2;
+      computeAll();
+    }
+
+    document.getElementById("computeBtn").addEventListener("click", computeAll);
+    document.getElementById("jsonBtn").addEventListener("click", exportJson);
+    document.getElementById("pdfBtn").addEventListener("click", exportPdf);
+    document.getElementById("resetBtn").addEventListener("click", resetAll);
+
+    computeAll();
+  </script>
+</body>
+</html>

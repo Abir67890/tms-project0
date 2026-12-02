@@ -1,0 +1,389 @@
+﻿<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>ErgoAI MediaPipe Debug</title>
+  <style>
+    body {
+      margin: 0;
+      background: #05070B;
+      color: #EEF5FF;
+      font-family: Inter, system-ui, Segoe UI, sans-serif;
+      padding: 24px;
+    }
+    .wrap {
+      max-width: 1300px;
+      margin: auto;
+      display: grid;
+      gap: 16px;
+    }
+    .card {
+      border: 1px solid rgba(180,210,255,.18);
+      border-radius: 22px;
+      padding: 18px;
+      background: linear-gradient(145deg, rgba(13,22,38,.96), rgba(7,11,20,.92));
+    }
+    button, select {
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(180,210,255,.18);
+      background: rgba(69,231,255,.14);
+      color: #EEF5FF;
+      font-weight: 800;
+    }
+    #stage {
+      position: relative;
+      height: 620px;
+      background: #000;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(180,210,255,.18);
+    }
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    canvas {
+      z-index: 5;
+      pointer-events: none;
+    }
+    #log {
+      white-space: pre-wrap;
+      color: #9AAECC;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    .ok { color: #7CFFB2; }
+    .bad { color: #FF5C7A; }
+    .warn { color: #F5D061; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>ErgoAI MediaPipe Debug direct</h1>
+      <p>
+        Test indépendant de React/Next/WebGL. Objectif : vérifier si la caméra + MediaPipe détectent vraiment le corps.
+      </p>
+      <select id="cameras"></select>
+      <button id="refresh">1. Rafraîchir caméras</button>
+      <button id="camera">2. Connecter caméra</button>
+      <button id="model">3. Charger MediaPipe</button>
+      <button id="start">4. Démarrer suivi</button>
+      <button id="stop">Stop</button>
+    </div>
+
+    <div class="card">
+      <div id="stage">
+        <video id="video" muted playsinline autoplay></video>
+        <canvas id="canvas"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Diagnostic</h2>
+      <div id="log">En attente...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      FilesetResolver,
+      PoseLandmarker
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm";
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const logEl = document.getElementById("log");
+    const camerasEl = document.getElementById("cameras");
+
+    let stream = null;
+    let landmarker = null;
+    let running = false;
+    let raf = null;
+    let frameCount = 0;
+    let last = performance.now();
+
+    const bones = [
+      [11,12], [11,13], [13,15], [12,14], [14,16],
+      [11,23], [12,24], [23,24],
+      [23,25], [25,27], [24,26], [26,28]
+    ];
+
+    const joints = [
+      ["Nuque", 11, 12, 0, 165],
+      ["Épaule G", 23, 11, 13, 45],
+      ["Épaule D", 24, 12, 14, 45],
+      ["Coude G", 11, 13, 15, 100],
+      ["Coude D", 12, 14, 16, 100],
+      ["Poignet G", 13, 15, 19, 175],
+      ["Poignet D", 14, 16, 20, 175],
+      ["Tronc", 11, 23, 25, 175],
+      ["Genou G", 23, 25, 27, 170],
+      ["Genou D", 24, 26, 28, 170],
+    ];
+
+    function log(msg, cls = "") {
+      const time = new Date().toLocaleTimeString();
+      logEl.innerHTML += `\n<span class="${cls}">[${time}] ${msg}</span>`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function resetLog() {
+      logEl.innerHTML = "";
+    }
+
+    function fitPoint(lm) {
+      const cw = canvas.width;
+      const ch = canvas.height;
+      const vw = video.videoWidth || cw;
+      const vh = video.videoHeight || ch;
+
+      const scale = Math.min(cw / vw, ch / vh);
+      const drawW = vw * scale;
+      const drawH = vh * scale;
+      const ox = (cw - drawW) / 2;
+      const oy = (ch - drawH) / 2;
+
+      return {
+        x: ox + lm.x * drawW,
+        y: oy + lm.y * drawH,
+        v: lm.visibility ?? lm.presence ?? 1
+      };
+    }
+
+    function angle(a, b, c) {
+      if (!a || !b || !c) return null;
+      const ab = { x: a.x - b.x, y: a.y - b.y };
+      const cb = { x: c.x - b.x, y: c.y - b.y };
+      const dot = ab.x * cb.x + ab.y * cb.y;
+      const ma = Math.hypot(ab.x, ab.y);
+      const mc = Math.hypot(cb.x, cb.y);
+      if (!ma || !mc) return null;
+      const cos = Math.max(-1, Math.min(1, dot / (ma * mc)));
+      return Math.round(Math.acos(cos) * 180 / Math.PI);
+    }
+
+    function inclination(a, b) {
+      if (!a || !b) return null;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const fromHorizontal = Math.atan2(dy, dx) * 180 / Math.PI;
+      return Math.round(Math.abs(90 - Math.abs(fromHorizontal)));
+    }
+
+    function color(score) {
+      if (score >= 75) return "#FF5C7A";
+      if (score >= 50) return "#FF9A62";
+      if (score >= 25) return "#F5D061";
+      return "#7CFFB2";
+    }
+
+    async function refreshCameras() {
+      resetLog();
+      try {
+        const temp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        temp.getTracks().forEach(t => t.stop());
+
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter(d => d.kind === "videoinput");
+
+        camerasEl.innerHTML = "";
+        cams.forEach((cam, i) => {
+          const opt = document.createElement("option");
+          opt.value = cam.deviceId;
+          opt.textContent = cam.label || `Caméra ${i + 1}`;
+          camerasEl.appendChild(opt);
+        });
+
+        log(`Caméras détectées: ${cams.length}`, "ok");
+      } catch (e) {
+        log(`Erreur caméra: ${e.message}`, "bad");
+      }
+    }
+
+    async function connectCamera() {
+      try {
+        if (stream) stream.getTracks().forEach(t => t.stop());
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            deviceId: camerasEl.value ? { exact: camerasEl.value } : undefined,
+            width: { ideal: 960 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        log(`Caméra connectée: ${video.videoWidth}x${video.videoHeight}`, "ok");
+      } catch (e) {
+        log(`Erreur ouverture caméra: ${e.message}`, "bad");
+      }
+    }
+
+    async function loadModel() {
+      try {
+        log("Chargement MediaPipe depuis CDN...", "warn");
+
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+
+        landmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+            delegate: "CPU"
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+          minPoseDetectionConfidence: 0.3,
+          minPosePresenceConfidence: 0.3,
+          minTrackingConfidence: 0.3
+        });
+
+        log("MediaPipe chargé OK", "ok");
+      } catch (e) {
+        log(`Erreur MediaPipe: ${e.message}`, "bad");
+      }
+    }
+
+    function draw(results) {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = Math.max(640, Math.round(rect.width));
+      canvas.height = Math.max(480, Math.round(rect.height));
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const lm = results?.landmarks?.[0];
+
+      if (!lm || !lm.length) {
+        ctx.fillStyle = "rgba(5,7,11,.85)";
+        ctx.fillRect(24, 24, 450, 90);
+        ctx.fillStyle = "#F5D061";
+        ctx.font = "900 22px Arial";
+        ctx.fillText("Aucune pose détectée", 44, 62);
+        ctx.fillStyle = "#EEF5FF";
+        ctx.font = "700 14px Arial";
+        ctx.fillText("Recule, montre tête + épaules + tronc, améliore la lumière.", 44, 92);
+        return { detected: false, landmarks: 0, score: 0 };
+      }
+
+      const pts = lm.map(fitPoint);
+      let scores = [];
+
+      bones.forEach(([a, b]) => {
+        const pa = pts[a];
+        const pb = pts[b];
+        if (!pa || !pb) return;
+
+        const inc = inclination(pa, pb) || 0;
+        const sc = Math.min(100, Math.round(inc * 1.3));
+
+        ctx.strokeStyle = color(sc);
+        ctx.lineWidth = 7;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      });
+
+      joints.forEach(([name, ia, ib, ic, neutral]) => {
+        const a = pts[ia], b = pts[ib], c = pts[ic];
+        const deg = angle(a, b, c);
+        const inc = inclination(a, c);
+        const sc = deg == null ? 0 : Math.min(100, Math.round(Math.abs(deg - neutral) * 1.7 + Math.max(0, (inc || 0) - 12) * .4));
+        scores.push(sc);
+
+        if (b) {
+          ctx.fillStyle = color(sc);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "rgba(5,7,11,.85)";
+          ctx.fillRect(b.x - 70, b.y - 48, 140, 28);
+          ctx.fillStyle = color(sc);
+          ctx.font = "900 11px Arial";
+          ctx.textAlign = "center";
+          ctx.fillText(`${name}: ${deg ?? "--"}° · ${sc}/100`, b.x, b.y - 30);
+        }
+      });
+
+      const global = scores.length ? Math.round(scores.reduce((a,b) => a+b, 0) / scores.length) : 0;
+
+      ctx.fillStyle = "rgba(5,7,11,.86)";
+      ctx.fillRect(20, 20, 430, 110);
+      ctx.fillStyle = color(global);
+      ctx.font = "900 26px Arial";
+      ctx.textAlign = "left";
+      ctx.fillText(`Pose détectée · Score ${global}/100`, 42, 58);
+      ctx.fillStyle = "#EEF5FF";
+      ctx.font = "700 14px Arial";
+      ctx.fillText(`Landmarks: ${lm.length} · Frames: ${frameCount}`, 42, 88);
+
+      return { detected: true, landmarks: lm.length, score: global };
+    }
+
+    function loop() {
+      if (!running || !landmarker) return;
+
+      try {
+        const results = landmarker.detectForVideo(video, performance.now());
+        const info = draw(results);
+
+        frameCount++;
+
+        const now = performance.now();
+        if (now - last > 1000) {
+          log(`FPS actif · Pose=${info.detected} · Landmarks=${info.landmarks} · Score=${info.score}`, info.detected ? "ok" : "warn");
+          last = now;
+        }
+      } catch (e) {
+        log(`Erreur frame: ${e.message}`, "bad");
+      }
+
+      raf = requestAnimationFrame(loop);
+    }
+
+    function start() {
+      if (!video.srcObject) {
+        log("Caméra non connectée.", "bad");
+        return;
+      }
+      if (!landmarker) {
+        log("MediaPipe non chargé.", "bad");
+        return;
+      }
+
+      running = true;
+      frameCount = 0;
+      log("Suivi démarré.", "ok");
+      loop();
+    }
+
+    function stop() {
+      running = false;
+      if (raf) cancelAnimationFrame(raf);
+      log("Suivi arrêté.", "warn");
+    }
+
+    document.getElementById("refresh").onclick = refreshCameras;
+    document.getElementById("camera").onclick = connectCamera;
+    document.getElementById("model").onclick = loadModel;
+    document.getElementById("start").onclick = start;
+    document.getElementById("stop").onclick = stop;
+
+    refreshCameras();
+  </script>
+</body>
+</html>

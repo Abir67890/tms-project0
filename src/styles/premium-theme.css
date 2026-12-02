@@ -1,0 +1,9 @@
+:root {
+  --scientific-radius: 16px;
+  --scientific-gap: 14px;
+}
+
+.scientific-grid {
+  display: grid;
+  gap: var(--scientific-gap);
+}

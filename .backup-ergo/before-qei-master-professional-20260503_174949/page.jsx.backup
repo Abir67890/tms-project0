@@ -1,0 +1,19 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+const QEISupremeIntelligenceSuite = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QEISupremeIntelligenceSuite"),
+  {
+    ssr: false,
+    loading: () => (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#F5F7FB", color: "#111827", fontFamily: "Inter, system-ui, Segoe UI, Arial, sans-serif" }}>
+        Chargement QEI Supreme Intelligence Suite...
+      </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return <QEISupremeIntelligenceSuite />;
+}

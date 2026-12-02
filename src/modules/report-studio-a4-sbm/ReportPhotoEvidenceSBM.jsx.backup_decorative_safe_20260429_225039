@@ -1,0 +1,103 @@
+﻿"use client";
+
+import React from "react";
+
+const PHOTOS = [
+  { src: "/questionnaire-media/photos/human%20body%20(1).jpg", title: "Cartographie corporelle TMS 01", note: "Localisation des zones de douleur et des segments exposés." },
+  { src: "/questionnaire-media/photos/human%20body%20(2).jpg", title: "Cartographie corporelle TMS 02", note: "Segments exposés : cou, dos, épaules et membres supérieurs." },
+  { src: "/questionnaire-media/photos/human%20body%20(3).jpg", title: "Cartographie corporelle TMS 03", note: "Lecture posture, charge biomécanique et fatigue." },
+  { src: "/questionnaire-media/photos/human%20body%20(4).jpg", title: "Main · poignet · canal carpien", note: "Déviation, préhension, compression et répétitivité." },
+  { src: "/questionnaire-media/photos/human%20body%20(5).jpg", title: "Épaules · dos · cou", note: "Zones critiques liées aux postures contraintes." },
+  { src: "/questionnaire-media/photos/human%20body%20(6).jpg", title: "Risque biomécanique", note: "Synthèse visuelle de l’exposition par segment corporel." },
+  { src: "/questionnaire-media/photos/human%20body%20(7).jpg", title: "Synthèse visuelle TMS", note: "Support d’échange pour diagnostic, prévention et suivi CAPA." },
+];
+
+export default function ReportPhotoEvidenceSBM() {
+  return (
+    <>
+      <section className="page rpe-page">
+        <p className="kicker">PREUVES PHOTO · INTÉGRÉES AU RAPPORT</p>
+        <h2>Photographies et cartographies corporelles TMS</h2>
+        <p>
+          Ces photos sont intégrées dans les pages A4 du rapport. Elles documentent les segments
+          corporels exposés et servent de preuves visuelles pour le diagnostic TMS.
+        </p>
+
+        <div className="rpe-photo-grid">
+          {PHOTOS.slice(0, 4).map((photo) => (
+            <figure className="rpe-photo" key={photo.src}>
+              <img src={photo.src} alt={photo.title} />
+              <figcaption>
+                <b>{photo.title}</b>
+                <span>{photo.note}</span>
+                <code>{photo.src}</code>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+
+      <section className="page rpe-page">
+        <p className="kicker">PREUVES PHOTO · ANALYSE ERGONOMIQUE</p>
+        <h2>Interprétation des preuves visuelles</h2>
+
+        <div className="rpe-photo-grid rpe-photo-grid-3">
+          {PHOTOS.slice(4).map((photo) => (
+            <figure className="rpe-photo" key={photo.src}>
+              <img src={photo.src} alt={photo.title} />
+              <figcaption>
+                <b>{photo.title}</b>
+                <span>{photo.note}</span>
+                <code>{photo.src}</code>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Preuve visuelle</th>
+              <th>Lecture ergonomique</th>
+              <th>Indicateur associé</th>
+              <th>Action recommandée</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Carte corporelle</td>
+              <td>Localiser les douleurs déclarées et les segments exposés.</td>
+              <td>Score douleur · fréquence · durée</td>
+              <td>Prioriser poste et segment corporel.</td>
+            </tr>
+            <tr>
+              <td>Main / poignet</td>
+              <td>Identifier déviation, force de préhension et répétitivité.</td>
+              <td>Angle poignet · cadence · force</td>
+              <td>Poignet neutre, outil adapté, micro-pauses.</td>
+            </tr>
+            <tr>
+              <td>Épaules / dos</td>
+              <td>Repérer flexion, élévation d’épaule et charge statique.</td>
+              <td>Angle tronc · durée posture · fatigue</td>
+              <td>Réglage hauteur, support textile, rotation.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <style suppressHydrationWarning>{`
+        .rpe-page{overflow:hidden}
+        .rpe-photo-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-top:16px}
+        .rpe-photo-grid-3{grid-template-columns:repeat(3,1fr)}
+        .rpe-photo{margin:0;border:1px solid #d1d5db;border-radius:14px;overflow:hidden;background:#f9fbf6;break-inside:avoid;page-break-inside:avoid}
+        .rpe-photo img{width:100%;height:185px;object-fit:contain;display:block;background:#e5e7eb}
+        .rpe-photo figcaption{display:grid;gap:4px;padding:9px}
+        .rpe-photo figcaption b{font-size:12px;color:#111827}
+        .rpe-photo figcaption span{font-size:11px;line-height:1.35;color:#4b5563;font-weight:700}
+        .rpe-photo figcaption code{font-size:9px;color:#6b7280;word-break:break-all}
+        @media print{.rpe-photo img{height:170px}}
+      `}</style>
+    </>
+  );
+}

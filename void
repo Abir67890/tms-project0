@@ -1,0 +1,7 @@
+import React from 'react';
+
+interface UserProfileProps {
+  name: string;
+  age: number;
+  email: string;
+  onUpdate: (data: { name: string; age: number; email: string }

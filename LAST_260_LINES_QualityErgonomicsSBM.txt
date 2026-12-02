@@ -1,0 +1,462 @@
+﻿TOTAL LINES: 3998
+
+===== LAST 260 LINES =====
+ 3739:           );
+ 3740:         })}
+ 3741:       </div>
+ 3742: 
+ 3743:       <div className="qei-qrqc-summary">
+ 3744:         <div>          <span>Défaut traité</span>
+ 3745:           <b>{selected.name}</b>
+ 3746:           <small>{selected.station} · {selected.body}</small>
+ 3747:         </div>
+ 3748:         <div>          <span>Cause principale</span>
+ 3749:           <b>{selected.method}</b>
+ 3750:           <small>{selected.cause}</small>
+ 3751:         </div>
+ 3752:         <div>          <span>Action cible</span>
+ 3753:           <b>{selected.due}</b>
+ 3754:           <small>{selected.action}</small>
+ 3755:         </div>
+ 3756:       </div>
+ 3757: 
+ 3758:       <div className="qei-table-wrap qei-pro-table-wrap">
+ 3759:         <table className="qei-pro-table">
+ 3760:           <thead>
+ 3761:             <tr>
+ 3762:               <th>Étape QRQC</th>
+ 3763:               <th>Objectif terrain</th>
+ 3764:               <th>Preuve attendue</th>
+ 3765:               <th>Responsable</th>
+ 3766:               <th>Délai</th>
+ 3767:               <th>Statut checklist</th>
+ 3768:               <th>Décision</th>
+ 3769:             </tr>
+ 3770:           </thead>
+ 3771:           <tbody>
+ 3772:             {qrqcRows.map((row) => {
+ 3773:               const done = completed.includes(row.checklist);
+ 3774:               return (
+ 3775:                 <tr key={row.step}>
+ 3776:                   <td>
+ 3777:                     <div className="qei-cell-text">                      <b>{row.step}</b>
+ 3778:                     </div>
+ 3779:                   </td>
+ 3780:                   <td>{row.objective}</td>
+ 3781:                   <td>{row.proof}</td>
+ 3782:                   <td>{row.owner}</td>
+ 3783:                   <td><StatusPill tone="neutral">{row.due}</StatusPill></td>
+ 3784:                   <td>
+ 3785:                     <label className={"qei-inline-check " + done ? "checked" : "" + ""}>
+ 3786:                       <input type="checkbox" checked={done} onChange={() => toggleCheck(row.checklist)} />
+ 3787:                       {done ? "Validé" : "À compléter"}
+ 3788:                     </label>
+ 3789:                   </td>
+ 3790:                   <td>
+ 3791:                     <StatusPill tone={done ? "success" : "warn"}>
+ 3792:                       {done ? "Preuve OK" : "Preuve requise"}
+ 3793:                     </StatusPill>
+ 3794:                   </td>
+ 3795:                 </tr>
+ 3796:               );
+ 3797:             })}
+ 3798:           </tbody>
+ 3799:         </table>
+ 3800:       </div>
+ 3801: 
+ 3802:       <Checklist completed={completed} toggleCheck={toggleCheck} />
+ 3803:     </Card>
+ 3804:   );
+ 3805: }
+ 3806: 
+ 3807: function StructuredActionPlan({ selected }) {
+ 3808:   const rows = [
+ 3809:     {      axis: "Correction poste",
+ 3810:       action: selected.action,
+ 3811:       priority: selected.sev >= 85 ? "P1 critique" : "P2 élevé",
+ 3812:       owner: selected.owner,
+ 3813:       due: selected.due,
+ 3814:       indicator: "Réduction fréquence défaut",
+ 3815:       target: "-" + Math.min(50, selected.freq + 10) + "%",
+ 3816:       status: "À lancer",
+ 3817:     },
+ 3818:     {      axis: "Preuve terrain",
+ 3819:       action: selected.evidence,
+ 3820:       priority: "P1",
+ 3821:       owner: "Qualité ligne",
+ 3822:       due: "Avant clôture",
+ 3823:       indicator: "Preuve jointe",
+ 3824:       target: "100%",
+ 3825:       status: "À vérifier",
+ 3826:     },
+ 3827:     {      axis: "Standardisation",
+ 3828:       action: "Mettre à jour standard poste, contrôle visuel et consigne opérateur.",
+ 3829:       priority: "P2",
+ 3830:       owner: "Méthodes",
+ 3831:       due: "J+14",
+ 3832:       indicator: "Standard appliqué",
+ 3833:       target: "1 standard validé",
+ 3834:       status: "Planifié",
+ 3835:     },
+ 3836:     {      axis: "Prévention TMS",
+ 3837:       action: "Réduire contrainte sur " + selected.body + " par ajustement poste, micro-pauses ou aide technique.",
+ 3838:       priority: "P2",
+ 3839:       owner: "HSE + Ergonomie",
+ 3840:       due: "J+21",
+ 3841:       indicator: "Inconfort déclaré",
+ 3842:       target: "-30%",
+ 3843:       status: "À suivre",
+ 3844:     },
+ 3845:     {      axis: "Contrôle efficacité",
+ 3846:       action: "Comparer avant/après : défauts, retouches, temps perdu et inconfort.",
+ 3847:       priority: "P1",
+ 3848:       owner: "QRQC atelier",
+ 3849:       due: "J+30",
+ 3850:       indicator: "Rapport avant/après",
+ 3851:       target: "Validé",
+ 3852:       status: "À mesurer",
+ 3853:     },
+ 3854:   ];
+ 3855: 
+ 3856:   return (
+ 3857:     <Card
+ 3858:       title="Plan d’actions structuré"
+ 3859:       subtitle="Actions priorisées avec icônes, responsable, échéance, indicateur et statut."
+ 3860:       tag="PDCA"
+ 3861:     >
+ 3862:       <div className="qei-action-board">
+ 3863:         {rows.map((row) => (
+ 3864:           <div className="qei-action-card" key={row.axis}>
+ 3865:             <div className="qei-action-card-head-clean">              <StatusPill tone={row.priority.includes("P1") ? "danger" : "warn"}>{row.priority}</StatusPill>
+ 3866:             </div>
+ 3867:             <span>{row.axis}</span>
+ 3868:             <p>{row.action}</p>
+ 3869:             <div className="qei-action-meta">
+ 3870:               <small>{row.owner}</small>
+ 3871:               <small>{row.due}</small>
+ 3872:             </div>
+ 3873:           </div>
+ 3874:         ))}
+ 3875:       </div>
+ 3876: 
+ 3877:       <div className="qei-table-wrap qei-pro-table-wrap">
+ 3878:         <table className="qei-pro-table">
+ 3879:           <thead>
+ 3880:             <tr>
+ 3881:               <th>Axe</th>
+ 3882:               <th>Action</th>
+ 3883:               <th>Priorité</th>
+ 3884:               <th>Responsable</th>
+ 3885:               <th>Échéance</th>
+ 3886:               <th>Indicateur</th>
+ 3887:               <th>Cible</th>
+ 3888:               <th>Statut</th>
+ 3889:             </tr>
+ 3890:           </thead>
+ 3891:           <tbody>
+ 3892:             {rows.map((row) => (
+ 3893:               <tr key={row.axis}>
+ 3894:                 <td>
+ 3895:                   <div className="qei-cell-text">                    <b>{row.axis}</b>
+ 3896:                   </div>
+ 3897:                 </td>
+ 3898:                 <td>{row.action}</td>
+ 3899:                 <td>
+ 3900:                   <StatusPill tone={row.priority.includes("P1") ? "danger" : "warn"}>
+ 3901:                     {row.priority}
+ 3902:                   </StatusPill>
+ 3903:                 </td>
+ 3904:                 <td>{row.owner}</td>
+ 3905:                 <td>{row.due}</td>
+ 3906:                 <td>{row.indicator}</td>
+ 3907:                 <td><b>{row.target}</b></td>
+ 3908:                 <td><StatusPill tone="neutral">{row.status}</StatusPill></td>
+ 3909:               </tr>
+ 3910:             ))}
+ 3911:           </tbody>
+ 3912:         </table>
+ 3913:       </div>
+ 3914:     </Card>
+ 3915:   );
+ 3916: }
+ 3917: function ActionPlan({ selected }) {
+ 3918:   const actions = [
+ 3919:     ["Action immédiate", selected.action, "J+1 à J+7"],
+ 3920:     ["Preuve terrain", selected.evidence, "Avant validation"],
+ 3921:     ["Standardisation", "Mettre à jour le standard poste + contrôle visuel.", "J+14"],
+ 3922:     ["Suivi", "Comparer défauts, retouches et inconfort après action.", "J+30"],
+ 3923:   ];
+ 3924: 
+ 3925:   return (
+ 3926:     <div className="qei-visual-grid">
+ 3927:       {actions.map(([title, text, due]) => (
+ 3928:         <div className="qei-box" key={title}>
+ 3929:           <span>{title}</span>
+ 3930:           <p>{text}</p>
+ 3931:           <div className="qei-owner" style={{ marginTop: 12 }}>
+ 3932:             <b>{due}</b>
+ 3933:             <span>{selected.owner}</span>
+ 3934:           </div>
+ 3935:         </div>
+ 3936:       ))}
+ 3937:     </div>
+ 3938:   );
+ 3939: }
+ 3940: 
+ 3941: function DefectsTable({ selected }) {
+ 3942:   return (
+ 3943:     <Card title="Cartographie défaut qualité ↔ cause ergonomique ↔ action" subtitle="Traçabilité décisionnelle." tag="Tableau">
+ 3944:       <div className="qei-table-wrap">
+ 3945:         <table>
+ 3946:           <thead>
+ 3947:             <tr>
+ 3948:               <th>Défaut</th>
+ 3949:               <th>Poste</th>
+ 3950:               <th>Fréq.</th>
+ 3951:               <th>Gravité</th>
+ 3952:               <th>Segment</th>
+ 3953:               <th>Cause ergonomique</th>
+ 3954:               <th>Méthode</th>
+ 3955:               <th>Action</th>
+ 3956:             </tr>
+ 3957:           </thead>
+ 3958:           <tbody>
+ 3959:             {DEFECTS.map((d) => (
+ 3960:               <tr key={d.id} className={d.id === selected.id ? "active" : ""}>
+ 3961:                 <td><b>{d.name}</b></td>
+ 3962:                 <td>{d.station}</td>
+ 3963:                 <td>{d.freq}%</td>
+ 3964:                 <td>{d.sev}/100</td>
+ 3965:                 <td>{d.body}</td>
+ 3966:                 <td>{d.cause}</td>
+ 3967:                 <td>{d.method}</td>
+ 3968:                 <td>{d.action}</td>
+ 3969:               </tr>
+ 3970:             ))}
+ 3971:           </tbody>
+ 3972:         </table>
+ 3973:       </div>
+ 3974:     </Card>
+ 3975:   );
+ 3976: }
+ 3977: 
+ 3978: 
+ 3979: 
+ 3980: 
+ 3981: 
+ 3982: 
+ 3983: 
+ 3984: 
+ 3985: 
+ 3986: 
+ 3987: 
+ 3988: 
+ 3989: 
+ 3990: 
+ 3991: 
+ 3992: 
+ 3993: 
+ 3994: 
+ 3995: 
+ 3996: 
+ 3997: 
+ 3998: 
+
+===== FUNCTIONS / RETURNS / EXPORTS IN LAST 900 LINES =====
+ 3099: }
+ 3105: }
+ 3114: }
+ 3120: }
+ 3121: </style>
+ 3122:     </main>
+ 3123:   );
+ 3124: }
+ 3126: function Card({ title, subtitle, tag, children }) {
+ 3127:   return (
+ 3133:         </div>
+ 3135:       </div>
+ 3137:     </section>
+ 3138:   );
+ 3139: }
+ 3141: function Metric({ label, value, note, tone = C.green }) {
+ 3142:   return (
+ 3147:     </div>
+ 3148:   );
+ 3149: }
+ 3151: function Diagnostic({ selected, data }) {
+ 3152:   return (
+ 3157:       </div>
+ 3166:       </div>
+ 3171:       </div>
+ 3176:       </div>
+ 3181:       </div>
+ 3186:       </div>
+ 3187:     </aside>
+ 3188:   );
+ 3189: }
+ 3191: function Sipoc() {
+ 3192:   const items = [
+ 3200:   return (
+ 3206:         </linearGradient>
+ 3210:         </linearGradient>
+ 3213:         </filter>
+ 3214:       </defs>
+ 3220:       </text>
+ 3231:         const x = 56 + i * 178;
+ 3232:         const active = it[0] === "P";
+ 3233:         return (
+ 3263:           </g>
+ 3264:         );
+ 3270:       </text>
+ 3271:     </svg>
+ 3272:   );
+ 3273: }
+ 3275: function Pareto({ selected, onSelect }) {
+ 3277:   const total = DEFECTS.reduce((s, d) => s + d.freq, 0);
+ 3279:   return (
+ 3285:         </linearGradient>
+ 3288:         </filter>
+ 3289:       </defs>
+ 3295:       </text>
+ 3298:         const y = 318 - v * 2.1;
+ 3299:         return (
+ 3303:           </g>
+ 3304:         );
+ 3311:         const previousCum = cum;
+ 3313:         const h = d.freq * 7;
+ 3314:         const x = 118 + i * 112;
+ 3315:         const y = 318 - h;
+ 3316:         const active = d.id === selected.id;
+ 3317:         const cx = x + 34;
+ 3318:         const cy = 318 - (cum / total) * 205;
+ 3319:         const prevCx = 118 + Math.max(0, i - 1) * 112 + 34;
+ 3320:         const prevCy = 318 - (previousCum / total) * 205;
+ 3322:         return (
+ 3329:           </g>
+ 3330:         );
+ 3343:     </svg>
+ 3344:   );
+ 3345: }
+ 3347: function CriticalMatrix({ selected, onSelect }) {
+ 3348:   return (
+ 3355:         </linearGradient>
+ 3358:         </filter>
+ 3359:       </defs>
+ 3379:         const x = 98 + (d.freq / 30) * 640;
+ 3380:         const y = 342 - (d.sev / 100) * 205;
+ 3381:         const active = d.id === selected.id;
+ 3382:         return (
+ 3386:           </g>
+ 3387:         );
+ 3398:     </svg>
+ 3399:   );
+ 3400: }
+ 3402: function RoiSimulation({ targetReduction, setTargetReduction, unitCost, setUnitCost, data }) {
+ 3403:   const before = 100;
+ 3404:   const after = Math.max(0, 100 - targetReduction);
+ 3406:   return (
+ 3412:       </div>
+ 3418:       </label>
+ 3424:       </label>
+ 3443:       </svg>
+ 3444:     </div>
+ 3445:   );
+ 3446: }
+ 3448: function Ishikawa({ selected }) {
+ 3449:   const branches = [
+ 3457:   return (
+ 3462:         </filter>
+ 3463:       </defs>
+ 3478:         const x = 210 + i * 108;
+ 3479:         const top = i % 2 === 0;
+ 3480:         const y2 = top ? 122 : 326;
+ 3481:         const boxY = top ? 82 : 306;
+ 3482:         return (
+ 3489:           </g>
+ 3490:         );
+ 3496:       </text>
+ 3497:     </svg>
+ 3498:   );
+ 3499: }
+ 3501: function Checklist({ completed, toggleCheck }) {
+ 3502:   const total = CHECKLIST.flatMap((g) => g.items).length;
+ 3503:   const percent = Math.round((completed.length / total) * 100);
+ 3504:   const maturity =
+ 3510:   return (
+ 3522:           </div>
+ 3523:         </div>
+ 3531:           </p>
+ 3534:           </div>
+ 3536:         </div>
+ 3541:         </div>
+ 3542:       </div>
+ 3546:           const done = group.items.filter((item) => completed.includes(item)).length;
+ 3547:           const groupPercent = Math.round((done / group.items.length) * 100);
+ 3548:           return (
+ 3553:               </div>
+ 3557:               </div>
+ 3563:                 </label>
+ 3565:             </div>
+ 3566:           );
+ 3568:       </div>
+ 3569:     </div>
+ 3570:   );
+ 3571: }
+ 3574: function StatusPill({ children, tone = "neutral" }) {
+ 3576: }
+ 3578: function InfoTile({ icon, label, value, note, tone = "neutral" }) {
+ 3579:   return (
+ 3584:       </div>
+ 3585:     </div>
+ 3586:   );
+ 3587: }
+ 3589: function StructuredDefectAnalysis({ selected, onSelect }) {
+ 3590:   const selectedRpn = Math.round((selected.freq * selected.sev * selected.detect) / 100);
+ 3592:   return (
+ 3603:       </div>
+ 3608:         </div>
+ 3611:         </div>
+ 3614:         </div>
+ 3617:         </div>
+ 3618:       </div>
+ 3634:             </tr>
+ 3635:           </thead>
+ 3638:               const rpn = Math.round((d.freq * d.sev * d.detect) / 100);
+ 3639:               const active = d.id === selected.id;
+ 3640:               const tone = d.sev >= 85 ? "danger" : d.sev >= 70 ? "warn" : "neutral";
+ 3642:               return (
+ 3648:                       </span>
+ 3649:                     </div>
+ 3650:                   </td>
+ 3654:                   </td>
+ 3658:                   </td>
+ 3668:                     </StatusPill>
+ 3669:                   </td>
+ 3670:                 </tr>
+ 3671:               );
+ 3673:           </tbody>
+ 3674:         </table>
+ 3675:       </div>
+ 3679:       </div>
+ 3680:     </Card>
+ 3681:   );
+ 3682: }
+ 3684: function StructuredQRQC({ selected, completed, toggleCheck }) {
+ 3685:   const qrqcRows = [
+ 3723:   const doneCount = qrqcRows.filter((r) => completed.includes(r.checklist)).length;
+ 3725:   return (
+ 3733:           const done = completed.includes(row.checklist);
+ 3734:           return (
+ 3738:             </div>
+ 3739:           );
+ 3741:       </div>
+ 3747:         </div>
+ 3751:         </div>
+ 3755:         </div>
+ 3756:       </div>
+ 3769:             </tr>
+ 3770:           </thead>
+ 3773:               const done = completed.includes(row.checklist);
+ 3774:               return (
+ 3778:                     </div>
+ 3779:                   </td>

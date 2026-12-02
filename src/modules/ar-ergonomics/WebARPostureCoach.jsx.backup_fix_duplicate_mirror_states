@@ -1,0 +1,952 @@
+﻿"use client";
+
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+import {
+  buildSophiaBoneMap,
+  computeFullBodyMotionFromLandmarks,
+  applySophiaFullBodyRetarget,
+} from "./SophiaRetargeting";
+import { Canvas, useFrame } from "@react-three/fiber";
+import { OrbitControls, useGLTF, Html } from "@react-three/drei";
+import {
+  computePostureRisk, generateDemoMetrics, getRiskColor, computeRealPostureMetricsFromLandmarks,
+} from "./PoseRiskEngine";
+
+const C = {
+  bg: "#070A12",
+  panel: "rgba(12, 18, 32, 0.78)",
+  border: "rgba(215, 255, 54, 0.18)",
+  text: "#EAFBFF",
+  muted: "rgba(234, 251, 255, 0.68)",
+  green: "#36f5a2",
+  lime: "#d7ff36",
+  amber: "#ffb020",
+};
+
+const DEFAULT_CALIBRATION = {
+  scale: 0.055,
+  x: 0,
+  y: -0.75,
+  z: 0,
+  rx: 0,
+  ry: Math.PI,
+  rz: 0,
+  cameraZ: 18,
+  cameraY: 1.25,
+  targetY: 0.7,
+};
+
+function loadCalibration() {
+  if (typeof window === "undefined") return DEFAULT_CALIBRATION;
+  try {
+    const saved = localStorage.getItem("ergoai_sophia_calibration_v1");
+    return saved ? { ...DEFAULT_CALIBRATION, ...JSON.parse(saved) } : DEFAULT_CALIBRATION;
+  } catch {
+    return DEFAULT_CALIBRATION;
+  }
+}
+
+function saveCalibration(value) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("ergoai_sophia_calibration_v1", JSON.stringify(value));
+}
+
+function MetricCard({ label, value, unit, tone }) {
+  return (
+    <div
+      style={{
+        padding: 16,
+        borderRadius: 22,
+        background: "linear-gradient(145deg, rgba(255,255,255,0.09), rgba(255,255,255,0.025))",
+        border: "1px solid rgba(255,255,255,0.12)",
+      }}
+    >
+      <div style={{ color: C.muted, fontSize: 12 }}>{label}</div>
+      <div style={{ marginTop: 8, display: "flex", alignItems: "baseline", gap: 6, color: tone || C.text }}>
+        <strong style={{ fontSize: 30 }}>{value}</strong>
+        <span style={{ fontSize: 13, color: C.muted }}>{unit}</span>
+      </div>
+    </div>
+  );
+}
+
+function SegmentBar({ item }) {
+  const color = getRiskColor(item.value);
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+        <span>{item.name}</span>
+        <span style={{ color }}>{item.value}/100 · {item.angle}°</span>
+      </div>
+      <div style={{ height: 10, borderRadius: 999, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+        <div
+          style={{
+            width: `${item.value}%`,
+            height: "100%",
+            borderRadius: 999,
+            background: `linear-gradient(90deg, ${color}, rgba(255,255,255,0.75))`,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function findBoneByNames(scene, names) {
+  let found = null;
+
+  scene.traverse((obj) => {
+    if (found) return;
+    if (!obj.isBone) return;
+
+    const clean = String(obj.name || "").toLowerCase();
+
+    if (names.some((name) => clean.includes(name))) {
+      found = obj;
+    }
+  });
+
+  return found;
+}
+
+function applyBoneRotation(bone, targetZ, strength = 0.25) {
+  if (!bone) return;
+  bone.rotation.z = THREE.MathUtils.lerp(bone.rotation.z, targetZ, strength);
+}
+
+function SophiaModel({ risk, calibration }) {
+  const group = useRef();
+  const centered = useRef();
+  const bonesRef = useRef({});
+  const { scene } = useGLTF("/models/avatar_ergonomie.glb");
+
+  useEffect(() => {
+    scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.frustumCulled = false;
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+      }
+    });
+
+    bonesRef.current.leftUpperArm =
+      findBoneByNames(scene, ["leftarm", "left_arm", "upperarm_l", "arm_l", "mixamorigleftarm"]) ||
+      findBoneByNames(scene, ["l_upperarm", "larm"]);
+
+    bonesRef.current.rightUpperArm =
+      findBoneByNames(scene, ["rightarm", "right_arm", "upperarm_r", "arm_r", "mixamorigrightarm"]) ||
+      findBoneByNames(scene, ["r_upperarm", "rarm"]);
+
+    bonesRef.current.leftForeArm =
+      findBoneByNames(scene, ["leftforearm", "left_forearm", "forearm_l", "lowerarm_l", "mixamorigleftforearm"]);
+
+    bonesRef.current.rightForeArm =
+      findBoneByNames(scene, ["rightforearm", "right_forearm", "forearm_r", "lowerarm_r", "mixamorigrightforearm"]);
+
+    bonesRef.current.head =
+      findBoneByNames(scene, ["head", "mixamorighead"]);
+
+    bonesRef.current = buildSophiaBoneMap(scene);
+
+    window.__SOPHIA_BONES__ = [];
+    scene.traverse((obj) => {
+      if (obj.isBone) window.__SOPHIA_BONES__.push(obj.name);
+    });
+
+    console.log("Sophia bones:", window.__SOPHIA_BONES__);
+    console.log("Mapped Sophia bones:", bonesRef.current);
+
+    bonesRef.current.leftUpperArm =
+      findBoneByNames(scene, ["leftarm", "left_arm", "upperarm_l", "arm_l", "mixamorigleftarm"]) ||
+      findBoneByNames(scene, ["l_upperarm", "larm"]);
+
+    bonesRef.current.rightUpperArm =
+      findBoneByNames(scene, ["rightarm", "right_arm", "upperarm_r", "arm_r", "mixamorigrightarm"]) ||
+      findBoneByNames(scene, ["r_upperarm", "rarm"]);
+
+    bonesRef.current.leftForeArm =
+      findBoneByNames(scene, ["leftforearm", "left_forearm", "forearm_l", "lowerarm_l", "mixamorigleftforearm"]);
+
+    bonesRef.current.rightForeArm =
+      findBoneByNames(scene, ["rightforearm", "right_forearm", "forearm_r", "lowerarm_r", "mixamorigrightforearm"]);
+
+    bonesRef.current.head =
+      findBoneByNames(scene, ["head", "mixamorighead"]);
+
+    bonesRef.current = buildSophiaBoneMap(scene);
+
+    window.__SOPHIA_BONES__ = [];
+    scene.traverse((obj) => {
+      if (obj.isBone) window.__SOPHIA_BONES__.push(obj.name);
+    });
+
+    console.log("Sophia bones:", window.__SOPHIA_BONES__);
+    console.log("Mapped Sophia bones:", bonesRef.current);
+
+    const box = new THREE.Box3().setFromObject(scene);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+
+    if (centered.current) {
+      centered.current.position.set(-center.x, -center.y, -center.z);
+    }
+  }, [scene]);
+
+  useFrame((state) => {
+    if (!group.current) return;
+
+    group.current.rotation.x = calibration.rx;
+    group.current.rotation.y =
+      calibration.ry + Math.sin(state.clock.elapsedTime * 0.35) * 0.025;
+    group.current.rotation.z = calibration.rz;
+  });
+
+  return (
+    <group
+      ref={group}
+      scale={calibration.scale}
+      position={[calibration.x, calibration.y, calibration.z]}
+      rotation={[calibration.rx, calibration.ry, calibration.rz]}
+    >
+      <group ref={centered}>
+        <primitive object={scene} />
+      </group>
+
+      <Html position={[0, 4.8, 0]} center>
+        <div
+          style={{
+            padding: "8px 12px",
+            borderRadius: 999,
+            background: "rgba(0,0,0,0.62)",
+            color: risk.color,
+            border: `1px solid ${risk.color}`,
+            fontWeight: 900,
+            whiteSpace: "nowrap",
+          }}
+        >
+          Sophia 3D · {risk.globalScore}/100
+        </div>
+      </Html>
+    </group>
+  );
+}
+
+function Sophia3DScene({ risk, calibration }) {
+  return (
+    <Canvas
+      dpr={[0.6, 1]}
+      camera={{ position: [0, calibration.cameraY, calibration.cameraZ], fov: 26 }}
+      gl={{
+        antialias: false,
+        alpha: true,
+        powerPreference: "low-power",
+        preserveDrawingBuffer: false,
+        failIfMajorPerformanceCaveat: false,
+      }}
+      style={{
+        position: "absolute",
+        inset: 0,
+        width: "100%",
+        height: "100%",
+        zIndex: 3,
+        background: "transparent",
+      }}
+      onCreated={({ gl }) => {
+        gl.setClearColor(0x000000, 0);
+        gl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1));
+      }}
+    >
+      <ambientLight intensity={1.8} />
+      <directionalLight position={[2, 4, 5]} intensity={1.4} />
+      <pointLight position={[-2, 2, 4]} intensity={0.8} color={risk.color} />
+
+      <Suspense
+        fallback={
+          <Html center>
+            <div style={{ padding: 14, borderRadius: 18, background: "rgba(0,0,0,0.68)", color: "#EAFBFF" }}>
+              Chargement Sophia 3D...
+            </div>
+          </Html>
+        }
+      >
+        <SophiaModel risk={risk} calibration={calibration} />
+      </Suspense>
+
+      <OrbitControls
+        enablePan={false}
+        enableZoom={true}
+        enableDamping={false}
+        minDistance={8}
+        maxDistance={30}
+        target={[0, calibration.targetY, 0]}
+      />
+    </Canvas>
+  );
+}
+
+function CalibrationPanel({ calibration, setCalibration }) {
+  const update = (patch) => {
+    setCalibration((prev) => {
+      const next = { ...prev, ...patch };
+      saveCalibration(next);
+      return next;
+    });
+  };
+
+  const step = {
+    move: 0.12,
+    scale: 0.01,
+    rot: Math.PI / 2,
+  };
+
+  const btn = {
+    padding: "8px 10px",
+    borderRadius: 12,
+    border: "1px solid rgba(255,255,255,0.14)",
+    background: "rgba(0,0,0,0.42)",
+    color: "#EAFBFF",
+    cursor: "pointer",
+    fontWeight: 800,
+    fontSize: 12,
+  };
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: 122,
+        left: 18,
+        zIndex: 8,
+        width: 330,
+        padding: 14,
+        borderRadius: 22,
+        background: "rgba(0,0,0,0.58)",
+        border: "1px solid rgba(215,255,54,0.25)",
+        backdropFilter: "blur(14px)",
+        color: "#EAFBFF",
+      }}
+    >
+      <div style={{ color: "#d7ff36", fontSize: 12, fontWeight: 900, marginBottom: 10 }}>
+        Calibration Sophia 3D
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+        <button style={btn} onClick={() => update({ scale: Math.max(0.005, calibration.scale - step.scale) })}>Réduire</button>
+        <button style={btn} onClick={() => update({ scale: calibration.scale + step.scale })}>Agrandir</button>
+        <button style={btn} onClick={() => update({ y: calibration.y + step.move })}>Monter</button>
+        <button style={btn} onClick={() => update({ y: calibration.y - step.move })}>Descendre</button>
+        <button style={btn} onClick={() => update({ x: calibration.x - step.move })}>Gauche</button>
+        <button style={btn} onClick={() => update({ x: calibration.x + step.move })}>Droite</button>
+
+        <button style={btn} onClick={() => update({ ry: calibration.ry + Math.PI })}>Face / Dos</button>
+        <button style={btn} onClick={() => update({ rx: calibration.rx + step.rot })}>Rotation X</button>
+        <button style={btn} onClick={() => update({ rz: calibration.rz + step.rot })}>Rotation Z</button>
+
+        <button
+          style={{ ...btn, gridColumn: "span 3", color: "#d7ff36" }}
+          onClick={() => update({ scale: 0.035, x: 0, y: -0.35, z: 0, rx: 0, ry: Math.PI, rz: 0, cameraZ: 22, cameraY: 1.25, targetY: 0.7 })}
+        >
+          Preset final: petite + centre + face
+        </button>
+
+        <button
+          style={{ ...btn, gridColumn: "span 3", color: "#ffb020" }}
+          onClick={() => update(DEFAULT_CALIBRATION)}
+        >
+          Reset calibration
+        </button>
+      </div>
+
+      <div style={{ marginTop: 10, color: "rgba(234,251,255,0.7)", fontSize: 11, lineHeight: 1.5 }}>
+        scale={calibration.scale.toFixed(4)} · x={calibration.x.toFixed(2)} · y={calibration.y.toFixed(2)} · rx={calibration.rx.toFixed(2)} · ry={calibration.ry.toFixed(2)} · rz={calibration.rz.toFixed(2)}
+      </div>
+    </div>
+  );
+}
+
+
+function ScientificEvaluationPanel({ risk }) {
+  const itemStyle = {
+    padding: 14,
+    borderRadius: 18,
+    background: "rgba(0,0,0,0.22)",
+    border: "1px solid rgba(255,255,255,0.10)",
+  };
+
+  return (
+    <div
+      style={{
+        padding: 22,
+        borderRadius: 30,
+        background: "linear-gradient(145deg, rgba(85,215,255,0.08), rgba(215,255,54,0.055))",
+        border: `1px solid ${C.border}`,
+      }}
+    >
+      <div style={{ color: C.lime, fontSize: 12, fontWeight: 900 }}>
+        Évaluation scientifique déterminée
+      </div>
+
+      <h2 style={{ margin: "6px 0 14px", fontSize: 24 }}>
+        Scoring posture réel
+      </h2>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+        <div style={itemStyle}>
+          <div style={{ color: C.muted, fontSize: 12 }}>Score global TMS</div>
+          <strong style={{ color: risk.color, fontSize: 28 }}>{risk.globalScore}/100</strong>
+        </div>
+
+        <div style={itemStyle}>
+          <div style={{ color: C.muted, fontSize: 12 }}>RULA estimée</div>
+          <strong style={{ color: risk.color, fontSize: 28 }}>{risk.rulaEstimate}/7</strong>
+        </div>
+
+        <div style={itemStyle}>
+          <div style={{ color: C.muted, fontSize: 12 }}>REBA estimée</div>
+          <strong style={{ color: risk.color, fontSize: 28 }}>{risk.rebaEstimate}/15</strong>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 12, display: "grid", gap: 8, color: C.muted, fontSize: 13, lineHeight: 1.55 }}>
+        <div>Action level : <strong style={{ color: risk.color }}>{risk.actionLevel}</strong></div>
+        <div>Qualité mesure : <strong style={{ color: C.text }}>{risk.measurement?.quality}</strong></div>
+        <div>Confiance IA : <strong style={{ color: C.text }}>{risk.measurement?.confidence || 0}%</strong></div>
+        <div>Source : <strong style={{ color: C.text }}>{risk.measurement?.source}</strong></div>
+      </div>
+
+      <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 8 }}>
+        {Object.entries(risk.scientificScale || {}).map(([key, value]) => (
+          <div key={key} style={{ ...itemStyle, padding: 10 }}>
+            <div style={{ color: C.muted, fontSize: 11 }}>{key}</div>
+            <strong style={{ color: C.text }}>{value}</strong>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BodyRiskSchema({ risk }) {
+  const zones = [
+    { id: "Cou", score: risk.segments[1]?.value || 0 },
+    { id: "Dos", score: risk.segments[0]?.value || 0 },
+    { id: "Bras", score: risk.segments[2]?.value || 0 },
+    { id: "Poignet", score: risk.segments[3]?.value || 0 },
+  ];
+
+  return (
+    <div
+      style={{
+        padding: 20,
+        borderRadius: 26,
+        background: "linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))",
+        border: `1px solid ${C.border}`,
+      }}
+    >
+      <div style={{ color: C.lime, fontSize: 12, marginBottom: 12 }}>Analyse posture</div>
+      <div style={{ display: "grid", gap: 12 }}>
+        {zones.map((z) => (
+          <div key={z.id} style={{ display: "flex", justifyContent: "space-between" }}>
+            <span>{z.id}</span>
+            <span style={{ color: getRiskColor(z.score), fontWeight: 900 }}>{z.score}/100</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function WebARPostureCoach() {
+  const [fullBodyMotion, setFullBodyMotion] = useState({
+    detected: false,
+    confidence: 0,
+  });
+
+  const [mirrorEnabled, setMirrorEnabled] = useState(true);
+  const [mirrorIntensity, setMirrorIntensity] = useState(0.85);
+  const alarmAudioRef = useRef(null);
+  const [alarmEnabled, setAlarmEnabled] = useState(false);
+  const [lastAlarmAt, setLastAlarmAt] = useState(0);
+  const videoRef = useRef(null);
+  const rafRef = useRef(null);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const [calibration, setCalibration] = useState(DEFAULT_CALIBRATION);
+  const [mirrorEnabled, setMirrorEnabled] = useState(true);
+  const [mirrorIntensity, setMirrorIntensity] = useState(0.85);
+  const [showCalibration, setShowCalibration] = useState(false);
+  const [metrics, setMetrics] = useState({
+    backAngle: 20,
+    neckAngle: 15,
+    armElevation: 35,
+    wristDeviation: 12,
+  });
+
+  useEffect(() => {
+    setCalibration(loadCalibration());
+  }, []);
+
+  function playAlarmSound() {
+    try {
+      const audio = alarmAudioRef.current;
+      if (!audio) return;
+
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 0.95;
+
+      audio.play().catch((error) => {
+        console.warn("Alarm blocked by browser:", error);
+      });
+    } catch (error) {
+      console.warn("Alarm unavailable:", error);
+    }
+  }
+
+  async function unlockAlarmSound() {
+    try {
+      const audio = alarmAudioRef.current;
+      if (!audio) return;
+
+      audio.volume = 0.05;
+      await audio.play();
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 0.95;
+    } catch (error) {
+      console.warn("Audio unlock failed:", error);
+    }
+  }
+
+  const risk = useMemo(() => computePostureRisk(metrics), [metrics]);
+
+  useEffect(() => {
+    if (!alarmEnabled) return;
+
+    const now = Date.now();
+    const cooldownMs = 4500;
+
+    if (now - lastAlarmAt < cooldownMs) return;
+
+    if (risk.globalScore >= 75) {
+      playAlarmSound();
+      setLastAlarmAt(now);
+    }
+  }, [risk.globalScore, alarmEnabled, lastAlarmAt]);
+
+  useEffect(() => {
+    let stream;
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "environment",
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+          },
+          audio: false,
+        });
+
+        if (videoRef.current) {
+          const video = videoRef.current;
+          video.srcObject = stream;
+
+          video.onloadedmetadata = async () => {
+            try {
+              await video.play();
+              setCameraReady(true);
+            } catch {
+              setCameraReady(true);
+            }
+          };
+        }
+      } catch {
+        setCameraError("Camera non disponible. Vérifie les permissions du navigateur.");
+      }
+    }
+
+    startCamera();
+
+    return () => {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
+  useEffect(() => {
+    function loop(t) {
+      setMetrics((prev) => prev);
+      rafRef.current = requestAnimationFrame(loop);
+    }
+
+    rafRef.current = requestAnimationFrame(loop);
+
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  return (
+    <>
+      <audio ref={alarmAudioRef} src="/sounds/alarm-tms.mp3" preload="auto" />
+      <main
+      style={{
+        minHeight: "100vh",
+        background: "radial-gradient(circle at 20% 0%, rgba(215,255,54,0.12), transparent 34%), radial-gradient(circle at 88% 12%, rgba(85,215,255,0.16), transparent 32%), #070A12",
+        color: C.text,
+        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
+        padding: 24,
+      }}
+    >
+      <section style={{ maxWidth: 1440, margin: "0 auto", display: "grid", gap: 20 }}>
+        <header
+          style={{
+            padding: 22,
+            borderRadius: 30,
+            background: "linear-gradient(135deg, rgba(255,255,255,0.08), rgba(255,255,255,0.025))",
+            border: `1px solid ${C.border}`,
+          }}
+        >
+          <div style={{ color: C.lime, fontSize: 12, letterSpacing: 1.4 }}>
+            ERGOAI_TMS · SOPHIA 3D · CAMERA LIVE · CALIBRATION
+          </div>
+
+          <h1 style={{ margin: "10px 0 8px", fontSize: "clamp(32px, 5vw, 68px)", lineHeight: 0.95, letterSpacing: -2 }}>
+            AR Ergonomic Posture Coach
+          </h1>
+
+          <p style={{ maxWidth: 900, margin: 0, color: C.muted, fontSize: 16, lineHeight: 1.7 }}>
+            Camera active / Camera en attente · Sophia 3D · Score TMS · Analyse posture · Actions recommandées.
+          </p>
+        </header>
+
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.45fr) minmax(340px, 0.8fr)", gap: 20 }}>
+          <section
+            style={{
+              position: "relative",
+              minHeight: 640,
+              borderRadius: 34,
+              overflow: "hidden",
+              border: `1px solid ${C.border}`,
+              background: "#05070D",
+            }}
+          >
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                opacity: cameraReady ? 1 : 0.35,
+                transform: "scaleX(-1)",
+                zIndex: 1,
+              }}
+            />
+
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "transparent",
+                zIndex: 2,
+                pointerEvents: "none",
+              }}
+            />
+
+            <Sophia3DScene risk={risk} calibration={calibration} />
+            <button
+              type="button"
+              onClick={() => setMirrorEnabled((v) => !v)}
+              style={{
+                position: "absolute",
+                top: 74,
+                left: 455,
+                zIndex: 10,
+                padding: "10px 14px",
+                borderRadius: 999,
+                border: mirrorEnabled
+                  ? "1px solid rgba(54,245,162,0.75)"
+                  : "1px solid rgba(255,255,255,0.18)",
+                background: mirrorEnabled
+                  ? "rgba(54,245,162,0.16)"
+                  : "rgba(0,0,0,0.58)",
+                color: mirrorEnabled ? "#36f5a2" : "rgba(234,251,255,0.75)",
+                fontWeight: 900,
+                fontSize: 13,
+                cursor: "pointer",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              {mirrorEnabled ? "Miroir ON" : "Miroir OFF"}
+            </button>
+
+            <div
+              style={{
+                position: "absolute",
+                top: 122,
+                left: 455,
+                zIndex: 10,
+                width: 210,
+                padding: 12,
+                borderRadius: 18,
+                background: "rgba(0,0,0,0.58)",
+                border: "1px solid rgba(54,245,162,0.28)",
+                color: "#EAFBFF",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              <div style={{ fontSize: 11, color: "#36f5a2", fontWeight: 900 }}>
+                Full body mirroring
+              </div>
+              <div style={{ fontSize: 11, opacity: 0.8, marginTop: 4 }}>
+                {fullBodyMotion.detected
+                  ? `Pose détectée · ${fullBodyMotion.confidence}%`
+                  : "Pose en attente"}
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={mirrorIntensity}
+                onChange={(e) => setMirrorIntensity(Number(e.target.value))}
+                style={{ width: "100%", marginTop: 8 }}
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowCalibration((v) => !v)}
+              style={{
+                position: "absolute", top: 74, left: 18, zIndex: 10,
+                padding: "10px 14px",
+                borderRadius: 999,
+                border: "1px solid rgba(215,255,54,0.42)",
+                background: showCalibration
+                  ? "rgba(215,255,54,0.18)"
+                  : "rgba(0,0,0,0.58)",
+                color: "#d7ff36",
+                fontWeight: 900,
+                fontSize: 13,
+                cursor: "pointer",
+                boxShadow: "0 18px 50px rgba(0,0,0,0.32)",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              {showCalibration ? "Fermer calibration" : "Calibration Sophia 3D"}
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const next = !alarmEnabled;
+                setAlarmEnabled(next);
+                if (next) {
+                  await unlockAlarmSound();
+                  setTimeout(() => playAlarmSound(), 150);
+                }
+              }}
+              style={{
+                position: "absolute",
+                top: 74,
+                left: 190,
+                zIndex: 10,
+                padding: "10px 14px",
+                borderRadius: 999,
+                border: alarmEnabled
+                  ? "1px solid rgba(255,176,32,0.75)"
+                  : "1px solid rgba(255,255,255,0.18)",
+                background: alarmEnabled
+                  ? "rgba(255,176,32,0.18)"
+                  : "rgba(0,0,0,0.58)",
+                color: alarmEnabled ? "#ffb020" : "rgba(234,251,255,0.75)",
+                fontWeight: 900,
+                fontSize: 13,
+                cursor: "pointer",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              {alarmEnabled ? "Sonnerie ON" : "Sonnerie OFF"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                console.table(window.__SOPHIA_BONES__ || []);
+                alert("Bones Sophia affichés dans la console Chrome. Appuie F12 > Console.");
+              }}
+              style={{
+                position: "absolute",
+                top: 74,
+                left: 455,
+                zIndex: 10,
+                padding: "10px 14px",
+                borderRadius: 999,
+                border: "1px solid rgba(85,215,255,0.65)",
+                background: "rgba(85,215,255,0.15)",
+                color: "#55d7ff",
+                fontWeight: 900,
+                fontSize: 13,
+                cursor: "pointer",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              Debug bones
+            </button>
+
+            <button
+              type="button"
+              onClick={async () => {
+                await unlockAlarmSound();
+                playAlarmSound();
+              }}
+              style={{
+                position: "absolute",
+                top: 74,
+                left: 325,
+                zIndex: 10,
+                padding: "10px 14px",
+                borderRadius: 999,
+                border: "1px solid rgba(255,59,107,0.7)",
+                background: "rgba(255,59,107,0.18)",
+                color: "#ff7d9a",
+                fontWeight: 900,
+                fontSize: 13,
+                cursor: "pointer",
+                backdropFilter: "blur(14px)",
+              }}
+            >
+              Test sonnerie
+            </button>
+
+            {showCalibration ? (
+              <CalibrationPanel calibration={calibration} setCalibration={setCalibration} />
+            ) : null}
+
+            <div style={{ position: "absolute", top: 18, right: 18, display: "flex", gap: 10, zIndex: 9 }}>
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.46)",
+                  border: "1px solid rgba(255,255,255,0.14)",
+                  color: cameraReady ? C.green : C.amber,
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
+                {cameraReady ? "Camera active" : "Camera en attente"}
+              </div>
+
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 999,
+                  background: "rgba(0,0,0,0.46)",
+                  border: `1px solid ${risk.color}`,
+                  color: risk.color,
+                  fontWeight: 800,
+                  fontSize: 13,
+                }}
+              >
+                Sophia 3D · {risk.label}
+              </div>
+            </div>
+
+            <div
+              style={{
+                position: "absolute",
+                left: 18,
+                right: 18,
+                bottom: 18,
+                display: "grid",
+                gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                gap: 12,
+                zIndex: 9,
+              }}
+            >
+              <MetricCard label="Score TMS" value={risk.globalScore} unit="/100" tone={risk.color} />
+              <MetricCard label="Dos" value={Math.round(metrics.backAngle)} unit="degrés" tone={getRiskColor(risk.segments[0]?.value || 0)} />
+              <MetricCard label="Cou" value={Math.round(metrics.neckAngle)} unit="degrés" tone={getRiskColor(risk.segments[1]?.value || 0)} />
+              <MetricCard label="Bras" value={Math.round(metrics.armElevation)} unit="degrés" tone={getRiskColor(risk.segments[2]?.value || 0)} />
+            </div>
+
+            {cameraError ? (
+              <div style={{ position: "absolute", top: 120, left: 18, right: 18, padding: 14, borderRadius: 18, background: "rgba(255,59,107,0.13)", border: "1px solid rgba(255,59,107,0.38)", color: "#ffdce5", zIndex: 10 }}>
+                {cameraError}
+              </div>
+            ) : null}
+          </section>
+
+          <aside style={{ display: "grid", gap: 20 }}>
+            <div style={{ padding: 22, borderRadius: 30, background: C.panel, border: `1px solid ${C.border}` }}>
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 14 }}>
+                <div>
+                  <div style={{ color: C.lime, fontSize: 12 }}>Score TMS</div>
+                  <h2 style={{ margin: "6px 0 0", fontSize: 26 }}>Analyse posture</h2>
+                </div>
+
+                <div
+                  style={{
+                    width: 82,
+                    height: 82,
+                    borderRadius: "50%",
+                    display: "grid",
+                    placeItems: "center",
+                    background: `conic-gradient(${risk.color} ${risk.globalScore}%, rgba(255,255,255,0.08) 0)`,
+                  }}
+                >
+                  <div style={{ width: 62, height: 62, borderRadius: "50%", background: "#080C15", display: "grid", placeItems: "center", fontWeight: 900, color: risk.color }}>
+                    {risk.globalScore}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 22, display: "grid", gap: 16 }}>
+                {risk.segments.map((item) => (
+                  <SegmentBar key={item.name} item={item} />
+                ))}
+              </div>
+            </div>
+
+            <ScientificEvaluationPanel risk={risk} />
+
+            <BodyRiskSchema risk={risk} />
+
+            <div style={{ padding: 22, borderRadius: 30, background: "linear-gradient(145deg, rgba(215,255,54,0.08), rgba(85,215,255,0.055))", border: `1px solid ${C.border}` }}>
+              <div style={{ color: C.lime, fontSize: 12 }}>Actions recommandées</div>
+              <h2 style={{ margin: "6px 0 14px", fontSize: 24 }}>Correction ergonomique</h2>
+
+              <div style={{ display: "grid", gap: 10 }}>
+                {risk.corrections.map((item, index) => (
+                  <div key={index} style={{ padding: 14, borderRadius: 18, background: "rgba(0,0,0,0.22)", border: "1px solid rgba(255,255,255,0.1)", lineHeight: 1.55 }}>
+                    {index + 1}. {item}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+    </>
+  );
+}
+
+useGLTF.preload("/models/avatar_ergonomie.glb");
+
+
+
+
+
+
+
+
+
+

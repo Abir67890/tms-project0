@@ -1,0 +1,48 @@
+﻿"use client";
+
+import dynamic from "next/dynamic";
+
+const QualityErgonomicsSBM = dynamic(
+  () => import("../../src/modules/quality-ergonomics-sbm/QualityErgonomicsSBM"),
+  {
+    ssr: false,
+    loading: () => (
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#050b0a",
+          color: "#f5fff9",
+          fontFamily: "Inter, ui-sans-serif, system-ui, Segoe UI, Arial, sans-serif",
+        }}
+      >
+        <div style={{ textAlign: "center" }}>
+          <img
+            src="/brand/sbm-logo.png"
+            alt="SBM Tunisie"
+            style={{
+              width: 90,
+              height: 90,
+              objectFit: "contain",
+              background: "white",
+              borderRadius: 22,
+              padding: 10,
+              marginBottom: 18,
+            }}
+          />
+          <h1 style={{ margin: 0, fontSize: 32 }}>
+            Loading Quality Ergonomics Intelligence
+          </h1>
+          <p style={{ color: "rgba(245,255,249,.65)" }}>
+            SBM · Qualité Produit · Ergonomie intégrée
+          </p>
+        </div>
+      </main>
+    ),
+  }
+);
+
+export default function QualityErgonomicsSBMPage() {
+  return <QualityErgonomicsSBM />;
+}

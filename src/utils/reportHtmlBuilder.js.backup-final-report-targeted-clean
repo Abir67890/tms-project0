@@ -1,0 +1,654 @@
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function humanizeKey(value) {
+  return String(value ?? "")
+    .replaceAll("_", " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (letter) => letter.toUpperCase());
+}
+
+function formatValue(value) {
+  if (Array.isArray(value)) {
+    return value.length ? value.map((item) => formatValue(item)).join(", ") : "derived";
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .map(([key, inner]) => `${humanizeKey(key)}: ${formatValue(inner)}`)
+      .join(" | ");
+  }
+  return value === null || value === undefined || value === "" ? "derived" : String(value);
+}
+
+function normalizeFigureSrc(src) {
+  const value = String(src || "");
+  if (!value) {
+    return "";
+  }
+  if (value.startsWith("/") && typeof window !== "undefined") {
+    return `${window.location.origin}${value}`;
+  }
+  return value;
+}
+
+function renderMetricGrid(entries) {
+  const safeEntries = Array.isArray(entries) ? entries.filter(([, value]) => value !== undefined) : [];
+  return `
+    <div class="metric-grid">
+      ${safeEntries
+        .map(
+          ([label, value]) => `
+            <div class="metric-card">
+              <div class="metric-label">${escapeHtml(label)}</div>
+              <div class="metric-value">${escapeHtml(formatValue(value))}</div>
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderList(items) {
+  const safeItems = Array.isArray(items) ? items.filter(Boolean) : [];
+  if (!safeItems.length) {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+  return `<ul class="report-list">${safeItems.map((item) => `<li>${escapeHtml(formatValue(item))}</li>`).join("")}</ul>`;
+}
+
+function renderRecursiveValue(value, depth = 0) {
+  if (value === null || value === undefined || value === "") {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+  if (Array.isArray(value)) {
+    if (!value.length) {
+      return '<p class="empty">Aucune donnee disponible.</p>';
+    }
+    return `<ul class="nested-list depth-${depth}">${value
+      .map((item) => `<li>${typeof item === "object" ? renderRecursiveValue(item, depth + 1) : escapeHtml(formatValue(item))}</li>`)
+      .join("")}</ul>`;
+  }
+  if (typeof value === "object") {
+    return `
+      <div class="detail-grid depth-${depth}">
+        ${Object.entries(value)
+          .filter(([, inner]) => inner !== undefined && inner !== null && inner !== "" && !(Array.isArray(inner) && !inner.length))
+          .map(
+            ([key, inner]) => `
+              <div class="detail-card">
+                <div class="detail-label">${escapeHtml(humanizeKey(key))}</div>
+                <div class="detail-value">${renderRecursiveValue(inner, depth + 1)}</div>
+              </div>
+            `
+          )
+          .join("")}
+      </div>
+    `;
+  }
+  return `<div class="detail-text">${escapeHtml(formatValue(value))}</div>`;
+}
+
+function renderSimpleTable(headers, rows, caption = "") {
+  const safeRows = Array.isArray(rows) ? rows.filter(Boolean) : [];
+  if (!safeRows.length) {
+    return '<p class="empty">Aucune donnee disponible.</p>';
+  }
+
+  return `
+    <div class="table-wrap">
+      ${caption ? `<div class="table-caption">${escapeHtml(caption)}</div>` : ""}
+      <table>
+        <thead>
+          <tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr>
+        </thead>
+        <tbody>
+          ${safeRows
+            .map(
+              (row) => `
+                <tr>
+                  ${row.map((cell) => `<td>${escapeHtml(formatValue(cell))}</td>`).join("")}
+                </tr>
+              `
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderFigureGallery(mediaItems) {
+  const items = Array.isArray(mediaItems) ? mediaItems.filter(Boolean) : [];
+  if (!items.length) {
+    return '<p class="empty">Aucune figure disponible.</p>';
+  }
+
+  return `
+    <div class="figure-grid">
+      ${items
+        .map((item, index) => {
+          const src = normalizeFigureSrc(item?.src || item?.image_url || item?.image_path || "");
+          const caption = item?.caption || item?.annotation || item?.note || item?.title || `Figure ${index + 1}`;
+          return `
+            <figure class="figure-card">
+              ${src ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(item?.title || item?.label || caption)}" />` : ""}
+              <figcaption>
+                <div class="figure-id">${escapeHtml(item?.figure_id || `Figure ${index + 1}`)}</div>
+                <div class="figure-caption">${escapeHtml(caption)}</div>
+                <div class="figure-meta">${escapeHtml(item?.segment || "")}</div>
+                <div class="figure-source">${escapeHtml(item?.source_label || item?.sourceLabel || "")}</div>
+              </figcaption>
+            </figure>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function asArray(value) {
+  if (Array.isArray(value)) {
+    return value.filter(Boolean);
+  }
+  if (value === null || value === undefined || value === "") {
+    return [];
+  }
+  return [value];
+}
+
+function normalizeText(value) {
+  return String(value ?? "").replace(/\s+/g, " ").trim();
+}
+
+function ensureSentence(value) {
+  const text = normalizeText(value);
+  if (!text) {
+    return "";
+  }
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+function formatNumber(value, options = {}) {
+  if (value === null || value === undefined || value === "") {
+    return "derived";
+  }
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) {
+    return String(value);
+  }
+  return numeric.toLocaleString("fr-FR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    ...options,
+  });
+}
+
+function joinHumanList(items, { limit = 3, fallback = "à préciser" } = {}) {
+  const safeItems = asArray(items).map((item) => normalizeText(formatValue(item))).filter(Boolean);
+  if (!safeItems.length) {
+    return fallback;
+  }
+  const trimmed = safeItems.slice(0, limit);
+  if (trimmed.length === 1) {
+    return trimmed[0];
+  }
+  if (trimmed.length === 2) {
+    return `${trimmed[0]} et ${trimmed[1]}`;
+  }
+  return `${trimmed.slice(0, -1).join(", ")} et ${trimmed.at(-1)}`;
+}
+
+function renderParagraphs(paragraphs, className = "narrative-paragraphs") {
+  const safeParagraphs = asArray(paragraphs).map((item) => ensureSentence(item)).filter(Boolean);
+  if (!safeParagraphs.length) {
+    return "";
+  }
+  return `
+    <div class="${className}">
+      ${safeParagraphs.map((paragraph) => `<p class="report-paragraph">${escapeHtml(paragraph)}</p>`).join("")}
+    </div>
+  `;
+}
+
+function renderSubheading(title) {
+  const safeTitle = normalizeText(title);
+  if (!safeTitle) {
+    return "";
+  }
+  return `<h3 class="subheading">${escapeHtml(safeTitle)}</h3>`;
+}
+
+function buildNarrativeBridge(section, details, extraParagraphs = []) {
+  const observed = joinHumanList(section?.observed, { limit: 3, fallback: "" });
+  const calculated = joinHumanList(section?.calculated, { limit: 3, fallback: "" });
+  const interpreted = joinHumanList(section?.interpreted, { limit: 2, fallback: "" });
+  const methodological = ensureSentence(section?.methodological_justification);
+  const paragraphs = [
+    `${ensureSentence(section?.managerial_synthesis)} ${observed ? `Les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éments les plus directement observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és concernent ${observed}.` : ""}`.trim(),
+    `${ensureSentence(section?.expert_reading)} ${calculated ? `Les indicateurs calculÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és les plus saillants portent sur ${calculated}.` : ""}`.trim(),
+    `${ensureSentence(section?.operational_reading)} ${interpreted ? `Sur le plan interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étatif, ${interpreted.toLowerCase()}.` : ""} ${methodological}`.trim(),
+    ...extraParagraphs,
+  ].filter(Boolean);
+
+  if (!details || paragraphs.length >= 4) {
+    return paragraphs;
+  }
+
+  const detailKeys = Object.keys(details || {}).slice(0, 4).map((key) => humanizeKey(key).toLowerCase());
+  if (detailKeys.length) {
+    paragraphs.push(
+      `Cette section s'appuie Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€également sur des Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éments documentaires relatifs Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${joinHumanList(detailKeys, {
+        limit: 4,
+        fallback: "",
+      })}, afin de soutenir une lecture cohÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érente entre les observations, les scores et les implications opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érationnelles.`
+    );
+  }
+  return paragraphs;
+}
+
+function buildBiomechanicsParagraphs(topSegments, summary) {
+  if (!topSegments.length) {
+    return [
+      "L'analyse biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique n'a pas mis en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évidence de hiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érarchie segmentaire suffisamment robuste pour construire une interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étation dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étaillÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée. Une observation terrain complÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentaire est recommandÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée avant toute conclusion opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érationnelle.",
+    ];
+  }
+
+  const intro = `L'analyse biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique met en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évidence une sollicitation prioritaire au niveau de ${joinHumanList(
+    topSegments.map((item) => item?.label_fr || item?.segment),
+    { limit: 3 }
+  )}. Le risque global ${summary?.risk_band ? `est qualifiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de ${summary.risk_band}` : "demeure significatif"} et semble portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é par la combinaison d'une frÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence gestuelle soutenue, d'une posture contrainte et d'une rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écupÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ération insuffisamment visible sur la sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étudiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée.`;
+
+  const segmentParagraphs = topSegments.slice(0, 5).map((item) => {
+    const segment = item?.label_fr || item?.segment || "segment non précisé";
+    const riskSeverity = item?.estimated_risk?.severity || item?.severity || "à préciser";
+    const hypotheses = joinHumanList(item?.likely_biomechanical_causes || item?.hypothese_biomecanique, {
+      limit: 3,
+      fallback: "des contraintes encore à documenter",
+    });
+    const actions = joinHumanList(item?.recommended_corrective_actions || item?.recommended_actions, {
+      limit: 3,
+      fallback: "des ajustements techniques et organisationnels à préciser",
+    });
+    return `${segment} constitue une zone de vigilance ${String(riskSeverity).toLowerCase()}. Le score atteint ${formatNumber(
+      item?.score ?? item?.segment_score
+    )}/100, avec une frÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence estimÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(item?.repetition_frequency_per_min)} mouvements par minute, une exposition de ${formatNumber(
+      item?.exposure_duration_sec
+    )} secondes et une contribution de force Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évaluÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(item?.force_contribution)}. Ce profil d'exposition paraÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€®t compatible avec ${String(
+      item?.probable_tms_disorder || item?.probable_disorder || "une surcharge probable"
+    ).toLowerCase()}, notamment sous l'effet de ${hypotheses}. Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€Ãƒâ€ ’” ’Ãƒâ€ ’¢¢¬¬Ãƒâ€ ’¢€¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¬ court terme, ${actions.toLowerCase()} pourraient rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduire la charge biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique et amÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éliorer la soutenabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du poste.`;
+  });
+
+  const closing = `La convergence entre les segments dominants, la heatmap et les scores de mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthode renforce la crÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édibilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é ergonomique de cette hiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érarchisation. Elle ne vaut toutefois qu'au titre d'un dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épistage probable et doit Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre confrontÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée aux contraintes rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éelles de production, Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la variabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é produit et Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  l'entretien opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érateur.`;
+  return [intro, ...segmentParagraphs, closing];
+}
+
+function buildSectionParagraphs(sectionId, context) {
+  const { sections, summary, screening, gap, fatigue, psychosocial, roi, roadmap, reportBlueprint, sectionDataMap } = context;
+  const structuredSection = asArray(reportBlueprint?.sections).find((item) => item?.section_id === sectionId) || {};
+  const topSegments = Array.isArray(screening?.top_segments) ? screening.top_segments : [];
+
+  switch (sectionId) {
+    case "executive_summary":
+      return [
+        `L'analyse du poste met en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évidence un niveau de risque global ${summary?.risk_band ? `qualifiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de ${summary.risk_band}` : "Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éciser"}, principalement portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é par ${joinHumanList(
+          topSegments.map((item) => item?.label_fr || item?.segment),
+          { limit: 3 }
+        )}. Les rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ésultats convergent vers une exposition combinant rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€épÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€étitivitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€é, maintien postural et exigences de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€écision, dans un contexte oÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€¹ la rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€écupÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ération inter-cycle paraÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€®t limitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ée.`,
+        `La comparaison entre le travail prescrit et le travail rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¯Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¿Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€½ellement observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¯Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¿Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€½ suggÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¯Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¿Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€½re des Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¯Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¿Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€½carts significatifs de cadence, de posture et d'enveloppe de portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée. Ces Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts peuvent traduire une adaptation opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ératoire Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  des contraintes de flux, Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  des variations de produit ou Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  une implantation insuffisamment alignÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée avec le standard formel.`,
+        `D'un point de vue managÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érial et HSE, la prioritÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é consiste Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écuriser les segments les plus exposÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és, Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éviser les standards lorsque le rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel s'en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarte durablement et Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  structurer des actions de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  court, moyen et long terme. Les bÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€énÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éfices attendus concernent Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la fois la rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduction du risque estimÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, la stabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de la performance et la soutenabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du poste.`,
+      ];
+    case "context_and_objective":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Le prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ésent rapport s'inscrit dans une logique de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention ergonomique et non de diagnostic mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édical. Il vise Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  relier les constats vidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éo, les indicateurs biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écaniques, les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts au prescrit et les implications organisationnelles dans une mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªme lecture professionnelle.`,
+      ]);
+    case "operator_station_task":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Le poste Ãƒâ€ ’” ’étudiÃƒâ€ ’” ’é concerne ${sections?.operator_station_task?.operator || "un opÃƒâ€ ’” ’érateur non renseignÃƒâ€ ’” ’é"} sur ${sections?.operator_station_task?.station || "un poste Ãƒâ€ ’” ’  prÃƒâ€ ’” ’éciser"}, pour une tÃƒâ€ ’” ’che dÃƒâ€ ’” ’écrite comme ${String(
+          sections?.operator_station_task?.task_name || "non prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écisÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée"
+        ).toLowerCase()}. Cette caractÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érisation est essentielle pour interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éter les contraintes observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  l'aune du contexte de production rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel et des marges de manoeuvre disponibles.`,
+      ]);
+    case "prescribed_work":
+      return [
+        `Le travail prescrit constitue ici le rÃƒâ€ ’éfÃƒâ€ ’érentiel de comparaison. Il dÃƒâ€ ’écrit une tÃƒâ€ ’che de ${String(
+          sections?.prescribed_work?.task_name || "travail non prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écisÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é"
+        ).toLowerCase()}, avec un temps de cycle thÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éorique de ${formatNumber(
+          sections?.prescribed_work?.cycle_time_sec
+        )} secondes et une cadence cible de ${formatNumber(sections?.prescribed_work?.cadence_per_min)} actions par minute.`,
+        `Au-delÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  de la cadence, le standard encode implicitement une posture attendue, une enveloppe de portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée, un schÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éma d'effort et un niveau de qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é. La valeur ergonomique du prescrit tient donc moins Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  son existence formelle qu'Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  sa capacitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  reprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ésenter fidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨lement les contraintes rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éelles du poste.`,
+      ];
+    case "observed_work":
+      return [
+        `Le travail rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é sur la vidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éo rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨le une activitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é plus dynamique et plus contrainte que ne le suggÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨re le standard seul. Le risque observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é ${summary?.risk_band ? `s'inscrit dans une bande ${summary.risk_band}` : "reste Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  confirmer"}, avec une frÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence d'environ ${formatNumber(
+          summary?.frequency_per_min
+        )} mouvements par minute et une fatigue estimÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(summary?.fatigue_index)}/100.`,
+        `La sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée semble marquÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée par des ajustements gestuels, une stabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é posturale inÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égale et des micro-pauses difficilement perceptibles. Ces Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éments orientent l'analyse vers une logique de rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égulation opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ératoire, dans laquelle l'opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érateur adapte son geste pour absorber les contraintes de rythme, de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écision et d'implantation.`,
+      ];
+    case "prescribed_vs_real":
+      return [
+        `La comparaison entre le temps de cycle thÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éorique (${formatNumber(
+          gap?.expected?.cycle_time_sec
+        )} secondes) et le temps observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é (${formatNumber(gap?.observed?.cycle_time_sec)} secondes) fait apparaÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€®tre un delta de ${formatNumber(
+          gap?.delta?.cycle_time_sec
+        )} secondes. Cet Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écart suggÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨re soit une simplification rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éelle de la sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence, soit un standard qui ne traduit plus fidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨lement la cadence effectivement absorbÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée sur le terrain.`,
+        `Les diffÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érences de posture, de portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée et de pattern d'effort renforcent cette lecture. Lorsque le prescrit et le rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel divergent durablement, l'opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érateur tend Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  compenser par le tronc, les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épaules ou les poignets, ce qui majore la charge biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique et rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduit la marge de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écision.`,
+        `Sur le plan organisationnel, un tel Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écart appelle une rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évision conjointe du standard opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ératoire, de l'implantation poste et des rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨gles de cadence. L'objectif n'est pas seulement de corriger un document, mais de rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éaligner le prescrit, la qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é attendue et la rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éalitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é productive.`,
+      ];
+    case "biomechanics":
+      return buildBiomechanicsParagraphs(topSegments, summary);
+    case "scores_methods":
+      return [
+        `Les scores multi-mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthodes renforcent la lecture ergonomique lorsqu'ils convergent. Dans le cas prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ésent, les valeurs RULA (${formatNumber(
+          summary?.rula_score
+        )}), REBA (${formatNumber(summary?.reba_score)}), OCRA (${formatNumber(summary?.ocra_score)}), OWAS (${formatNumber(
+          summary?.owas_score
+        )}) et NIOSH (${formatNumber(summary?.niosh_score)}) dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écrivent des angles complÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentaires de la mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªme exposition.`,
+        `Leur intÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªt n'est pas de produire un verdict isolÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, mais de documenter la cohÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érence entre posture, rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étitivitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, effort, manutention Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éventuelle et dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive de fatigue. Le score global et l'indice de confiance doivent donc Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre lus comme des organisateurs de dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écision, non comme des certitudes indÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épendantes du contexte.`,
+      ];
+    case "tms_probable_screening":
+      return [
+        `Le dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épistage TMS probable par segment vise Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  identifier des zones prioritaires de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention et non Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  poser un diagnostic mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édical. Les segments dominants prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ésentent un profil compatible avec une surcharge biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique probable, sous l'effet combinÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de la frÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence gestuelle, de la dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éviation posturale et de la rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écupÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ération limitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée.`,
+        `Chaque hypoth¨se de trouble potentiel reste formulée avec prudence. Elle prend sens lorsqu'elle est reliée   la t¢che,   l'outil,   la cadence réelle, aux contraintes de précision et aux ajustements organisationnels mis en évidence dans les autres sections du rapport.`,
+      ];
+    case "gaps_compensations":
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], [
+        `Les compensations observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées ne constituent pas de simples Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts techniques. Elles traduisent souvent une stratÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égie d'adaptation Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  l'environnement rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel de production, Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la cadence effective ou Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  l'accessibilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é des zones de prise, ce qui explique leur intÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªt central pour l'analyse ergonomique.`,
+      ]);
+    case "fatigue_drift":
+      return [
+        `La dynamique temporelle suggÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨re une dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive de fatigue cotÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(
+          fatigue?.fatigue_drift_score
+        )}/100. Entre le dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ébut (${formatNumber(fatigue?.comparisons?.beginning_of_task)}), le milieu (${formatNumber(
+          fatigue?.comparisons?.middle_of_task
+        )}) et la fin de t¢che (${formatNumber(fatigue?.comparisons?.end_of_task)}), la trajectoire observée laisse penser   une augmentation progressive de la contrainte.`,
+        `Cette dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive paraÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€®t dominÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée par ${String(fatigue?.dominant_pattern || fatigue?.severity || "une dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égradation posturale progressive").toLowerCase()}, avec des indices de compensation du tronc, d'Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évation des Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épaules ou de majoration de la dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éviation des poignets. En pratique, elle plaide pour des micro-pauses plus prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écoces, une rotation mieux rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€églÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée et, si nÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écessaire, un redesign du poste.`,
+      ];
+    case "psychosocial_and_organizational":
+      return [
+        `Les facteurs organisationnels et psychosociaux ne remplacent pas la lecture biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique ; ils en modulent l'intensitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é et la soutenabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é. Avec un score combinÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de ${formatNumber(
+          psychosocial?.overlay_score
+        )}/100, cette couche met en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évidence l'effet potentiel de la pression de cadence, des interruptions, de l'incertitude ou de la fatigue perÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€§ue sur la stabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du geste.`,
+        `Les amplificateurs les plus plausibles concernent ${joinHumanList(psychosocial?.amplifiers, { limit: 3 })}. Lorsqu'ils s'ajoutent Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  un delta prescrit/rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éjÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  marquÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, ils peuvent accÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érer la dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive de fatigue, favoriser des stratÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égies de compensation et rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduire la qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égulation locale.`,
+      ];
+    case "media_and_figures":
+      return [
+        `Les figures, captures annotÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées et schÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émas corporels ont ici une fonction probatoire et pÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édagogique. Elles permettent de relier un segment, une posture ou un Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écart Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  un support visuel stable, comprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éhensible par l'atelier, le HSE, le management et la direction.`,
+        `Chaque figure a vocation Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  articuler une observation, un score, une zone corporelle et une recommandation. Cette logique visuelle renforce la lisibilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du rapport et facilite les arbitrages en rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éunion de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention, en revue poste ou en soutenance.`,
+      ];
+    case "analytic_charts_tables":
+      return [
+        `Les tableaux et graphiques constituent l'ossature analytique du rapport. Ils rendent visibles la hiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érarchie segmentaire, la chronologie des dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érives, les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts prescrit/rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel, la matrice sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éritÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€Ãƒâ€ ’” ’Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’¢€¬Ãƒâ€ ’” ’Ãƒâ€ ’¢¢¬¬Ãƒâ€ ’¢€ frÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équence et les prioritÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és d'action qui en dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écoulent.`,
+        `Leur objectif n'est pas uniquement descriptif. Ils servent Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  stabiliser la discussion entre experts, dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écideurs et terrain, en permettant une lecture rapide des zones critiques, des tendances temporelles et des marges de gain associÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées aux actions correctives.`,
+      ];
+    case "recommendations_hierarchized":
+      return [
+        `Les recommandations sont hiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érarchisÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées selon la convergence entre la criticitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é segmentaire, les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érationnels, la dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive de fatigue et la faisabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é terrain. Cette logique permet d'Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éviter les plans d'action gÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€énÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ériques, au profit de mesures directement reliÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées aux mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanismes d'exposition identifiÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és.`,
+        `Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€Ãƒâ€ ’” ’Ãƒâ€ ’¢¢¬¬Ãƒâ€ ’¢€¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¬ ce stade, les mesures les plus structurantes concernent ${joinHumanList(roadmap?.actions, { limit: 4 })}. Elles doivent Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre lues comme un portefeuille d'actions graduÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées, combinant corrections immÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édiates, ajustements organisationnels et redesign plus stratÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égique du poste.`,
+      ];
+    case "action_plan":
+      return [
+        `Le plan d'action prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention doit articuler quick wins, ajustements progressifs et dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écisions structurantes. Il ne s'agit pas seulement d'Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€énumÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érer des recommandations, mais d'organiser leur sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€équencement, leurs responsables, leurs dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épendances et les indicateurs de suivi associÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és.`,
+        `La logique proposÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée privilÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égie des gains rapides sur la hauteur de poste, l'enveloppe de portÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée, les appuis et les micro-pauses, tout en prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éparant les arbitrages plus lourds sur le standard opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ératoire, l'implantation et l'outillage.`,
+      ];
+    case "benefits_adjustments":
+      return [
+        `Les bÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€énÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éfices attendus portent Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la fois sur la santÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é au travail, la qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du geste et la robustesse opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érationnelle. Une baisse du risque estimÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é sur les segments prioritaires devrait s'accompagner d'une meilleure stabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é posturale, d'une rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écupÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ération plus lisible et d'une rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduction des gestes parasites.`,
+        `Ces ajustements restent nÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éanmoins dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épendants de leur appropriation par le terrain et de la cohÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érence entre cadence cible, qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é attendue et capacitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éelle du poste. L'amÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élioration doit donc Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre suivie dans le temps, idÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éalement dans une logique avant/aprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨s.`,
+      ];
+    case "roi_finance":
+      return [
+        `L'analyse Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€économique vise Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  objectiver le coÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€»t probable de l'inaction et Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  prioriser les investissements de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention. Avec un coÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€»t d'inaction estimÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(
+          roi?.cost_of_inaction
+        )} et un ROI prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention projetÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  ${formatNumber(roi?.prevention_roi)} %, le dossier permet de relier les enjeux ergonomiques aux arbitrages de gestion.`,
+        `Ce raisonnement financier doit rester prudent : il repose sur des hypothÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨ses explicites concernant les jours perdus, le coÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€»t salarial, la probabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é de risque et le niveau de sÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éritÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é. Il constitue un outil d'aide Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écision, non une promesse de gain garantie indÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€épendamment des conditions d'implÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentation.`,
+      ];
+    case "performance_indicators":
+      return [
+        `Les indicateurs de performance ont Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é construits pour articuler prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention, qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é et soutenabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é. Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€Ãƒâ€ ’” ’Ãƒâ€ ’¢¢¬¬Ãƒâ€ ’¢€¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¬ court terme, l'enjeu principal rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éside dans la rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éduction des gestes parasites, la stabilisation posturale et l'amÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élioration de la conformitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ératoire.`,
+        `Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€Ãƒâ€ ’” ’Ãƒâ€ ’¢¢¬¬Ãƒâ€ ’¢€¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¬ plus long terme, ces indicateurs doivent permettre de suivre la soutenabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du poste, la robustesse organisationnelle, le maintien de la qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é et la capacitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é du systÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨me de travail Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  absorber la variabilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é sans majorer l'exposition TMS.`,
+      ];
+    case "methodological_limits":
+      return [
+        `Comme tout rapport vidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éo-instrumentÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, ce document comporte des limites mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthodologiques. Il ne mesure ni la douleur, ni l'effort interne, ni l'ensemble des contraintes contextuelles invisibles Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  l'image ; il propose une lecture prudente Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  partir des donnÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées disponibles.`,
+        `Les conclusions doivent donc Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre consolidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ées par l'observation terrain, l'entretien opÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érateur, la revue du standard et, si nÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écessaire, des mesures complÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentaires. Cette prudence est constitutive de la qualitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é scientifique du rapport et non un affaiblissement de sa valeur.`,
+      ];
+    case "professional_conclusion":
+      return [
+        `En synthÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨se, le rapport met en Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évidence une exposition biomÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écanique prioritaire sur ${joinHumanList(
+          topSegments.map((item) => item?.label_fr || item?.segment),
+          { limit: 3 }
+        )}, dans un contexte marquÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é par des Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écarts notables entre prescrit et rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éel et par une dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érive de fatigue Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  surveiller.`,
+        `Les rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ésultats calculÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és et interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és soutiennent une dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émarche de prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention structurÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée, mais ils conservent une part d'incertitude mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthodologique explicitement documentÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée. Les dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€écisions finales doivent donc Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ªtre arbitrees avec le terrain, le HSE, la production et les contraintes rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éelles du poste.`,
+      ];
+    case "appendices":
+      return [
+        `Les annexes rassemblent les tableaux analytiques, les contrats d'export, les catalogues de figures et les Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€élÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éments techniques utiles Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  une reprise experte du dossier. Elles prolongent le rapport principal sans en perturber la lecture narrative.`,
+      ];
+    case "references_apa":
+      return [
+        `La bibliographie finale reprend les cadres mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthodologiques et les rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éfÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érences ergonomiques mobilisÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€és dans une logique compatible avec l'APA 7e Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édition. Elle assure la traÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€§abilitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é scientifique du document et facilite sa reprise acadÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émique ou professionnelle.`,
+      ];
+    default:
+      return buildNarrativeBridge(structuredSection, sectionDataMap[sectionId], []);
+  }
+}
+
+function renderBlueprintNarrative(section) {
+  if (!section) {
+    return "";
+  }
+  const blocks = [
+    ["SynthÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨se managÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ériale", section?.managerial_synthesis],
+    ["Lecture experte", section?.expert_reading],
+    ["Lecture terrain", section?.operational_reading],
+    ["Niveau de confiance", section?.confidence_level],
+    ["Justification mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éthodologique", section?.methodological_justification],
+  ].filter(([, value]) => normalizeText(value));
+
+  if (!blocks.length) {
+    return "";
+  }
+
+  return `
+    <div class="section-protocol">
+      ${blocks
+        .map(
+          ([label, value]) => `
+            <p class="protocol-paragraph">
+              <span class="protocol-label">${escapeHtml(label)}.</span>
+              ${escapeHtml(String(value))}
+            </p>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderDistinctionModel(section) {
+  if (!section) {
+    return "";
+  }
+  const blocks = [
+    ["ObservÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é", section?.observed],
+    ["CalculÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é", section?.calculated],
+    ["InterprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é", section?.interpreted],
+    ["HypothÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étique", section?.hypothetical],
+    ["Analyse complÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentaire", section?.needs_additional_analysis],
+  ].filter(([, values]) => Array.isArray(values) && values.length);
+
+  if (!blocks.length) {
+    return "";
+  }
+
+  return `
+    <div class="distinction-grid">
+      ${blocks
+        .map(
+          ([label, values]) => `
+            <div class="distinction-card">
+              <div class="distinction-label">${escapeHtml(label)}</div>
+              ${renderList(values)}
+            </div>
+          `
+        )
+        .join("")}
+    </div>
+  `;
+}
+
+function renderSectionFrame(section, content) {
+  return `
+    <section class="section">
+      <div class="section-header">
+        <div class="section-eyebrow">Section ${escapeHtml(section?.section_number || "")}</div>
+        <h2>${escapeHtml(section?.title || "")}</h2>
+      </div>
+      ${renderBlueprintNarrative(section)}
+      ${renderDistinctionModel(section)}
+      <div class="section-body">${content}</div>
+    </section>
+  `;
+}
+
+function buildSectionDataMap({ sections, bundle }) {
+  return {
+    cover_page: sections?.report_cover,
+    executive_summary: sections?.executive_summary,
+    context_and_objective: sections?.context_and_objective,
+    operator_station_task: sections?.operator_station_task,
+    prescribed_work: sections?.prescribed_work,
+    observed_work: sections?.observed_work,
+    prescribed_vs_real: sections?.prescribed_vs_real,
+    biomechanics: sections?.biomechanical_analysis,
+    scores_methods: sections?.scores_and_methods,
+    tms_probable_screening: {
+      segments: sections?.segment_diagnosis,
+      troubles_potentiels_compatibles: sections?.troubles_potentiels_compatibles,
+    },
+    gaps_compensations: sections?.gaps_compensations,
+    fatigue_drift: sections?.fatigue_drift,
+    psychosocial_and_organizational: sections?.psychosocial_and_organizational,
+    media_and_figures: {
+      figure_catalog: sections?.figure_catalog,
+      image_captures: sections?.image_captures,
+    },
+    analytic_charts_tables: sections?.analytic_charts_tables,
+    recommendations_hierarchized: sections?.recommendations_hierarchized,
+    action_plan: sections?.action_plan,
+    benefits_adjustments: sections?.benefits_adjustments,
+    roi_finance: sections?.roi_finance || sections?.roi,
+    performance_indicators: sections?.performance_indicators,
+    methodological_limits: sections?.methodological_limits,
+    professional_conclusion: sections?.professional_conclusion,
+    appendices: sections?.appendices,
+    references_apa: sections?.apa_references || bundle?.literature_references || [],
+  };
+}
+
+function renderSectionContent(sectionId, context) {
+  const { sections, summary, screening, gap, fatigue, psychosocial, roi, roadmap, figures, reportBlueprint, sectionDataMap } = context;
+  const topSegments = Array.isArray(screening?.top_segments) ? screening.top_segments : [];
+  const narrative = renderParagraphs(buildSectionParagraphs(sectionId, context));
+
+  switch (sectionId) {
+    case "cover_page":
+      return `
+        ${narrative}
+        ${renderMetricGrid([
+          ["Analyse", sections?.report_cover?.analysis_id],
+          ["Date", sections?.report_cover?.date],
+          ["OpÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érateur", sections?.report_cover?.operator],
+          ["Poste", sections?.report_cover?.station],
+          ["ScÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€énario", sections?.report_cover?.scenario],
+          ["DurÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée vidÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éo", sections?.report_cover?.duration_sec],
+          ["Version logicielle", sections?.report_cover?.software_version],
+          ["ConfidentialitÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é", sections?.report_cover?.confidentiality],
+        ])}
+        <div class="hero-note">Rapport d’aide à la prévention ergonomique. Les constats, calculs et interprétations qui suivent ne constituent pas un diagnostic médical définitif. Ils visent à soutenir une décision de prévention, de redesign du poste et de pilotage HSE.
+          </div>
+        </section>
+
+        <section class="section toc-section">
+          <div class="section-header">
+            <div class="section-eyebrow">Sommaire et repères documentaires</div>
+            <h2>Table des matières</h2>
+          </div>
+          <div class="policy-banner">
+            Ce rapport suit une logique APA-compatible et applique une politique stricte: aucune fiche synthÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€¨se, aucun fallback report, aucune interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étation mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édicale dÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éfinitive.
+          </div>
+          <div class="toc-layout">
+            <div>
+              ${renderSubheading("Sommaire automatique")}
+              <div class="toc-list">
+                ${structuredSections
+                  .map(
+                    (item) => `
+                      <div class="toc-item">
+                        <strong>${escapeHtml(item?.section_number || "")}. ${escapeHtml(item?.title || "")}</strong><br />
+                        <span>${escapeHtml(item?.managerial_synthesis || "")}</span>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+            <div>
+              ${renderSubheading("Liste des figures")}
+              <div class="inventory-list">
+                ${figureCatalog
+                  .slice(0, 12)
+                  .map(
+                    (item, index) => `
+                      <div class="inventory-item">
+                        <strong>${escapeHtml(item?.figure_id || `Figure ${index + 1}`)}</strong><br />
+                        <span>${escapeHtml(item?.title || item?.caption || item?.annotation || `Figure ${index + 1}`)}</span>
+                      </div>
+                    `
+                  )
+                  .join("") || "<div class=\"inventory-item\">Aucune figure n'est actuellement disponible.</div>"}
+              </div>
+              ${renderSubheading("Liste des tableaux")}
+              <div class="inventory-list">
+                ${tableCatalog
+                  .slice(0, 12)
+                  .map(
+                    (item, index) => `
+                      <div class="inventory-item">
+                        <strong>${escapeHtml(item?.table_id || `Tableau ${index + 1}`)}</strong><br />
+                        <span>${escapeHtml(item?.title || item?.table || `Tableau analytique ${index + 1}`)}</span>
+                      </div>
+                    `
+                  )
+                  .join("")}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        ${structuredSections
+          .map((section) =>
+            renderSectionFrame(section, renderSectionContent(section?.section_id, context))
+          )
+          .join("")}
+
+        <section class="footer-note">
+          Toute conclusion distingue explicitement ce qui est observÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, calculÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, interprÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€é, hypothÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€étique et ce qui requiert une analyse complÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€émentaire.
+          Le rapport demeure un outil d'aide Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€  la prÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évention ergonomique et ne remplace pas une Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€évaluation mÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€édicale.
+          ${apaReferences.length ? `Bibliographie intÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€égrÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€ée : ${escapeHtml(String(apaReferences.length))} rÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€éfÃƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢€ ¢¢¬¢¢Ãƒâ€ ’” ’¢¢¬ Ãƒâ€ ’¢¢€Ãƒâ€ ’” ’ ¢€Ã¢â‚¬Å¾¢Ãƒâ€ ’¢¢€¬¦Ãƒâ€ ’” ’¢¢¬Ãƒâ€ ’¢€érences APA.` : ""}
+        </section>
+      </div>
+    </body>
+  </html>`;
+}
+
+
+
+

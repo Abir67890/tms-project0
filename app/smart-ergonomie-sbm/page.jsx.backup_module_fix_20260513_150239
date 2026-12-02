@@ -1,0 +1,10 @@
+﻿import dynamic from "next/dynamic";
+
+const SmartErgonomieSBM = dynamic(
+  () => import("../../src/modules/smart-ergonomie-sbm/SmartErgonomieSBM"),
+  { ssr: false }
+);
+
+export default function SmartErgonomieSBMPage() {
+  return <SmartErgonomieSBM />;
+}

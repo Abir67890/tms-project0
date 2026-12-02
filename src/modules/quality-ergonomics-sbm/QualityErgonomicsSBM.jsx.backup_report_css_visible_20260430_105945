@@ -1,0 +1,2665 @@
+﻿"use client";
+
+import React, { useMemo, useState } from "react";
+
+const SBM_LOGO = "/brand/sbm-logo.png";
+
+const C = {
+  bg: "#050B0A",
+  bg2: "#071611",
+  card: "rgba(14, 33, 27, .92)",
+  card2: "rgba(18, 43, 35, .84)",
+  ink: "#F5FFF9",
+  muted: "rgba(245,255,249,.70)",
+  soft: "rgba(245,255,249,.48)",
+  line: "rgba(215,255,54,.24)",
+  line2: "rgba(99,255,210,.24)",
+  lime: "#D7FF36",
+  mint: "#63FFD2",
+  cyan: "#74DCFF",
+  red: "#FF4F68",
+  orange: "#FF9B5C",
+  amber: "#FFD166",
+  green: "#59FFA0",
+  violet: "#B99CFF",
+};
+
+const DEFECTS = [
+  {
+    id: "dimension",
+    name: "Dimension incorrecte",
+    family: "Coupe",
+    station: "Coupe textile",
+    freq: 28,
+    sev: 92,
+    probability: 88,
+    detectability: 62,
+    body: "Dos · Épaules · Cou",
+    cause: "Flexion du tronc, fatigue visuelle, repérage instable et ajustements répétés.",
+    action: "Table réglable, gabarit dimensionnel, double contrôle visuel.",
+    method: "SIPOC + 5M + PDCA",
+    owner: "Qualité + Méthodes",
+    due: "J+7",
+    evidence: "Mesure dimensionnelle + photo poste",
+  },
+  {
+    id: "couture",
+    name: "Couture irrégulière",
+    family: "Assemblage",
+    station: "Assemblage",
+    freq: 22,
+    sev: 86,
+    probability: 82,
+    detectability: 58,
+    body: "Poignet · Doigts · Cou",
+    cause: "Déviation du poignet, cadence élevée, tension fil et manque de micro-pauses.",
+    action: "Support avant-bras, réglage machine, rotation courte des tâches.",
+    method: "DMAIC",
+    owner: "Production + Ergo",
+    due: "J+10",
+    evidence: "Vidéo geste + réglage machine",
+  },
+  {
+    id: "plis",
+    name: "Plis mal formés",
+    family: "Finition",
+    station: "Finition",
+    freq: 18,
+    sev: 78,
+    probability: 74,
+    detectability: 55,
+    body: "Main · Épaule · Cou",
+    cause: "Gestes fins répétitifs, fatigue attentionnelle, standard visuel insuffisant.",
+    action: "Standard photo, formation geste, auto-contrôle première pièce.",
+    method: "PDCA",
+    owner: "Finition + Qualité",
+    due: "J+14",
+    evidence: "Standard photo avant/après",
+  },
+  {
+    id: "tache",
+    name: "Tache / salissure",
+    family: "Repassage",
+    station: "Repassage",
+    freq: 13,
+    sev: 70,
+    probability: 65,
+    detectability: 50,
+    body: "Épaules · Dos",
+    cause: "Manipulation excessive, flux propre-sale mélangé, chariot encombré.",
+    action: "Flux propre-sale, chariot adapté, zone d’attente dédiée.",
+    method: "5S + 5M",
+    owner: "Repassage + HSE",
+    due: "J+12",
+    evidence: "Cartographie flux propre-sale",
+  },
+  {
+    id: "emballage",
+    name: "Mauvais emballage",
+    family: "Emballage",
+    station: "Emballage",
+    freq: 11,
+    sev: 66,
+    probability: 61,
+    detectability: 48,
+    body: "Dos · Genoux · Épaules",
+    cause: "Hauteur table non adaptée, manque d’espace, flexion et torsion.",
+    action: "Réorganisation poste, table à bonne hauteur, standard colisage.",
+    method: "Lean 5S",
+    owner: "Logistique + Méthodes",
+    due: "J+15",
+    evidence: "Photo table + distance de prise",
+  },
+  {
+    id: "retouche",
+    name: "Retouche répétée",
+    family: "Transversal",
+    station: "Tous postes",
+    freq: 8,
+    sev: 95,
+    probability: 90,
+    detectability: 70,
+    body: "Fatigue globale",
+    cause: "Défaut amont, surcharge, pression cadence, absence QRQC rapide.",
+    action: "QRQC quotidien, preuve photo, analyse amont, standardisation.",
+    method: "QRQC + DMAIC",
+    owner: "Direction atelier",
+    due: "J+5",
+    evidence: "QRQC board + preuve retouche",
+  },
+];
+
+const CHECK_GROUPS = [
+  {
+    id: "quality",
+    title: "Qualité produit",
+    items: [
+      "Défaut qualifié selon famille standardisée",
+      "Fréquence mesurée sur une période définie",
+      "Poste source identifié",
+      "Décision retouche / rebut / acceptation tracée",
+      "Preuve qualité ajoutée au dossier",
+    ],
+  },
+  {
+    id: "gesture",
+    title: "Geste réel & ergonomie",
+    items: [
+      "Posture critique observée",
+      "Segment corporel exposé identifié",
+      "Écart prescrit/réel associé au défaut",
+      "Micro-pauses observées ou absentes",
+      "Charge de reprise estimée",
+    ],
+  },
+  {
+    id: "qrqc",
+    title: "QRQC terrain",
+    items: [
+      "Produit non conforme isolé",
+      "Cause 5M discutée au poste",
+      "Action immédiate assignée",
+      "Responsable et délai définis",
+      "Contrôle d’efficacité planifié",
+    ],
+  },
+];
+
+const TABS = [
+  ["executive", "Vue exécutive"],
+  ["analysis", "Analyse défauts"],
+  ["qrqc", "QRQC terrain"],
+  ["actions", "Plan d’actions"],
+  ["report", "Rapport"],
+];
+
+function riskColor(score) {
+  if (score >= 85) return C.red;
+  if (score >= 70) return C.orange;
+  if (score >= 50) return C.amber;
+  return C.green;
+}
+
+function riskLabel(score) {
+  if (score >= 85) return "CRITIQUE";
+  if (score >= 70) return "ÉLEVÉ";
+  if (score >= 50) return "MODÉRÉ";
+  return "MAÎTRISÉ";
+}
+
+function clamp(n, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(n) || 0));
+}
+
+function downloadFile(name, content, type) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function buildReport({ data, selected }) {
+  const today = new Date().toLocaleString("fr-FR");
+  const list = data.filtered || DEFECTS;
+
+  const rpnOf = (d) =>
+    Math.round((d.sev || 0) * (d.probability || 70) * (d.detectability || 55) / 10000);
+
+  const priorityOf = (d) => {
+    const r = rpnOf(d);
+    if (d.sev >= 90 || r >= 55) return "Priorité 1 · action immédiate";
+    if (d.sev >= 75 || r >= 40) return "Priorité 2 · action court terme";
+    return "Priorité 3 · surveillance renforcée";
+  };
+
+  const evidenceOf = (d) => {
+    if (d.freq >= 20 && d.sev >= 85) return "Élevé";
+    if (d.freq >= 12 && d.sev >= 70) return "Moyen";
+    return "À consolider";
+  };
+
+  const globalInterpretation =
+    data.globalRisk >= 85
+      ? "Niveau critique : la situation doit être traitée comme un signal fort de dérive qualité–ergonomie. Les défauts ne doivent pas être interprétés uniquement comme des erreurs techniques, mais comme des marqueurs possibles de surcharge gestuelle, d’instabilité du poste, de fatigue visuelle et de reprise excessive."
+      : data.globalRisk >= 70
+      ? "Niveau élevé : la situation exige un plan d’action structuré, une priorisation QRQC et un suivi court terme de l’efficacité réelle."
+      : data.globalRisk >= 50
+      ? "Niveau modéré : l’exposition reste pilotable, mais nécessite une surveillance régulière et des actions ciblées sur les défauts dominants."
+      : "Niveau maîtrisé : maintenir la surveillance, documenter les standards et consolider les preuves terrain.";
+
+  const riskNarrative = `
+    L’analyse croisée met en évidence une relation forte entre défauts qualité, exigences de précision,
+    gestes de reprise, posture et fatigue. Dans un contexte textile sur-mesure, la variabilité des dimensions,
+    le poids des tissus, la précision de coupe et l’assemblage peuvent amplifier les contraintes biomécaniques.
+  `;
+
+  const rows = list.map((d) => `
+    <tr>
+      <td><b>${d.name}</b><small>${d.family || ""}</small></td>
+      <td>${d.station}</td>
+      <td>${d.freq}%</td>
+      <td><b>${d.sev}/100</b></td>
+      <td><b>${rpnOf(d)}</b></td>
+      <td>${evidenceOf(d)}</td>
+      <td>${d.body}</td>
+      <td>${d.cause}</td>
+      <td>${d.action}</td>
+      <td>${d.owner || "À désigner"}<small>${d.due || "J+7"}</small></td>
+    </tr>
+  `).join("");
+
+  const paretoBars = list.map((d) => `
+    <div class="bar-row">
+      <span>${d.name}</span>
+      <div class="bar-track"><i style="width:${Math.max(8, Math.min(100, d.freq * 3.2))}%"></i></div>
+      <b>${d.freq}%</b>
+    </div>
+  `).join("");
+
+  const actionCards = list.slice(0, 6).map((d) => `
+    <div class="action-card">
+      <div class="action-top">
+        <b>${d.name}</b>
+        <span>${priorityOf(d)}</span>
+      </div>
+      <p>${d.action}</p>
+      <small>${d.owner || "À désigner"} · ${d.due || "J+7"} · ${d.evidence || "preuve terrain à joindre"}</small>
+    </div>
+  `).join("");
+
+  const matrixDots = list.map((d) => {
+    const left = Math.min(90, Math.max(8, d.freq * 3.1));
+    const top = Math.min(86, Math.max(8, 100 - d.sev));
+    return `<div class="dot" style="left:${left}%;top:${top}%"><span>${d.name}</span></div>`;
+  }).join("");
+
+  const bodySegments = Array.from(
+    new Set(
+      list
+        .flatMap((d) => String(d.body || "").split("·"))
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  );
+
+  const segmentTags = bodySegments.map((s) => `<span>${s}</span>`).join("");
+
+  const prescritReelRows = [
+    ["Posture", "Posture neutre / gestes maîtrisés", "Flexion, élévation épaules, déviation poignet selon défaut actif", "Risque TMS + baisse qualité"],
+    ["Cadence", "Cycle régulier avec récupération", "Retouches et reprises augmentent la cadence réelle", "Fatigue et variabilité produit"],
+    ["Contrôle", "Contrôle dimensionnel standardisé", "Contrôle parfois tardif ou dépendant de l’opérateur", "Détection tardive des NC"],
+    ["Flux", "Flux propre, poste dégagé", "Encombrement, manipulation textile, déplacement inutile", "Torsion, salissure, perte temps"],
+    ["Preuve", "Traçabilité claire", "Preuves terrain parfois absentes ou non liées au geste", "Action corrective moins fiable"]
+  ].map(([a, b, c, d]) => `<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`).join("");
+
+  const standards = [
+    ["ISO 11228", "Manutention manuelle, fréquence, effort et organisation du travail."],
+    ["ISO 11226", "Postures statiques, angles articulaires et maintien prolongé."],
+    ["RULA / REBA", "Lecture rapide des contraintes membres supérieurs, tronc, cou et membres inférieurs."],
+    ["OCRA", "Répétitivité, récupération, force, posture et facteurs complémentaires."],
+    ["QRQC", "Réaction rapide terrain, cause racine, action immédiate et vérification."],
+    ["PDCA / DMAIC", "Amélioration continue, mesure, analyse, amélioration et contrôle."],
+    ["5S", "Organisation du poste, séparation des flux, réduction encombrement et manutentions inutiles."],
+    ["Karasek / RPS", "Contexte psychosocial, exigences, autonomie, soutien social et pression temporelle."]
+  ].map(([a, b]) => `<tr><td><b>${a}</b></td><td>${b}</td></tr>`).join("");
+
+  const auditRows = [
+    ["Observation vidéo", "Angle tronc, cou, poignet, épaule", "Séquence par défaut qualité", "Vidéo annotée"],
+    ["Contrôle poste", "Hauteur table, portée, éclairage, encombrement", "Hebdomadaire", "Photo avant/après"],
+    ["Qualité produit", "Fréquence défaut, retouche, rebut", "Journalier", "QRQC board"],
+    ["Santé / TMS", "Inconfort segmentaire, fatigue, douleur déclarée", "Mensuel", "Questionnaire court"],
+    ["Performance", "Temps de reprise, temps perdu, ROI", "Mensuel", "Dashboard ErgoAI"]
+  ].map(([a,b,c,d]) => `<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`).join("");
+
+  const followRows = [
+    ["Retouches / jour", "Diminution attendue", "Qualité"],
+    ["Défauts critiques", "Priorité 1", "QRQC"],
+    ["Temps de reprise", "Gain productivité", "Production"],
+    ["Inconfort segmentaire", "Prévention TMS", "HSE / Ergo"],
+    ["RULA / REBA estimés", "Charge posturale", "Ergonomie"],
+    ["ROI prévention", "Décision investissement", "Direction"]
+  ].map(([a,b,c]) => `<tr><td><b>${a}</b></td><td>${b}</td><td>${c}</td></tr>`).join("");
+
+  const costRows = list.slice(0, 5).map((d) => {
+    const cost = Math.round(d.freq * d.sev * 1.8);
+    const gain = Math.round(cost * 0.3);
+    return `<tr><td><b>${d.name}</b></td><td>${cost} u</td><td>${gain} u</td><td>${d.action}</td></tr>`;
+  }).join("");
+
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"/>
+<title>SBM · Rapport Qualité-Ergonomie Avancé</title>
+<style>
+@page {
+  size: A4;
+  margin: 8mm;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+:root {
+  --ink: #141914;
+  --muted: #66736b;
+  --soft: #8a978e;
+  --paper: #fffdf7;
+  --paper-2: #f7f3e8;
+  --line: #ded6c3;
+  --night: #07110f;
+  --night-2: #111a24;
+  --champagne: #d9bd73;
+  --champagne-2: #f0dfb2;
+  --cyan: #65c7df;
+  --danger: #d94b5d;
+  --danger-soft: #fff1f3;
+  --green: #4f9f75;
+  --amber: #c98831;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: #e7e2d6;
+  color: var(--ink);
+  font-family: "Aptos", "Segoe UI", Arial, Helvetica, sans-serif;
+  line-height: 1.42;
+}
+
+.page {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  padding: 11mm;
+  position: relative;
+  page-break-after: always;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(217,189,115,.10), transparent 28%),
+    linear-gradient(180deg, #fffdf7 0%, #fbf8ee 100%);
+}
+
+.page:last-child {
+  page-break-after: auto;
+}
+
+.page::before {
+  content: "";
+  position: absolute;
+  inset: 5mm;
+  border: 1px solid rgba(20,25,20,.10);
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.page::after {
+  content: "SBM · ErgoAI_TMS · Quality Ergonomics Intelligence";
+  position: absolute;
+  left: 11mm;
+  right: 11mm;
+  bottom: 5mm;
+  padding-top: 5px;
+  border-top: 1px solid rgba(20,25,20,.10);
+  color: var(--soft);
+  font-size: 8.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.cover {
+  min-height: 275mm;
+  border-radius: 30px;
+  padding: 32px;
+  color: #fffaf0;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(217,189,115,.34), transparent 36%),
+    radial-gradient(circle at 96% 10%, rgba(101,199,223,.18), transparent 34%),
+    linear-gradient(135deg, #050807 0%, #101a18 48%, #141a24 100%);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  position: relative;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.10);
+}
+
+.cover::before {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 24px;
+  pointer-events: none;
+}
+
+.cover::after {
+  content: "";
+  position: absolute;
+  right: -120px;
+  top: -130px;
+  width: 390px;
+  height: 390px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(217,189,115,.22), transparent 68%);
+  pointer-events: none;
+}
+
+.cover-head,
+.cover > div,
+.cover-bottom {
+  position: relative;
+  z-index: 1;
+}
+
+.cover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.logo {
+  width: 158px;
+  height: 84px;
+  object-fit: contain;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 10px;
+  box-shadow:
+    0 18px 45px rgba(0,0,0,.32),
+    0 0 0 1px rgba(217,189,115,.34);
+}
+
+.date-box {
+  text-align: right;
+  color: rgba(255,250,240,.70);
+  font-size: 10.5px;
+  line-height: 1.55;
+}
+
+.date-box b {
+  display: block;
+  color: #ffffff;
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+
+.eyebrow {
+  margin: 42px 0 12px;
+  color: var(--champagne-2);
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+}
+
+h1 {
+  max-width: 740px;
+  margin: 0;
+  font-size: 58px;
+  line-height: .89;
+  letter-spacing: -3.2px;
+  color: #ffffff;
+  font-weight: 900;
+}
+
+.sub {
+  max-width: 720px;
+  margin-top: 18px;
+  color: rgba(255,250,240,.78);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.cover-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 11px;
+  margin-top: 28px;
+}
+
+.cover-kpi {
+  border: 1px solid rgba(240,223,178,.28);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.12), rgba(255,255,255,.045));
+  border-radius: 20px;
+  padding: 14px;
+  min-height: 92px;
+}
+
+.cover-kpi span {
+  display: block;
+  color: rgba(255,250,240,.62);
+  font-size: 8.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.cover-kpi b {
+  display: block;
+  margin-top: 8px;
+  font-size: 27px;
+  color: var(--champagne-2);
+  letter-spacing: -.05em;
+}
+
+.cover-bottom {
+  display: grid;
+  grid-template-columns: 1.12fr .88fr;
+  gap: 18px;
+  align-items: stretch;
+}
+
+.cover-panel {
+  border: 1px solid rgba(255,255,255,.15);
+  background:
+    linear-gradient(145deg, rgba(255,255,255,.11), rgba(255,255,255,.045));
+  border-radius: 24px;
+  padding: 17px;
+}
+
+.cover-panel h3 {
+  margin: 0 0 10px;
+  color: #ffffff;
+  font-size: 17px;
+}
+
+.cover-panel p {
+  margin: 6px 0;
+  color: rgba(255,250,240,.78);
+  font-size: 12px;
+}
+
+.status {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: rgba(217,75,93,.16);
+  color: #ffc0c8;
+  border: 1px solid rgba(217,75,93,.40);
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+h2 {
+  margin: 0 0 14px;
+  color: var(--night);
+  font-size: 24px;
+  letter-spacing: -.45px;
+  padding-bottom: 8px;
+  border-bottom: 3px solid var(--champagne);
+}
+
+h3 {
+  margin: 0 0 8px;
+  color: var(--night);
+  font-size: 16.5px;
+}
+
+.section {
+  page-break-inside: avoid;
+  margin-bottom: 18px;
+  position: relative;
+  z-index: 1;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.box,
+.callout,
+.step,
+.action-card,
+.mini-kpi,
+.reco,
+.schema {
+  box-shadow: 0 8px 22px rgba(20,25,20,.06);
+}
+
+.box {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 14px;
+  background:
+    linear-gradient(180deg, #ffffff 0%, var(--paper-2) 100%);
+}
+
+.diagnostic {
+  border-left: 6px solid var(--danger);
+  background:
+    linear-gradient(180deg, #fff8f8 0%, var(--danger-soft) 100%);
+}
+
+.box p {
+  margin: 6px 0;
+  font-size: 11.5px;
+}
+
+.mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.mini-kpi {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+  background: #ffffff;
+}
+
+.mini-kpi span {
+  display: block;
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.mini-kpi b {
+  display: block;
+  margin-top: 5px;
+  color: var(--night);
+  font-size: 20px;
+  letter-spacing: -.04em;
+}
+
+.callout {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  padding: 14px;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(217,189,115,.10), transparent 30%),
+    linear-gradient(135deg, #ffffff, #f8f4ea);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.tags span {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 9px;
+  font-size: 9.5px;
+  background: #ffffff;
+  color: var(--night);
+  font-weight: 800;
+}
+
+.schema {
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at 10% 0%, rgba(217,189,115,.14), transparent 34%),
+    linear-gradient(180deg, #ffffff 0%, #f9f6ed 100%);
+  padding: 14px;
+  overflow: hidden;
+  position: relative;
+}
+
+.schema::before {
+  content: "";
+  position: absolute;
+  inset: 8px;
+  border: 1px solid rgba(20,25,20,.055);
+  border-radius: 18px;
+  pointer-events: none;
+}
+
+.schema h3 {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 10px;
+}
+
+.schema svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.legend span {
+  border-radius: 999px;
+  padding: 5px 8px;
+  font-size: 8.8px;
+  font-weight: 850;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  color: var(--night);
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 128px 1fr 42px;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+  font-size: 10.5px;
+}
+
+.bar-row span {
+  font-weight: 750;
+}
+
+.bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e6e0d2;
+  overflow: hidden;
+}
+
+.bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--danger), var(--champagne));
+}
+
+.matrix {
+  height: 205px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background:
+    linear-gradient(135deg, rgba(79,159,117,.13), rgba(217,189,115,.24), rgba(217,75,93,.22));
+  position: relative;
+  overflow: hidden;
+}
+
+.matrix::before,
+.matrix::after {
+  content: "";
+  position: absolute;
+  background: rgba(255,255,255,.68);
+}
+
+.matrix::before {
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 100%;
+}
+
+.matrix::after {
+  top: 50%;
+  left: 0;
+  height: 1px;
+  width: 100%;
+}
+
+.dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 2px solid #ffffff;
+  box-shadow: 0 8px 18px rgba(0,0,0,.20);
+}
+
+.dot span {
+  position: absolute;
+  left: 16px;
+  top: -5px;
+  white-space: nowrap;
+  font-size: 8.5px;
+  font-weight: 800;
+}
+
+.actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.action-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  background:
+    linear-gradient(180deg, #ffffff, #f9f6ed);
+  min-height: 100px;
+}
+
+.action-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.action-top b {
+  font-size: 11.5px;
+  color: var(--night);
+}
+
+.action-top span {
+  max-width: 112px;
+  text-align: right;
+  font-size: 8.2px;
+  font-weight: 900;
+  color: var(--danger);
+}
+
+.action-card p {
+  margin: 8px 0;
+  font-size: 10.6px;
+}
+
+.action-card small {
+  color: var(--muted);
+  font-size: 9.2px;
+}
+
+.roadmap {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 11px;
+}
+
+.step {
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(180deg, #ffffff, #f8f4ea);
+  border-radius: 16px;
+  padding: 12px;
+}
+
+.step b {
+  display: block;
+  color: var(--night);
+  margin-bottom: 6px;
+}
+
+.step p {
+  margin: 0;
+  font-size: 10.8px;
+  color: #3f4c46;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.45px;
+  table-layout: fixed;
+}
+
+th {
+  background: var(--night);
+  color: #fffaf0;
+  text-align: left;
+  padding: 6px;
+  font-weight: 900;
+}
+
+td {
+  border: 1px solid var(--line);
+  padding: 6px;
+  vertical-align: top;
+  word-break: break-word;
+}
+
+td small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+tr:nth-child(even) td {
+  background: #f8f4ea;
+}
+
+.reco {
+  border-radius: 18px;
+  padding: 15px;
+  background:
+    linear-gradient(180deg, #ffffff, #f8f4ea);
+  border: 1px solid var(--line);
+}
+
+.reco li {
+  margin: 8px 0;
+  font-size: 11.5px;
+}
+
+.footer {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 9.5px;
+  display: flex;
+  justify-content: space-between;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+  }
+
+  .page {
+    margin: 0;
+    width: auto;
+    min-height: auto;
+  }
+
+  .cover {
+    border-radius: 0;
+  }
+
+  a[href]::after {
+    content: "";
+  }
+}
+</style>
+</head>
+<body>
+
+<div class="page">
+  <section class="cover">
+    <div>
+      <div class="cover-head">
+        <img class="logo" src="${SBM_LOGO}" />
+        <div class="date-box">
+          <b>SBM · Rapport Qualité-Ergonomie</b><br/>
+          Généré le ${today}<br/>
+          ErgoAI_TMS · Executive report
+        </div>
+      </div>
+
+      <p class="eyebrow">SBM · Qualité Produit · Ergonomie intégrée</p>
+      <h1>Quality Ergonomics Intelligence</h1>
+      <p class="sub">
+        Rapport décisionnel avancé reliant défauts qualité, gestes réels, contraintes TMS,
+        QRQC, causes racines, preuves terrain, criticité, audit et retour sur prévention.
+      </p>
+
+      <div class="cover-grid">
+        <div class="cover-kpi"><span>Risque global</span><b>${data.globalRisk}/100</b></div>
+        <div class="cover-kpi"><span>Conformité preuves</span><b>${data.compliance}%</b></div>
+        <div class="cover-kpi"><span>Gravité pondérée</span><b>${data.weighted}/100</b></div>
+        <div class="cover-kpi"><span>ROI estimé</span><b>${data.roi} u</b></div>
+      </div>
+    </div>
+
+    <div class="cover-bottom">
+      <div class="cover-panel">
+        <h3>Diagnostic prioritaire</h3>
+        <p><b>${selected.name}</b> · ${selected.station}</p>
+        <p>${selected.cause}</p>
+        <span class="status">${riskLabel(selected.sev)} · ${selected.sev}/100 · preuve ${evidenceOf(selected)}</span>
+      </div>
+      <div class="cover-panel">
+        <h3>Action immédiate</h3>
+        <p>${selected.action}</p>
+        <p><b>${selected.owner || "À désigner"}</b> · ${selected.due || "J+7"}</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>1. Synthèse exécutive enrichie</h2>
+    <div class="grid-2">
+      <div class="box diagnostic">
+        <h3>Diagnostic actif</h3>
+        <p><b>${selected.name}</b> · ${selected.station} · <b>${riskLabel(selected.sev)}</b></p>
+        <p><b>Fréquence :</b> ${selected.freq}% · <b>Gravité :</b> ${selected.sev}/100 · <b>RPN :</b> ${rpnOf(selected)}</p>
+        <p><b>Niveau de preuve :</b> ${evidenceOf(selected)}</p>
+        <p><b>Segment exposé :</b> ${selected.body}</p>
+        <p><b>Cause ergonomique :</b> ${selected.cause}</p>
+        <p><b>Action corrective :</b> ${selected.action}</p>
+      </div>
+
+      <div class="box">
+        <h3>Interprétation critique</h3>
+        <p>${globalInterpretation}</p>
+        <p>${riskNarrative}</p>
+        <div class="mini-kpis">
+          <div class="mini-kpi"><span>Fréq.</span><b>${selected.freq}%</b></div>
+          <div class="mini-kpi"><span>Sév.</span><b>${selected.sev}</b></div>
+          <div class="mini-kpi"><span>Prob.</span><b>${selected.probability || 70}</b></div>
+          <div class="mini-kpi"><span>Détect.</span><b>${selected.detectability || 55}</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>2. Méthodologie et niveau de preuve</h2>
+    <div class="grid-3">
+      <div class="step">
+        <b>Observé</b>
+        <p>Données issues des défauts, postes, segments corporels, fréquence et criticité renseignées dans le cockpit.</p>
+      </div>
+      <div class="step">
+        <b>Calculé</b>
+        <p>Score global, gravité pondérée, RPN simplifié, Pareto, criticité et ROI prévention.</p>
+      </div>
+      <div class="step">
+        <b>Interprété</b>
+        <p>Lien qualité–ergonomie–TMS, hypothèses prescrit/réel, actions et priorisation QRQC.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>3. Schémas opérationnels intégrés</h2>
+    <div class="grid-2">
+      <div class="schema">
+        <h3>SIPOC premium · chaîne qualité–ergonomie</h3>
+        <svg viewBox="0 0 760 265">
+          <defs>
+            <linearGradient id="sipocPremium" x1="0" x2="1">
+              <stop offset="0%" stop-color="#10271f"/>
+              <stop offset="100%" stop-color="#2f5d4f"/>
+            </linearGradient>
+            <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#10271f" flood-opacity=".16"/>
+            </filter>
+            <marker id="arrowSipocPro" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto">
+              <path d="M0,0 L0,8 L11,4 z" fill="#10271f"/>
+            </marker>
+          </defs>
+
+          <rect x="18" y="18" width="724" height="210" rx="24" fill="#fbfdf9" stroke="#d9e4dd"/>
+          <path d="M70 136 C180 56, 265 205, 380 136 S585 64, 690 136" fill="none" stroke="#e9d8a6" stroke-width="10" opacity=".34"/>
+          <path d="M70 136 C180 56, 265 205, 380 136 S585 64, 690 136" fill="none" stroke="#10271f" stroke-width="3" stroke-dasharray="10 8" marker-end="url(#arrowSipocPro)"/>
+
+          <g filter="url(#softShadow)">
+            <rect x="34" y="62" width="126" height="86" rx="20" fill="#ffffff" stroke="#d9e4dd"/>
+            <circle cx="70" cy="94" r="22" fill="#e9d8a6"/>
+            <text x="70" y="102" text-anchor="middle" font-size="22" font-weight="900" fill="#10271f">S</text>
+            <text x="103" y="88" font-size="12" font-weight="900" fill="#10271f">Suppliers</text>
+            <text x="54" y="126" font-size="9" fill="#68786f">Tissus · accessoires</text>
+
+            <rect x="182" y="135" width="126" height="86" rx="20" fill="#ffffff" stroke="#d9e4dd"/>
+            <circle cx="218" cy="167" r="22" fill="#d7ff36"/>
+            <text x="218" y="175" text-anchor="middle" font-size="22" font-weight="900" fill="#10271f">I</text>
+            <text x="251" y="161" font-size="12" font-weight="900" fill="#10271f">Inputs</text>
+            <text x="202" y="199" font-size="9" fill="#68786f">Bon · outils · opérateurs</text>
+
+            <rect x="330" y="62" width="126" height="86" rx="20" fill="#10271f" stroke="#10271f"/>
+            <circle cx="366" cy="94" r="22" fill="#e9d8a6"/>
+            <text x="366" y="102" text-anchor="middle" font-size="22" font-weight="900" fill="#10271f">P</text>
+            <text x="399" y="88" font-size="12" font-weight="900" fill="#ffffff">Process</text>
+            <text x="350" y="126" font-size="9" fill="#dce9df">Production · QRQC</text>
+
+            <rect x="478" y="135" width="126" height="86" rx="20" fill="#ffffff" stroke="#d9e4dd"/>
+            <circle cx="514" cy="167" r="22" fill="#5ac8fa"/>
+            <text x="514" y="175" text-anchor="middle" font-size="22" font-weight="900" fill="#10271f">O</text>
+            <text x="547" y="161" font-size="12" font-weight="900" fill="#10271f">Outputs</text>
+            <text x="498" y="199" font-size="9" fill="#68786f">Conformité · standards</text>
+
+            <rect x="626" y="62" width="104" height="86" rx="20" fill="#ffffff" stroke="#d9e4dd"/>
+            <circle cx="660" cy="94" r="22" fill="#ff9b5c"/>
+            <text x="660" y="102" text-anchor="middle" font-size="22" font-weight="900" fill="#10271f">C</text>
+            <text x="690" y="88" font-size="12" font-weight="900" fill="#10271f">Client</text>
+            <text x="646" y="126" font-size="9" fill="#68786f">Atelier · direction</text>
+          </g>
+
+          <rect x="210" y="24" width="340" height="26" rx="13" fill="#fff1f3" stroke="#ff4f68"/>
+          <text x="380" y="42" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f68">Boucle de correction : défaut → geste réel → action QRQC → standard</text>
+        </svg>
+        <div class="legend">
+          <span>Flux produit</span><span>Preuve terrain</span><span>QRQC</span><span>Standardisation</span>
+        </div>
+      </div>
+
+      <div class="schema">
+        <h3>Ishikawa 5M premium · défaut + TMS</h3>
+        <svg viewBox="0 0 760 265">
+          <defs>
+            <marker id="fishArrowPro" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto">
+              <path d="M0,0 L0,8 L11,4 z" fill="#ff4f68"/>
+            </marker>
+          </defs>
+
+          <rect x="18" y="18" width="724" height="210" rx="24" fill="#fbfdf9" stroke="#d9e4dd"/>
+          <line x1="70" y1="132" x2="600" y2="132" stroke="#ff4f68" stroke-width="5" marker-end="url(#fishArrowPro)"/>
+          <ellipse cx="665" cy="132" rx="58" ry="40" fill="#fff1f3" stroke="#ff4f68" stroke-width="2"/>
+          <text x="665" y="126" text-anchor="middle" font-size="12" font-weight="900" fill="#10271f">Défaut qualité</text>
+          <text x="665" y="144" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f68">+ risque TMS</text>
+
+          <g>
+            <line x1="145" y1="132" x2="205" y2="62" stroke="#10271f" stroke-width="3"/>
+            <rect x="192" y="35" width="132" height="48" rx="14" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="258" y="55" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">Main-d’œuvre</text>
+            <text x="258" y="71" text-anchor="middle" font-size="9" fill="#68786f">fatigue · cadence</text>
+
+            <line x1="245" y1="132" x2="305" y2="204" stroke="#10271f" stroke-width="3"/>
+            <rect x="292" y="184" width="132" height="48" rx="14" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="358" y="204" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">Méthode</text>
+            <text x="358" y="220" text-anchor="middle" font-size="9" fill="#68786f">standard · contrôle</text>
+
+            <line x1="345" y1="132" x2="405" y2="62" stroke="#10271f" stroke-width="3"/>
+            <rect x="392" y="35" width="132" height="48" rx="14" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="458" y="55" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">Machine</text>
+            <text x="458" y="71" text-anchor="middle" font-size="9" fill="#68786f">réglage · support</text>
+
+            <line x1="445" y1="132" x2="505" y2="204" stroke="#10271f" stroke-width="3"/>
+            <rect x="492" y="184" width="132" height="48" rx="14" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="558" y="204" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">Matière</text>
+            <text x="558" y="220" text-anchor="middle" font-size="9" fill="#68786f">poids · glisse · plis</text>
+
+            <line x1="535" y1="132" x2="570" y2="62" stroke="#10271f" stroke-width="3"/>
+            <rect x="535" y="35" width="112" height="48" rx="14" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="591" y="55" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">Milieu</text>
+            <text x="591" y="71" text-anchor="middle" font-size="9" fill="#68786f">lumière · espace</text>
+          </g>
+
+          <rect x="46" y="206" width="180" height="24" rx="12" fill="#fff1f3" stroke="#ff4f68"/>
+          <text x="136" y="222" text-anchor="middle" font-size="10" font-weight="900" fill="#ff4f68">Cause active : ${selected.name}</text>
+        </svg>
+        <div class="legend">
+          <span>5M</span><span>Cause racine</span><span>Défaut</span><span>Exposition TMS</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>4. Lecture ergonomique des segments exposés</h2>
+    <div class="grid-2">
+      <div class="callout">
+        <h3>Segments corporels concernés</h3>
+        <p>
+          Les zones corporelles suivantes ressortent des défauts qualité analysés.
+          Elles doivent être croisées avec l’observation vidéo, les écarts prescrit/réel,
+          la répétitivité, la force et les micro-pauses.
+        </p>
+        <div class="tags">${segmentTags}</div>
+      </div>
+      <div class="schema">
+        <h3>Body map premium · segments exposés et logique TMS</h3>
+        <svg viewBox="0 0 760 300">
+          <defs>
+            <radialGradient id="heatRed" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#ff4f68" stop-opacity=".95"/>
+              <stop offset="100%" stop-color="#ff4f68" stop-opacity=".05"/>
+            </radialGradient>
+          </defs>
+
+          <rect x="18" y="18" width="724" height="245" rx="24" fill="#fbfdf9" stroke="#d9e4dd"/>
+
+          <g transform="translate(220 36)">
+            <circle cx="80" cy="32" r="24" fill="#ffffff" stroke="#10271f" stroke-width="2"/>
+            <path d="M80 58 L80 145" stroke="#10271f" stroke-width="12" stroke-linecap="round"/>
+            <path d="M80 84 L22 130" stroke="#10271f" stroke-width="10" stroke-linecap="round"/>
+            <path d="M80 84 L140 130" stroke="#10271f" stroke-width="10" stroke-linecap="round"/>
+            <path d="M80 145 L42 230" stroke="#10271f" stroke-width="10" stroke-linecap="round"/>
+            <path d="M80 145 L118 230" stroke="#10271f" stroke-width="10" stroke-linecap="round"/>
+
+            <circle cx="80" cy="92" r="38" fill="url(#heatRed)"/>
+            <circle cx="22" cy="130" r="28" fill="url(#heatRed)"/>
+            <circle cx="140" cy="130" r="20" fill="url(#heatRed)" opacity=".70"/>
+            <circle cx="80" cy="32" r="18" fill="url(#heatRed)" opacity=".45"/>
+          </g>
+
+          <g>
+            <rect x="430" y="48" width="255" height="172" rx="20" fill="#ffffff" stroke="#d9e4dd"/>
+            <text x="558" y="74" text-anchor="middle" font-size="13" font-weight="900" fill="#10271f">Lecture segmentaire</text>
+            ${bodySegments.slice(0, 6).map((s, i) => {
+              const y = 98 + i * 22;
+              return `<g><circle cx="462" cy="${y}" r="7" fill="#ff4f68"/><text x="478" y="${y+4}" font-size="11" font-weight="800" fill="#10271f">${s}</text><rect x="610" y="${y-7}" width="${Math.max(34, 86 - i*8)}" height="10" rx="5" fill="#e9d8a6"/></g>`;
+            }).join("")}
+          </g>
+
+          <rect x="50" y="218" width="630" height="28" rx="14" fill="#fff1f3" stroke="#ff4f68"/>
+          <text x="365" y="237" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f68">Hypothèse : contraintes posturales + reprises qualité + fatigue → majoration du risque TMS</text>
+        </svg>
+        <div class="legend">
+          <span>Dos</span><span>Épaules</span><span>Cou</span><span>Poignet/Main</span><span>Fatigue globale</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>5. Visual twin textile · poste et contrainte</h2>
+    <div class="schema">
+      <svg viewBox="0 0 820 300">
+        <defs>
+          <linearGradient id="tableTop" x1="0" x2="1">
+            <stop offset="0%" stop-color="#ffffff"/>
+            <stop offset="100%" stop-color="#eef4ee"/>
+          </linearGradient>
+          <linearGradient id="fabric" x1="0" x2="1">
+            <stop offset="0%" stop-color="#dff6ff"/>
+            <stop offset="100%" stop-color="#b9e7f7"/>
+          </linearGradient>
+          <filter id="shadowTwin" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="10" stdDeviation="9" flood-color="#10271f" flood-opacity=".18"/>
+          </filter>
+        </defs>
+
+        <rect x="18" y="18" width="784" height="250" rx="26" fill="#fbfdf9" stroke="#d9e4dd"/>
+
+        <g filter="url(#shadowTwin)">
+          <path d="M70 210 L440 128 L720 200 L330 270 Z" fill="#e5ece5" stroke="#d9e4dd"/>
+          <path d="M140 112 L520 64 L700 116 L265 170 Z" fill="url(#tableTop)" stroke="#d9e4dd" stroke-width="2"/>
+          <path d="M178 126 C260 75, 352 145, 462 92 S610 95, 685 120" fill="none" stroke="url(#fabric)" stroke-width="12" stroke-linecap="round" opacity=".90"/>
+          <path d="M178 126 C260 75, 352 145, 462 92 S610 95, 685 120" fill="none" stroke="#5ac8fa" stroke-width="2" stroke-dasharray="7 5"/>
+        </g>
+
+        <g transform="translate(350 44)">
+          <circle cx="0" cy="0" r="20" fill="#ffffff" stroke="#10271f" stroke-width="2"/>
+          <path d="M0 22 L0 100" stroke="#ff4f68" stroke-width="9" stroke-linecap="round"/>
+          <path d="M0 50 L-68 104" stroke="#ff4f68" stroke-width="9" stroke-linecap="round"/>
+          <path d="M0 50 L74 98" stroke="#10271f" stroke-width="9" stroke-linecap="round"/>
+          <path d="M0 100 L-35 176" stroke="#10271f" stroke-width="9" stroke-linecap="round"/>
+          <path d="M0 100 L38 176" stroke="#10271f" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="-68" cy="104" r="12" fill="#ff4f68"/>
+          <circle cx="0" cy="70" r="30" fill="#ff4f68" opacity=".18"/>
+        </g>
+
+        <g>
+          <rect x="560" y="42" width="190" height="70" rx="16" fill="#fff1f3" stroke="#ff4f68"/>
+          <text x="655" y="66" text-anchor="middle" font-size="12" font-weight="900" fill="#ff4f68">Zone critique active</text>
+          <text x="655" y="85" text-anchor="middle" font-size="11" fill="#10271f">${selected.name}</text>
+          <text x="655" y="101" text-anchor="middle" font-size="9" fill="#68786f">${selected.station}</text>
+
+          <rect x="70" y="42" width="190" height="70" rx="16" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="165" y="66" text-anchor="middle" font-size="12" font-weight="900" fill="#10271f">Contraintes réelles</text>
+          <text x="165" y="85" text-anchor="middle" font-size="10" fill="#68786f">dimension · poids tissu · reprise</text>
+          <text x="165" y="101" text-anchor="middle" font-size="10" fill="#68786f">précision · fatigue visuelle</text>
+        </g>
+
+        <path d="M260 88 C300 40, 440 36, 560 76" fill="none" stroke="#ff4f68" stroke-width="2" stroke-dasharray="6 5"/>
+        <text x="410" y="36" text-anchor="middle" font-size="10" font-weight="900" fill="#ff4f68">interaction défaut qualité ↔ posture ↔ reprise</text>
+
+        <text x="92" y="248" font-size="11" fill="#68786f">Poste textile sur-mesure : table, tissu, opérateur, geste réel, contrôle qualité et correction rapide.</text>
+      </svg>
+      <div class="legend">
+        <span>Table textile</span><span>Tissu variable</span><span>Posture réelle</span><span>Zone critique</span><span>Action poste</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>6. Visual analytics</h2>
+    <div class="grid-2">
+      <div class="box">
+        <h3>Pareto défauts qualité</h3>
+        ${paretoBars}
+      </div>
+
+      <div class="box">
+        <h3>Matrice criticité · fréquence × gravité</h3>
+        <div class="matrix">${matrixDots}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>7. Analyse fine prescrit / réel</h2>
+    <table>
+      <thead>
+        <tr><th style="width:18%">Dimension</th><th>Prescrit attendu</th><th>Réel probable observé</th><th>Effet critique</th></tr>
+      </thead>
+      <tbody>${prescritReelRows}</tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>8. Plan d’actions priorisé</h2>
+    <div class="actions-grid">${actionCards}</div>
+  </section>
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>9. QRQC · workflow décisionnel terrain</h2>
+    <div class="schema">
+      <svg viewBox="0 0 820 300">
+        <defs>
+          <marker id="qrqcArrowPro" markerWidth="12" markerHeight="12" refX="10" refY="4" orient="auto">
+            <path d="M0,0 L0,8 L11,4 z" fill="#10271f"/>
+          </marker>
+        </defs>
+
+        <rect x="18" y="18" width="784" height="245" rx="26" fill="#fbfdf9" stroke="#d9e4dd"/>
+
+        <g>
+          <rect x="42" y="78" width="138" height="70" rx="18" fill="#fff1f3" stroke="#ff4f68"/>
+          <text x="111" y="105" text-anchor="middle" font-size="12" font-weight="900" fill="#ff4f68">1 · Détecter</text>
+          <text x="111" y="124" text-anchor="middle" font-size="10" fill="#10271f">défaut + preuve</text>
+
+          <rect x="222" y="78" width="138" height="70" rx="18" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="291" y="105" text-anchor="middle" font-size="12" font-weight="900" fill="#10271f">2 · Isoler</text>
+          <text x="291" y="124" text-anchor="middle" font-size="10" fill="#68786f">produit / lot</text>
+
+          <rect x="402" y="78" width="138" height="70" rx="18" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="471" y="105" text-anchor="middle" font-size="12" font-weight="900" fill="#10271f">3 · Analyser</text>
+          <text x="471" y="124" text-anchor="middle" font-size="10" fill="#68786f">5M + geste réel</text>
+
+          <rect x="582" y="78" width="138" height="70" rx="18" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="651" y="105" text-anchor="middle" font-size="12" font-weight="900" fill="#10271f">4 · Corriger</text>
+          <text x="651" y="124" text-anchor="middle" font-size="10" fill="#68786f">action immédiate</text>
+
+          <rect x="222" y="190" width="138" height="54" rx="16" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="291" y="212" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">5 · Vérifier</text>
+          <text x="291" y="229" text-anchor="middle" font-size="9" fill="#68786f">efficacité</text>
+
+          <rect x="402" y="190" width="138" height="54" rx="16" fill="#ffffff" stroke="#d9e4dd"/>
+          <text x="471" y="212" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">6 · Standardiser</text>
+          <text x="471" y="229" text-anchor="middle" font-size="9" fill="#68786f">fiche poste</text>
+
+          <rect x="582" y="190" width="138" height="54" rx="16" fill="#f8fbf7" stroke="#e9d8a6"/>
+          <text x="651" y="212" text-anchor="middle" font-size="11" font-weight="900" fill="#10271f">7 · Piloter</text>
+          <text x="651" y="229" text-anchor="middle" font-size="9" fill="#68786f">KPI mensuels</text>
+        </g>
+
+        <line x1="180" y1="113" x2="222" y2="113" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+        <line x1="360" y1="113" x2="402" y2="113" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+        <line x1="540" y1="113" x2="582" y2="113" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+        <path d="M651 148 C650 174, 610 198, 540 217" fill="none" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+        <line x1="360" y1="217" x2="402" y2="217" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+        <line x1="540" y1="217" x2="582" y2="217" stroke="#10271f" stroke-width="2" marker-end="url(#qrqcArrowPro)"/>
+
+        <rect x="46" y="36" width="706" height="26" rx="13" fill="#fff1f3" stroke="#ff4f68"/>
+        <text x="399" y="54" text-anchor="middle" font-size="11" font-weight="900" fill="#ff4f68">But : fermer la boucle défaut qualité → cause ergonomique → action → preuve → standard</text>
+      </svg>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>10. Plan 30 / 60 / 90 jours</h2>
+    <div class="roadmap">
+      <div class="step">
+        <b>30 jours · Stabiliser</b>
+        <p>QRQC quotidien, preuves photo, contrôle dimensionnel et actions immédiates sur défauts critiques.</p>
+      </div>
+      <div class="step">
+        <b>60 jours · Standardiser</b>
+        <p>Standards visuels, formation geste, ajustement postes, rotation et suivi micro-pauses.</p>
+      </div>
+      <div class="step">
+        <b>90 jours · Piloter</b>
+        <p>Tableau de bord mensuel qualité–TMS, ROI prévention, audit poste et consolidation prescrit/réel.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>11. Analyse coût–bénéfice prévention</h2>
+    <table>
+      <thead><tr><th>Défaut</th><th>Coût potentiel estimé</th><th>Gain prévention 30%</th><th>Levier principal</th></tr></thead>
+      <tbody>${costRows}</tbody>
+    </table>
+  </section>
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>12. Plan d’audit terrain</h2>
+    <table>
+      <thead><tr><th style="width:24%">Axe</th><th>Mesure</th><th>Fréquence</th><th>Preuve attendue</th></tr></thead>
+      <tbody>${auditRows}</tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>13. Indicateurs de suivi mensuel</h2>
+    <table>
+      <thead><tr><th>Indicateur</th><th>Finalité</th><th>Responsable</th></tr></thead>
+      <tbody>${followRows}</tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>14. Référentiels mobilisables</h2>
+    <table>
+      <thead><tr><th style="width:25%">Méthode / standard</th><th>Utilité dans le projet SBM</th></tr></thead>
+      <tbody>${standards}</tbody>
+    </table>
+  </section>
+</div>
+
+<div class="page">
+  <section class="section">
+    <h2>15. Cartographie défauts · causes · actions</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:11%">Défaut</th>
+          <th style="width:8%">Poste</th>
+          <th style="width:5%">Fréq.</th>
+          <th style="width:6%">Grav.</th>
+          <th style="width:5%">RPN</th>
+          <th style="width:8%">Preuve</th>
+          <th style="width:10%">Segment</th>
+          <th style="width:16%">Cause</th>
+          <th style="width:18%">Action</th>
+          <th style="width:13%">Resp.</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>16. Recommandations critiques et amélioration continue</h2>
+    <div class="reco">
+      <ol>
+        <li><b>Critique immédiat :</b> traiter les défauts avec fréquence élevée, gravité forte et retouche répétée.</li>
+        <li><b>Preuve terrain :</b> associer chaque non-conformité à une photo, vidéo, mesure ou observation opérateur.</li>
+        <li><b>Prescrit/réel :</b> relier chaque défaut à une posture, cadence, précision, reprise, flux ou environnement.</li>
+        <li><b>Action :</b> standardiser la correction QRQC avec responsable, délai, preuve avant/après et contrôle d’efficacité.</li>
+        <li><b>Pilotage :</b> suivre retouches, rebuts, inconfort, RULA/REBA estimés et ROI prévention chaque mois.</li>
+        <li><b>Limite :</b> ce rapport doit être consolidé par observation vidéo, entretien opérateur et mesures terrain.</li>
+        <li><b>Capitalisation :</b> intégrer ces résultats dans le chapitre “Analyse prescrit/réel” puis dans le plan d’actions prévention.</li>
+      </ol>
+    </div>
+  </section>
+
+  <div class="footer">
+    <span>SBM Tunisie · Qualité-Ergonomie intégrée</span>
+    <span>ErgoAI_TMS · Rapport exécutif avancé</span>
+  </div>
+</div>
+
+</body>
+</html>`;
+}function Metric({ label, value, note, tone }) {
+  return (
+    <div className="qei-metric">
+      <span>{label}</span>
+      <strong style={{ color: tone }}>{value}</strong>
+      <small>{note}</small>
+    </div>
+  );
+}
+
+function Card({ title, subtitle, tag, children, className = "" }) {
+  return (
+    <section className={`qei-card ${className}`}>
+      <div className="qei-card-head">
+        <div>
+          <h3>{title}</h3>
+          {subtitle && <p>{subtitle}</p>}
+        </div>
+        {tag && <b>{tag}</b>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Header({ data, selected, tab, setTab, exports }) {
+  return (
+    <header className="qei-header">
+      <div className="qei-header-main">
+        <div className="qei-brand">
+          <img src={SBM_LOGO} alt="SBM Tunisie" />
+          <div>
+            <p>SBM · QUALITÉ PRODUIT · ERGONOMIE INTÉGRÉE</p>
+            <h1>Quality Ergonomics Intelligence</h1>
+            <span>Cockpit ultra-fonctionnel : défauts, gestes réels, TMS, QRQC, actions et ROI.</span>
+          </div>
+        </div>
+
+        <div className="qei-actions">
+          <button onClick={exports.json}>JSON</button>
+          <button onClick={exports.csv}>Excel</button>
+          <button onClick={exports.word}>Word</button>
+          <button className="primary" onClick={exports.pdf}>PDF Pro</button>
+          <button className="primary" onClick={exports.html}>Rapport HTML</button>
+        </div>
+      </div>
+
+      <div className="qei-tabs">
+        {TABS.map(([id, label]) => (
+          <button key={id} className={tab === id ? "active" : ""} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="qei-metrics">
+        <Metric label="Risque global" value={`${data.globalRisk}/100`} note={riskLabel(data.globalRisk)} tone={riskColor(data.globalRisk)} />
+        <Metric label="Conformité preuves" value={`${data.compliance}%`} note="Checklist terrain" tone={C.lime} />
+        <Metric label="Défaut actif" value={`${selected.freq}%`} note={selected.name} tone={C.red} />
+        <Metric label="RPN simplifié" value={data.rpn} note="gravité × probabilité × détectabilité" tone={C.amber} />
+        <Metric label="ROI estimé" value={`${data.roi} u`} note="gain potentiel" tone={C.mint} />
+      </div>
+    </header>
+  );
+}
+
+function DefectRail({ selected, setSelected, filter, setFilter }) {
+  const families = ["Tous", ...Array.from(new Set(DEFECTS.map((d) => d.family)))];
+
+  return (
+    <aside className="qei-rail">
+      <div className="qei-panel-title">
+        <h3>Défauts actifs</h3>
+        <span>Priorisation</span>
+      </div>
+
+      <select value={filter} onChange={(e) => setFilter(e.target.value)} className="qei-select">
+        {families.map((f) => <option key={f}>{f}</option>)}
+      </select>
+
+      <div className="qei-defects">
+        {DEFECTS.filter((d) => filter === "Tous" || d.family === filter).map((d, i) => (
+          <button key={d.id} className={selected.id === d.id ? "active" : ""} onClick={() => setSelected(d)}>
+            <div>
+              <b>{i + 1}. {d.name}</b>
+              <span>{d.station} · {d.family}</span>
+            </div>
+            <strong style={{ color: riskColor(d.sev) }}>{d.freq}%</strong>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+function Diagnostic({ selected, data }) {
+  return (
+    <aside className="qei-side">
+      <div className="qei-panel-title">
+        <h3>Diagnostic actif</h3>
+        <span style={{ color: riskColor(selected.sev) }}>{riskLabel(selected.sev)}</span>
+      </div>
+
+      <h2>{selected.name}</h2>
+
+      <div className="qei-info-grid">
+        <Info label="Poste" value={selected.station} />
+        <Info label="Fréquence" value={`${selected.freq}%`} />
+        <Info label="Gravité" value={`${selected.sev}/100`} color={riskColor(selected.sev)} />
+        <Info label="RPN" value={data.rpn} color={C.amber} />
+      </div>
+
+      <Box label="Cause ergonomique" text={selected.cause} />
+      <Box label="Action corrective" text={selected.action} highlight />
+      <Box label="Preuve terrain attendue" text={selected.evidence} />
+
+      <div className="qei-owner">
+        <b>{selected.method}</b>
+        <span>{selected.owner} · {selected.due}</span>
+      </div>
+    </aside>
+  );
+}
+
+function Info({ label, value, color }) {
+  return (
+    <div className="qei-info">
+      <span>{label}</span>
+      <b style={{ color: color || C.ink }}>{value}</b>
+    </div>
+  );
+}
+
+function Box({ label, text, highlight }) {
+  return (
+    <div className={highlight ? "qei-box highlight" : "qei-box"}>
+      <span>{label}</span>
+      <p>{text}</p>
+    </div>
+  );
+}
+
+function Checklist({ checked, setChecked }) {
+  const total = CHECK_GROUPS.reduce((s, g) => s + g.items.length, 0);
+  const done = Object.values(checked).filter(Boolean).length;
+  const score = Math.round((done / total) * 100) || 0;
+
+  return (
+    <Card title="Checklist opérationnelle" subtitle="Validation terrain pour rendre le rapport exploitable." tag={`${score}%`}>
+      <div className="qei-check-layout">
+        <div className="qei-gauge" style={{ background: `conic-gradient(${score >= 70 ? C.green : score >= 40 ? C.amber : C.red} ${score * 3.6}deg, rgba(255,255,255,.08) 0deg)` }}>
+          <div>
+            <strong>{score}%</strong>
+            <span>preuves</span>
+          </div>
+        </div>
+
+        <div className="qei-checks">
+          {CHECK_GROUPS.map((g) => (
+            <div key={g.id}>
+              <b>{g.title}</b>
+              {g.items.map((item, i) => {
+                const key = `${g.id}-${i}`;
+                return (
+                  <label key={item} className={checked[key] ? "checked" : ""}>
+                    <input type="checkbox" checked={!!checked[key]} onChange={() => setChecked((p) => ({ ...p, [key]: !p[key] }))} />
+                    <span>{item}</span>
+                  </label>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function SIPOC() {
+  const items = [
+    ["S", "Suppliers", "Tissus · accessoires", C.violet],
+    ["I", "Inputs", "Bon · outils · opérateurs", C.cyan],
+    ["P", "Process", "Réception → Production → QRQC", C.lime],
+    ["O", "Outputs", "Produit conforme", C.green],
+    ["C", "Customers", "Client · atelier", C.amber],
+  ];
+
+  return (
+    <Card title="SIPOC visuel" subtitle="Flux qualité textile SBM." tag="Flux">
+      <svg viewBox="0 0 760 220" className="qei-svg">
+        <defs>
+          <marker id="sipocArrowUltra" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill={C.lime} />
+          </marker>
+        </defs>
+        <path d="M62 112 C175 52, 278 176, 380 112 S585 52, 706 112" fill="none" stroke={C.lime} strokeWidth="4" strokeDasharray="10 8" markerEnd="url(#sipocArrowUltra)" />
+        {items.map(([k, title, desc, color], i) => {
+          const x = 28 + i * 150;
+          const y = i % 2 === 0 ? 35 : 120;
+          return (
+            <g key={k}>
+              <rect x={x} y={y} width="126" height="66" rx="16" fill="rgba(255,255,255,.055)" stroke={color} strokeOpacity=".66" />
+              <circle cx={x + 25} cy={y + 28} r="17" fill={color} opacity=".18" />
+              <text x={x + 25} y={y + 34} textAnchor="middle" fill={color} fontSize="18" fontWeight="950">{k}</text>
+              <text x={x + 52} y={y + 26} fill={C.ink} fontSize="11" fontWeight="900">{title}</text>
+              <text x={x + 15} y={y + 51} fill={C.muted} fontSize="9.5">{desc}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </Card>
+  );
+}
+
+function Pareto({ selected, setSelected }) {
+  let cum = 0;
+  const total = DEFECTS.reduce((s, d) => s + d.freq, 0);
+  const points = DEFECTS.map((d, i) => {
+    cum += d.freq;
+    return { ...d, x: 48 + i * 82, h: d.freq * 4.4, cum: Math.round((cum / total) * 100) };
+  });
+
+  return (
+    <Card title="Pareto interactif" subtitle="Défauts dominants et cumul." tag="80/20">
+      <svg viewBox="0 0 610 220" className="qei-svg">
+        <rect x="28" y="20" width="540" height="158" rx="18" fill="rgba(255,255,255,.035)" stroke={C.line} />
+        <polyline points={points.map((p) => `${p.x + 23},${170 - p.cum * 1.15}`).join(" ")} fill="none" stroke={C.lime} strokeWidth="3" />
+        {points.map((p, i) => {
+          const active = selected.id === p.id;
+          return (
+            <g key={p.id} onClick={() => setSelected(p)} style={{ cursor: "pointer" }}>
+              <rect x={p.x} y={170 - p.h} width="46" height={p.h} rx="11" fill={i < 2 ? C.red : C.mint} opacity={active ? "1" : ".60"} stroke={active ? C.lime : "transparent"} strokeWidth="2" />
+              <circle cx={p.x + 23} cy={170 - p.cum * 1.15} r={active ? 7 : 4} fill={active ? C.red : C.lime} />
+              <text x={p.x + 23} y={160 - p.h} textAnchor="middle" fill={C.ink} fontSize="10" fontWeight="900">{p.freq}%</text>
+              <text x={p.x + 23} y="202" textAnchor="middle" fill={active ? C.lime : C.muted} fontSize="9">{p.name.split(" ")[0]}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </Card>
+  );
+}
+
+function Criticality({ selected, setSelected }) {
+  return (
+    <Card title="Matrice criticité" subtitle="Fréquence × gravité ergonomique." tag={selected.name}>
+      <svg viewBox="0 0 610 250" className="qei-svg">
+        <defs>
+          <linearGradient id="critHeatUltra" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor={C.green} stopOpacity=".18" />
+            <stop offset="55%" stopColor={C.amber} stopOpacity=".20" />
+            <stop offset="100%" stopColor={C.red} stopOpacity=".34" />
+          </linearGradient>
+        </defs>
+        <rect x="54" y="26" width="500" height="180" rx="20" fill="url(#critHeatUltra)" stroke={C.line} />
+        <text x="88" y="52" fill={C.green} fontSize="11" fontWeight="900">Surveillance</text>
+        <text x="408" y="52" fill={C.red} fontSize="11" fontWeight="900">Action immédiate</text>
+        {DEFECTS.map((d) => {
+          const x = 54 + d.freq * 16;
+          const y = 206 - d.sev * 1.72;
+          const active = selected.id === d.id;
+          return (
+            <g key={d.id} onClick={() => setSelected(d)} style={{ cursor: "pointer" }}>
+              <circle cx={x} cy={y} r={active ? 16 : 10} fill={active ? C.red : riskColor(d.sev)} opacity=".92" stroke={active ? C.ink : "transparent"} />
+              <text x={x + 13} y={y - 10} fill={C.ink} fontSize="10" fontWeight="900">{d.freq}%</text>
+            </g>
+          );
+        })}
+      </svg>
+    </Card>
+  );
+}
+
+function Ishikawa({ selected }) {
+  const branches = [
+    ["Main-d’œuvre", "fatigue", C.cyan],
+    ["Méthode", selected.method, C.lime],
+    ["Machine", "réglage", C.amber],
+    ["Matière", "tissu", C.violet],
+    ["Milieu", "lumière", C.green],
+  ];
+
+  return (
+    <Card title="Ishikawa 5M" subtitle="Cause racine qualité-ergo." tag={riskLabel(selected.sev)}>
+      <svg viewBox="0 0 610 220" className="qei-svg">
+        <defs>
+          <marker id="fishArrowUltra" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill={C.red} />
+          </marker>
+        </defs>
+        <line x1="54" y1="110" x2="500" y2="110" stroke={C.red} strokeWidth="4" markerEnd="url(#fishArrowUltra)" />
+        <ellipse cx="545" cy="110" rx="50" ry="32" fill="rgba(255,79,104,.12)" stroke={C.red} />
+        <text x="545" y="115" textAnchor="middle" fill={C.ink} fontSize="11" fontWeight="900">Défaut</text>
+        {branches.map(([t, d, col], i) => {
+          const x = 110 + i * 78;
+          const top = i % 2 === 0;
+          const y2 = top ? 42 : 180;
+          return (
+            <g key={t}>
+              <line x1={x} y1="110" x2={x + 42} y2={y2} stroke={col} strokeWidth="3" />
+              <text x={x + 8} y={top ? 34 : 194} fill={col} fontSize="10" fontWeight="900">{t}</text>
+              <text x={x + 8} y={top ? 48 : 208} fill={C.muted} fontSize="9">{d}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </Card>
+  );
+}
+
+function BodyMap({ selected }) {
+  const active = (s) => selected.body.includes(s);
+  const zones = [
+    ["Cou", 150, 75, active("Cou")],
+    ["Épaules", 210, 130, active("Épaules") || active("Épaule")],
+    ["Dos", 150, 135, active("Dos")],
+    ["Poignet/Main", 92, 150, active("Poignet") || active("Main") || active("Doigts")],
+    ["Genoux", 185, 238, active("Genoux")],
+  ];
+
+  return (
+    <Card title="Body map" subtitle="Segments corporels exposés." tag={selected.body}>
+      <svg viewBox="0 0 410 280" className="qei-svg">
+        <circle cx="150" cy="45" r="22" fill="rgba(255,255,255,.12)" stroke={C.ink} />
+        <path d="M150 70 L150 170" stroke={active("Dos") ? C.red : C.ink} strokeWidth="9" strokeLinecap="round" />
+        <path d="M150 100 L92 150" stroke={active("Poignet") || active("Main") || active("Doigts") ? C.red : C.ink} strokeWidth="8" strokeLinecap="round" />
+        <path d="M150 100 L210 130" stroke={active("Épaules") || active("Épaule") ? C.red : C.ink} strokeWidth="8" strokeLinecap="round" />
+        <path d="M150 170 L112 250" stroke={active("Genoux") ? C.red : C.ink} strokeWidth="8" strokeLinecap="round" />
+        <path d="M150 170 L185 250" stroke={active("Genoux") ? C.red : C.ink} strokeWidth="8" strokeLinecap="round" />
+        {zones.map(([label, x, y, on]) => (
+          <g key={label}>
+            <circle cx={x} cy={y} r={on ? 13 : 7} fill={on ? C.red : C.mint} opacity={on ? ".95" : ".32"} />
+            <line x1={x + 11} y1={y} x2="300" y2={y} stroke={on ? C.red : C.line2} strokeWidth="1.5" />
+            <text x="307" y={y + 4} fill={on ? C.red : C.muted} fontSize="10" fontWeight="800">{label}</text>
+          </g>
+        ))}
+      </svg>
+    </Card>
+  );
+}
+
+function Simulation({ data, target, setTarget, cost, setCost }) {
+  return (
+    <Card title="Simulation ROI" subtitle="Impact prévention estimé." tag={`${data.roi} u`}>
+      <div className="qei-sim">
+        <label>
+          Réduction cible
+          <b>{target}%</b>
+          <input type="range" min="0" max="80" value={target} onChange={(e) => setTarget(Number(e.target.value))} />
+        </label>
+        <label>
+          Coût unitaire
+          <b>{cost.toFixed(1)} u / point</b>
+          <input type="range" min="0.5" max="5" step="0.1" value={cost} onChange={(e) => setCost(Number(e.target.value))} />
+        </label>
+        <div className="qei-roi">
+          <span>Gain potentiel</span>
+          <strong>{data.roi} u</strong>
+          <small>Défauts × gravité × réduction</small>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ActionTable({ selected, setSelected, data }) {
+  return (
+    <Card title="Plan d’action qualité ↔ ergonomie" subtitle="Défaut · cause · action · responsable." tag={`${data.filtered.length} lignes`}>
+      <div className="qei-table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Défaut</th>
+              <th>Poste</th>
+              <th>Fréq.</th>
+              <th>Gravité</th>
+              <th>Segment</th>
+              <th>Cause ergonomique</th>
+              <th>Action</th>
+              <th>Responsable</th>
+              <th>Délai</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.filtered.map((d) => (
+              <tr key={d.id} onClick={() => setSelected(d)} className={selected.id === d.id ? "active" : ""}>
+                <td><b>{d.name}</b></td>
+                <td>{d.station}</td>
+                <td>{d.freq}%</td>
+                <td style={{ color: riskColor(d.sev), fontWeight: 950 }}>{d.sev}/100</td>
+                <td>{d.body}</td>
+                <td>{d.cause}</td>
+                <td>{d.action}</td>
+                <td>{d.owner}</td>
+                <td>{d.due}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+export default function QualityErgonomicsSBM() {
+  const [selected, setSelected] = useState(DEFECTS[0]);
+  const [checked, setChecked] = useState({});
+  const [target, setTarget] = useState(30);
+  const [cost, setCost] = useState(1.8);
+  const [tab, setTab] = useState("executive");
+  const [filter, setFilter] = useState("Tous");
+
+  const data = useMemo(() => {
+    const filtered = DEFECTS.filter((d) => filter === "Tous" || d.family === filter);
+    const totalChecks = CHECK_GROUPS.reduce((s, g) => s + g.items.length, 0);
+    const done = Object.values(checked).filter(Boolean).length;
+    const compliance = Math.round((done / totalChecks) * 100) || 0;
+    const weighted = Math.round(DEFECTS.reduce((s, d) => s + d.freq * d.sev, 0) / DEFECTS.reduce((s, d) => s + d.freq, 0));
+    const rpn = Math.round(selected.sev * selected.probability * selected.detectability / 10000);
+    const globalRisk = clamp(Math.round(weighted * 0.66 + rpn * 0.22 + (100 - compliance) * 0.12));
+    const roi = Math.round(DEFECTS.reduce((s, d) => s + d.freq * d.sev * cost, 0) * (target / 100));
+    return { filtered, compliance, weighted, rpn, globalRisk, roi };
+  }, [checked, target, cost, selected, filter]);
+
+  const exports = {
+    json: () => downloadFile("SBM_Quality_Ergonomics.json", JSON.stringify({ data, selected, defects: DEFECTS }, null, 2), "application/json;charset=utf-8"),
+    csv: () => {
+      const rows = [["Défaut", "Poste", "Fréquence", "Gravité", "Segment", "Cause", "Action", "Responsable"], ...data.filtered.map((d) => [d.name, d.station, d.freq, d.sev, d.body, d.cause, d.action, d.owner])];
+      downloadFile("SBM_Quality_Ergonomics.csv", rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\n"), "text/csv;charset=utf-8");
+    },
+    word: () => downloadFile("SBM_Quality_Ergonomics_Report.doc", buildReport({ data, selected }), "application/msword;charset=utf-8"),
+    html: () => downloadFile("SBM_Quality_Ergonomics_Report.html", buildReport({ data, selected }), "text/html;charset=utf-8"),
+    pdf: () => {
+      const w = window.open("", "_blank", "width=1200,height=900");
+      if (!w) return;
+      w.document.open();
+      w.document.write(buildReport({ data, selected }));
+      w.document.close();
+      setTimeout(() => {
+        w.focus();
+        w.print();
+      }, 600);
+    },
+  };
+
+  return (
+    <main className="qei-page">
+      <style>{`        .qei-page {
+          min-height: 100vh;
+          padding: 24px;
+          color: #f7f2e8;
+          background:
+            radial-gradient(circle at 8% -8%, rgba(201,169,92,.20), transparent 32%),
+            radial-gradient(circle at 96% 0%, rgba(90,200,250,.13), transparent 34%),
+            radial-gradient(circle at 50% 110%, rgba(255,255,255,.06), transparent 36%),
+            linear-gradient(135deg, #07090d 0%, #101722 46%, #080b10 100%);
+          font-family: Inter, ui-sans-serif, system-ui, Segoe UI, Arial, sans-serif;
+          position: relative;
+          overflow-x: hidden;
+        }
+
+        .qei-page::before {
+          content: "";
+          position: fixed;
+          inset: 0;
+          pointer-events: none;
+          opacity: .10;
+          background-image:
+            linear-gradient(rgba(247,242,232,.08) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(247,242,232,.08) 1px, transparent 1px);
+          background-size: 46px 46px;
+          mask-image: linear-gradient(to bottom, black 0%, transparent 78%);
+        }
+
+        .qei-shell {
+          max-width: 1660px;
+          margin: 0 auto;
+          display: grid;
+          gap: 18px;
+          position: relative;
+          z-index: 1;
+        }
+
+        .qei-header {
+          border: 1px solid rgba(201,169,92,.26);
+          border-radius: 34px;
+          padding: 24px;
+          background:
+            linear-gradient(135deg, rgba(255,255,255,.08), rgba(255,255,255,.025)),
+            radial-gradient(circle at 0% 0%, rgba(201,169,92,.16), transparent 34%),
+            radial-gradient(circle at 100% 0%, rgba(90,200,250,.11), transparent 34%),
+            rgba(12, 17, 25, .90);
+          box-shadow: 0 28px 90px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.09);
+          backdrop-filter: blur(18px);
+          overflow: hidden;
+          position: relative;
+        }
+
+        .qei-header-main {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 22px;
+          align-items: start;
+          position: relative;
+          z-index: 1;
+        }
+
+        .qei-brand {
+          display: grid;
+          grid-template-columns: 86px minmax(0, 1fr);
+          gap: 18px;
+          align-items: center;
+        }
+
+        .qei-brand img {
+          width: 86px;
+          height: 86px;
+          object-fit: contain;
+          background: #fff;
+          border-radius: 22px;
+          padding: 9px;
+          box-shadow: 0 18px 42px rgba(0,0,0,.34), 0 0 0 1px rgba(201,169,92,.25);
+        }
+
+        .qei-brand p {
+          margin: 0 0 9px;
+          color: #c9a95c;
+          font-weight: 950;
+          font-size: 12px;
+          letter-spacing: .14em;
+          text-transform: uppercase;
+        }
+
+        .qei-brand h1 {
+          margin: 0;
+          font-size: clamp(38px, 4.6vw, 74px);
+          line-height: .90;
+          letter-spacing: -.065em;
+          max-width: 980px;
+          color: #fffaf0;
+        }
+
+        .qei-brand span {
+          display: block;
+          margin-top: 12px;
+          max-width: 940px;
+          color: rgba(247,242,232,.68);
+          line-height: 1.55;
+          font-size: 15px;
+        }
+
+        .qei-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          justify-content: flex-end;
+          align-content: start;
+          max-width: 390px;
+        }
+
+        .qei-actions button,
+        .qei-tabs button {
+          border: 1px solid rgba(255,255,255,.12);
+          background: linear-gradient(135deg, rgba(255,255,255,.10), rgba(255,255,255,.035));
+          color: #f7f2e8;
+          border-radius: 999px;
+          padding: 10px 14px;
+          font-weight: 850;
+          cursor: pointer;
+          transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+        }
+
+        .qei-actions button:hover,
+        .qei-tabs button:hover {
+          transform: translateY(-1px);
+          border-color: rgba(201,169,92,.44);
+          box-shadow: 0 10px 28px rgba(0,0,0,.25);
+        }
+
+        .qei-actions button.primary,
+        .qei-tabs button.active {
+          color: #090b10;
+          border-color: transparent;
+          background: linear-gradient(135deg, #e9d8a6, #5ac8fa);
+          box-shadow: 0 14px 34px rgba(201,169,92,.16);
+        }
+
+        .qei-tabs {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          margin-top: 18px;
+        }
+
+        .qei-tabs button {
+          color: rgba(247,242,232,.70);
+          padding: 10px 16px;
+        }
+
+        .qei-tabs button.active {
+          color: #090b10;
+        }
+
+        .qei-metrics {
+          margin-top: 18px;
+          display: grid;
+          grid-template-columns: repeat(5, minmax(150px, 1fr));
+          gap: 14px;
+        }
+
+        .qei-metric {
+          border: 1px solid rgba(255,255,255,.10);
+          border-radius: 24px;
+          padding: 16px;
+          min-height: 122px;
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.075), rgba(255,255,255,.030)),
+            rgba(14, 20, 30, .70);
+          box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+          position: relative;
+          overflow: hidden;
+        }
+
+        .qei-metric::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          background: radial-gradient(circle at 84% 0%, rgba(201,169,92,.11), transparent 48%);
+          pointer-events: none;
+        }
+
+        .qei-metric span {
+          display: block;
+          color: rgba(247,242,232,.70);
+          font-size: 12px;
+          font-weight: 850;
+          position: relative;
+        }
+
+        .qei-metric strong {
+          display: block;
+          margin-top: 9px;
+          font-size: 30px;
+          letter-spacing: -.04em;
+          position: relative;
+        }
+
+        .qei-metric small {
+          display: block;
+          margin-top: 5px;
+          color: rgba(247,242,232,.48);
+          font-size: 12px;
+          line-height: 1.25;
+          position: relative;
+        }
+
+        .qei-grid {
+          display: grid;
+          grid-template-columns: 310px minmax(0, 1fr) 370px;
+          gap: 18px;
+          align-items: start;
+        }
+
+        .qei-rail,
+        .qei-side,
+        .qei-card {
+          border: 1px solid rgba(201,169,92,.22);
+          background:
+            linear-gradient(145deg, rgba(255,255,255,.070), rgba(255,255,255,.026)),
+            linear-gradient(145deg, rgba(17, 25, 37, .92), rgba(8, 12, 18, .86));
+          box-shadow: 0 16px 52px rgba(0,0,0,.26), inset 0 1px 0 rgba(255,255,255,.065);
+          backdrop-filter: blur(16px);
+        }
+
+        .qei-rail,
+        .qei-side {
+          border-radius: 30px;
+          padding: 16px;
+          position: sticky;
+          top: 18px;
+        }
+
+        .qei-card {
+          border-radius: 28px;
+          padding: 18px;
+          overflow: hidden;
+        }
+
+        .qei-panel-title,
+        .qei-card-head {
+          display: flex;
+          justify-content: space-between;
+          gap: 12px;
+          align-items: flex-start;
+          margin-bottom: 14px;
+        }
+
+        .qei-panel-title h3,
+        .qei-card-head h3 {
+          margin: 0;
+          font-size: 19px;
+          letter-spacing: -.025em;
+          line-height: 1.05;
+          color: #fffaf0;
+        }
+
+        .qei-panel-title span,
+        .qei-card-head b {
+          color: #e9d8a6;
+          font-size: 12px;
+          font-weight: 900;
+          border: 1px solid rgba(201,169,92,.28);
+          border-radius: 999px;
+          padding: 7px 10px;
+          background: rgba(201,169,92,.08);
+          white-space: nowrap;
+        }
+
+        .qei-card-head p {
+          color: rgba(247,242,232,.68);
+          font-size: 13px;
+          margin: 6px 0 0;
+          line-height: 1.45;
+        }
+
+        .qei-select {
+          width: 100%;
+          margin-bottom: 14px;
+          padding: 12px 13px;
+          border-radius: 16px;
+          border: 1px solid rgba(255,255,255,.13);
+          background: rgba(6, 9, 14, .80);
+          color: #f7f2e8;
+          font-weight: 850;
+          outline: none;
+        }
+
+        .qei-defects {
+          display: grid;
+          gap: 10px;
+        }
+
+        .qei-defects button {
+          border: 1px solid rgba(255,255,255,.10);
+          background: rgba(255,255,255,.045);
+          color: #f7f2e8;
+          border-radius: 20px;
+          padding: 13px;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 12px;
+          text-align: left;
+          cursor: pointer;
+          transition: transform .16s ease, border-color .16s ease, background .16s ease;
+        }
+
+        .qei-defects button:hover {
+          transform: translateX(2px);
+          border-color: rgba(90,200,250,.30);
+          background: rgba(255,255,255,.065);
+        }
+
+        .qei-defects button.active {
+          border-color: rgba(233,216,166,.70);
+          background: linear-gradient(135deg, rgba(201,169,92,.14), rgba(90,200,250,.060));
+        }
+
+        .qei-defects b {
+          display: block;
+          font-size: 13px;
+          line-height: 1.25;
+        }
+
+        .qei-defects span {
+          display: block;
+          margin-top: 4px;
+          color: rgba(247,242,232,.66);
+          font-size: 12px;
+        }
+
+        .qei-workspace {
+          display: grid;
+          gap: 18px;
+          min-width: 0;
+        }
+
+        .qei-visual-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+          gap: 18px;
+        }
+
+        .qei-svg {
+          width: 100%;
+          height: auto;
+          display: block;
+          margin-top: 4px;
+        }
+
+        .qei-side h2 {
+          margin: 12px 0 14px;
+          font-size: 34px;
+          line-height: .98;
+          letter-spacing: -.045em;
+          color: #fffaf0;
+        }
+
+        .qei-info-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+
+        .qei-info {
+          border: 1px solid rgba(255,255,255,.10);
+          border-radius: 18px;
+          padding: 12px;
+          background: rgba(255,255,255,.045);
+        }
+
+        .qei-info span {
+          display: block;
+          color: rgba(247,242,232,.68);
+          font-size: 12px;
+          font-weight: 850;
+        }
+
+        .qei-info b {
+          display: block;
+          margin-top: 6px;
+          font-size: 15px;
+          line-height: 1.2;
+          color: #fffaf0;
+        }
+
+        .qei-box,
+        .qei-owner,
+        .qei-roi {
+          margin-top: 12px;
+          border: 1px solid rgba(255,255,255,.10);
+          background: rgba(255,255,255,.045);
+          border-radius: 20px;
+          padding: 13px;
+        }
+
+        .qei-box.highlight {
+          border-color: rgba(201,169,92,.30);
+          background: linear-gradient(135deg, rgba(201,169,92,.11), rgba(90,200,250,.045));
+        }
+
+        .qei-box span,
+        .qei-roi span,
+        .qei-roi small {
+          color: rgba(247,242,232,.68);
+          font-size: 12px;
+          font-weight: 900;
+        }
+
+        .qei-box p {
+          color: #f7f2e8;
+          line-height: 1.48;
+          margin: 8px 0 0;
+          font-size: 13px;
+        }
+
+        .qei-owner {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          align-items: center;
+        }
+
+        .qei-owner b {
+          color: #e9d8a6;
+        }
+
+        .qei-owner span {
+          color: rgba(247,242,232,.68);
+          font-size: 12px;
+          text-align: right;
+        }
+
+        .qei-check-layout {
+          display: grid;
+          grid-template-columns: 132px minmax(0, 1fr);
+          gap: 18px;
+          align-items: start;
+        }
+
+        .qei-gauge {
+          width: 122px;
+          height: 122px;
+          border-radius: 50%;
+          display: grid;
+          place-items: center;
+          box-shadow: 0 18px 44px rgba(0,0,0,.28);
+        }
+
+        .qei-gauge div {
+          width: 86px;
+          height: 86px;
+          border-radius: 50%;
+          background: #07090d;
+          display: grid;
+          place-items: center;
+          text-align: center;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+        }
+
+        .qei-gauge strong {
+          font-size: 22px;
+          line-height: 1;
+        }
+
+        .qei-gauge span {
+          color: rgba(247,242,232,.68);
+          font-size: 11px;
+          margin-top: -12px;
+        }
+
+        .qei-checks {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .qei-checks > div {
+          border: 1px solid rgba(255,255,255,.10);
+          border-radius: 20px;
+          padding: 13px;
+          background: rgba(255,255,255,.035);
+        }
+
+        .qei-checks b {
+          display: block;
+          margin-bottom: 8px;
+          color: #e9d8a6;
+        }
+
+        .qei-checks label {
+          display: flex;
+          gap: 8px;
+          color: rgba(247,242,232,.68);
+          font-size: 12px;
+          line-height: 1.35;
+          margin: 8px 0;
+          cursor: pointer;
+        }
+
+        .qei-checks label.checked {
+          color: #fffaf0;
+        }
+
+        .qei-checks input {
+          accent-color: #e9d8a6;
+        }
+
+        .qei-sim {
+          display: grid;
+          gap: 13px;
+        }
+
+        .qei-sim label {
+          display: grid;
+          gap: 7px;
+          color: rgba(247,242,232,.68);
+          font-size: 13px;
+          font-weight: 850;
+        }
+
+        .qei-sim label b {
+          color: #e9d8a6;
+          font-size: 18px;
+        }
+
+        .qei-sim input[type="range"] {
+          width: 100%;
+          accent-color: #e9d8a6;
+        }
+
+        .qei-roi {
+          background: linear-gradient(135deg, rgba(201,169,92,.11), rgba(90,200,250,.055));
+          border-color: rgba(201,169,92,.28);
+        }
+
+        .qei-roi strong {
+          display: block;
+          color: #e9d8a6;
+          font-size: 32px;
+          margin: 5px 0;
+          letter-spacing: -.04em;
+        }
+
+        .qei-table-wrap {
+          overflow: auto;
+          border-radius: 18px;
+        }
+
+        table {
+          width: 100%;
+          min-width: 1150px;
+          border-collapse: separate;
+          border-spacing: 0 8px;
+        }
+
+        th {
+          text-align: left;
+          color: rgba(247,242,232,.68);
+          font-size: 12px;
+          padding: 0 10px;
+          font-weight: 900;
+        }
+
+        td {
+          padding: 13px 10px;
+          color: rgba(247,242,232,.68);
+          background: rgba(255,255,255,.045);
+          border-top: 1px solid rgba(255,255,255,.08);
+          border-bottom: 1px solid rgba(255,255,255,.08);
+          font-size: 13px;
+          line-height: 1.35;
+        }
+
+        tr.active td {
+          background: rgba(201,169,92,.105);
+          color: #fffaf0;
+        }
+
+        td:first-child {
+          border-radius: 16px 0 0 16px;
+        }
+
+        td:last-child {
+          border-radius: 0 16px 16px 0;
+        }
+
+        @media (max-width: 1250px) {
+          .qei-header-main {
+            grid-template-columns: 1fr;
+          }
+
+          .qei-actions {
+            justify-content: flex-start;
+            max-width: none;
+          }
+
+          .qei-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .qei-rail,
+          .qei-side {
+            position: static;
+          }
+
+          .qei-visual-grid,
+          .qei-checks {
+            grid-template-columns: 1fr;
+          }
+
+          .qei-metrics {
+            grid-template-columns: repeat(2, 1fr);
+          }
+        }
+
+        @media (max-width: 720px) {
+          .qei-page {
+            padding: 12px;
+          }
+
+          .qei-brand {
+            grid-template-columns: 64px 1fr;
+          }
+
+          .qei-brand img {
+            width: 64px;
+            height: 64px;
+            border-radius: 18px;
+          }
+
+          .qei-brand h1 {
+            font-size: 34px;
+          }
+
+          .qei-metrics {
+            grid-template-columns: 1fr;
+          }
+
+          .qei-check-layout {
+            grid-template-columns: 1fr;
+          }
+        }`}</style>
+
+      <div className="qei-shell">
+        <Header data={data} selected={selected} tab={tab} setTab={setTab} exports={exports} />
+
+        <div className="qei-grid">
+          <DefectRail selected={selected} setSelected={setSelected} filter={filter} setFilter={setFilter} />
+
+          <section className="qei-workspace">
+            {tab === "executive" && (
+              <>
+                <div className="qei-visual-grid">
+                  <SIPOC />
+                  <Pareto selected={selected} setSelected={setSelected} />
+                </div>
+                <div className="qei-visual-grid">
+                  <Criticality selected={selected} setSelected={setSelected} />
+                  <Simulation data={data} target={target} setTarget={setTarget} cost={cost} setCost={setCost} />
+                </div>
+              </>
+            )}
+
+            {tab === "analysis" && (
+              <>
+                <div className="qei-visual-grid">
+                  <Ishikawa selected={selected} />
+                  <BodyMap selected={selected} />
+                </div>
+                <ActionTable selected={selected} setSelected={setSelected} data={data} />
+              </>
+            )}
+
+            {tab === "qrqc" && <Checklist checked={checked} setChecked={setChecked} />}
+
+            {tab === "actions" && <ActionTable selected={selected} setSelected={setSelected} data={data} />}
+
+            {tab === "report" && (
+              <Card title="Rapport professionnel" subtitle="Exports prêts pour direction, qualité, HSE et ergonomie." tag="A4">
+                <div className="qei-visual-grid">
+                  <Metric label="Risque global" value={`${data.globalRisk}/100`} note={riskLabel(data.globalRisk)} tone={riskColor(data.globalRisk)} />
+                  <Metric label="Rapport" value="PDF / Word" note="Avec logo SBM" tone={C.lime} />
+                </div>
+                <div className="qei-actions" style={{ marginTop: 16 }}>
+                  <button className="primary" onClick={exports.pdf}>Générer PDF Pro</button>
+                  <button onClick={exports.word}>Télécharger Word</button>
+                  <button onClick={exports.html}>Télécharger HTML</button>
+                </div>
+              </Card>
+            )}
+          </section>
+
+          <Diagnostic selected={selected} data={data} />
+        </div>
+      </div>
+    </main>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+

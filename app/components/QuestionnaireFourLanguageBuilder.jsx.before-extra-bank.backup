@@ -1,0 +1,910 @@
+﻿"use client";
+
+import { useMemo, useState } from "react";
+import {
+  QUESTION_BANK_4_LANG,
+  QUESTIONNAIRE_DIMENSIONS_4_LANG,
+  QUESTIONNAIRE_SCALE_4_LANG,
+  getQuestionText,
+  scoreToRisk,
+  riskLabel,
+} from "./questionnaireFourLanguageBank";
+
+const LANGS = [
+  { id: "fr", label: "FR", name: "Français", dir: "ltr" },
+  { id: "en", label: "EN", name: "English", dir: "ltr" },
+  { id: "ar", label: "AR", name: "العربية", dir: "rtl" },
+  { id: "tn", label: "TN", name: "تونسي", dir: "rtl" },
+];
+
+const SOURCE_LABELS = {
+  fr: {
+    operator: "Opérateur",
+    observation: "Observation",
+    video: "Vidéo",
+    measure: "Mesure",
+    operation_sheet: "Fiche opération",
+    ergonomic_interpretation: "Interprétation ergonomique",
+  },
+  en: {
+    operator: "Operator",
+    observation: "Observation",
+    video: "Video",
+    measure: "Measurement",
+    operation_sheet: "Operation sheet",
+    ergonomic_interpretation: "Ergonomic interpretation",
+  },
+  ar: {
+    operator: "العامل",
+    observation: "ملاحظة",
+    video: "فيديو",
+    measure: "قياس",
+    operation_sheet: "بطاقة العملية",
+    ergonomic_interpretation: "تفسير أرغونومي",
+  },
+  tn: {
+    operator: "العامل",
+    observation: "ملاحظة",
+    video: "فيديو",
+    measure: "قياس",
+    operation_sheet: "فيشة الخدمة",
+    ergonomic_interpretation: "تفسير ergonomique",
+  },
+};
+
+function dimensionLabel(dimension, lang) {
+  return dimension?.[lang] || dimension?.fr || dimension?.id || "";
+}
+
+function scaleLabel(value, lang) {
+  const row = QUESTIONNAIRE_SCALE_4_LANG.find((s) => Number(s.value) === Number(value));
+  if (!row) return "";
+  return row[lang] || row.fr;
+}
+
+function scaleMeaning(value, lang) {
+  const row = QUESTIONNAIRE_SCALE_4_LANG.find((s) => Number(s.value) === Number(value));
+  if (!row) return "";
+  return row[`meaning_${lang}`] || row.meaning_fr || "";
+}
+
+export default function QuestionnaireFourLanguageBuilder() {
+  const [lang, setLang] = useState("fr");
+  const [activeDimension, setActiveDimension] = useState("symptoms");
+  const [search, setSearch] = useState("");
+  const [answers, setAnswers] = useState({});
+  const [evidence, setEvidence] = useState({});
+  const [actions, setActions] = useState({});
+  const [manual, setManual] = useState({
+    dimension: "symptoms",
+    item: "",
+    fr: "",
+    en: "",
+    ar: "",
+    tn: "",
+    source: "operator",
+    reverse: false,
+  });
+  const [manualQuestions, setManualQuestions] = useState([]);
+
+  const allQuestions = useMemo(
+    () =>
+      [...manualQuestions, ...QUESTION_BANK_4_LANG].filter(
+        (q) =>
+          q &&
+          typeof q === "object" &&
+          q.id &&
+          q.dimension &&
+          (q.fr || q.en || q.ar || q.tn)
+      ),
+    [manualQuestions]
+  );
+
+  const activeDim = useMemo(
+    () =>
+      QUESTIONNAIRE_DIMENSIONS_4_LANG.find((d) => d.id === activeDimension) ||
+      QUESTIONNAIRE_DIMENSIONS_4_LANG[0] ||
+      { id: "unknown", fr: "Dimension", en: "Dimension", ar: "البعد", tn: "Dimension", model: "N/A" },
+    [activeDimension]
+  );
+
+  const filteredQuestions = useMemo(() => {
+    return allQuestions.filter((question) => {
+      if (!question || !question.dimension) return false;
+      if (question.dimension !== activeDimension) return false;
+      const haystack = [
+        question.item,
+        question.fr,
+        question.en,
+        question.ar,
+        question.tn,
+      ]
+        .join(" ")
+        .toLowerCase();
+
+      return !search || haystack.includes(search.toLowerCase());
+    });
+  }, [allQuestions, activeDimension, search]);
+
+  const analytics = useMemo(() => {
+    const dimRows = QUESTIONNAIRE_DIMENSIONS_4_LANG.map((dim) => {
+      const rows = allQuestions.filter((q) => q && q.dimension === dim.id);
+      const risks = rows
+        .map((q) => scoreToRisk(answers[q.id], q.reverse))
+        .filter((n) => n > 0);
+
+      const avg = risks.length
+        ? Math.round(risks.reduce((a, b) => a + b, 0) / risks.length)
+        : 0;
+
+      return {
+        ...dim,
+        count: rows.length,
+        answered: rows.filter((q) => Number(answers[q.id]) > 0).length,
+        avg,
+      };
+    });
+
+    const allRisks = allQuestions
+      .map((q) => scoreToRisk(answers[q.id], q.reverse))
+      .filter((n) => n > 0);
+
+    const global = allRisks.length
+      ? Math.round(allRisks.reduce((a, b) => a + b, 0) / allRisks.length)
+      : 0;
+
+    const completion = Math.round(
+      (allQuestions.filter((q) => Number(answers[q.id]) > 0).length /
+        Math.max(1, allQuestions.length)) *
+        100
+    );
+
+    return { dimRows, global, completion };
+  }, [allQuestions, answers]);
+
+  const dir = LANGS.find((l) => l.id === lang)?.dir || "ltr";
+
+  function setScore(id, value) {
+    setAnswers((prev) => ({ ...prev, [id]: value }));
+  }
+
+  function addManualQuestion() {
+    if (!manual.item.trim() || !manual.fr.trim()) return;
+
+    const id = `manual_${Date.now()}`;
+
+    setManualQuestions((prev) => [
+      {
+        id,
+        dimension: manual.dimension,
+        item: manual.item.trim(),
+        source: manual.source,
+        reverse: manual.reverse,
+        fr: manual.fr.trim(),
+        en: manual.en.trim() || manual.fr.trim(),
+        ar: manual.ar.trim() || manual.fr.trim(),
+        tn: manual.tn.trim() || manual.ar.trim() || manual.fr.trim(),
+      },
+      ...prev,
+    ]);
+
+    setActiveDimension(manual.dimension);
+
+    setManual({
+      dimension: manual.dimension,
+      item: "",
+      fr: "",
+      en: "",
+      ar: "",
+      tn: "",
+      source: manual.source,
+      reverse: false,
+    });
+  }
+
+  function resetAll() {
+    setAnswers({});
+    setEvidence({});
+    setActions({});
+  }
+
+  function exportJson() {
+    const payload = {
+      generated_at: new Date().toISOString(),
+      language: lang,
+      global_score: analytics.global,
+      global_label: riskLabel(analytics.global, lang),
+      completion: analytics.completion,
+      dimensions: analytics.dimRows.map((d) => ({
+        id: d.id,
+        label: dimensionLabel(d, lang),
+        model: d.model,
+        count: d.count,
+        answered: d.answered,
+        average_risk: d.avg,
+        risk_label: riskLabel(d.avg, lang),
+      })),
+      answers: allQuestions.filter(Boolean).map((q) => ({
+        id: q.id,
+        dimension: q.dimension,
+        item: q.item,
+        source: q.source,
+        reverse: q.reverse,
+        question: {
+          fr: q.fr,
+          en: q.en,
+          ar: q.ar,
+          tn: q.tn,
+        },
+        score: Number(answers[q.id] || 0),
+        risk: scoreToRisk(answers[q.id], q.reverse),
+        risk_label: riskLabel(scoreToRisk(answers[q.id], q.reverse), lang),
+        evidence: evidence[q.id] || "",
+        action: actions[q.id] || "",
+      })),
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: "application/json;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "questionnaire-4-langues-sbm.json";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <section className="q4" dir={dir}>
+      <style>{`
+        .q4 {
+          color: #172033;
+          font-family: Inter, system-ui, sans-serif;
+        }
+
+        .q4-shell {
+          display: grid;
+          gap: 18px;
+        }
+
+        .q4-hero {
+          border-radius: 32px;
+          padding: 26px;
+          background:
+            radial-gradient(circle at top left, rgba(205,222,255,.78), transparent 35%),
+            linear-gradient(135deg, #f8f5ec 0%, #f3efe4 50%, #fbfaf6 100%);
+          border: 1px solid rgba(23,32,51,.12);
+          box-shadow: 0 24px 75px rgba(23,32,51,.12);
+        }
+
+        .q4-kicker {
+          font-size: 11px;
+          font-weight: 950;
+          letter-spacing: .13em;
+          text-transform: uppercase;
+          color: #667085;
+        }
+
+        .q4-title {
+          margin: 8px 0;
+          color: #111827;
+          font-size: clamp(28px, 4vw, 54px);
+          line-height: .98;
+          letter-spacing: -.055em;
+        }
+
+        .q4-lead {
+          margin: 0;
+          max-width: 1080px;
+          color: #4b5563;
+          line-height: 1.65;
+        }
+
+        .q4-lang {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+          margin-top: 18px;
+        }
+
+        .q4-btn {
+          border: 0;
+          border-radius: 15px;
+          padding: 11px 14px;
+          cursor: pointer;
+          font-weight: 900;
+          color: #fff;
+          background: #172033;
+        }
+
+        .q4-btn.secondary {
+          background: rgba(255,255,255,.72);
+          color: #172033;
+          border: 1px solid rgba(23,32,51,.12);
+        }
+
+        .q4-btn.active {
+          background: #172033;
+          color: #fff;
+        }
+
+        .q4-kpis {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+
+        .q4-kpi {
+          padding: 16px;
+          border-radius: 23px;
+          background: rgba(255,255,255,.74);
+          border: 1px solid rgba(23,32,51,.10);
+          box-shadow: 0 14px 36px rgba(23,32,51,.08);
+        }
+
+        .q4-kpi span {
+          display: block;
+          font-size: 12px;
+          color: #667085;
+          margin-bottom: 8px;
+        }
+
+        .q4-kpi strong {
+          color: #111827;
+          font-size: 30px;
+          letter-spacing: -.04em;
+        }
+
+        .q4-grid {
+          display: grid;
+          grid-template-columns: 330px minmax(0, 1fr);
+          gap: 18px;
+          align-items: start;
+        }
+
+        .q4-card {
+          padding: 18px;
+          border-radius: 27px;
+          background: rgba(255,255,255,.76);
+          border: 1px solid rgba(23,32,51,.10);
+          box-shadow: 0 14px 36px rgba(23,32,51,.08);
+        }
+
+        .q4-card h3 {
+          margin: 0 0 10px;
+          color: #111827;
+          letter-spacing: -.025em;
+        }
+
+        .q4-dim-list {
+          display: grid;
+          gap: 9px;
+        }
+
+        .q4-dim {
+          text-align: inherit;
+          border: 1px solid rgba(23,32,51,.10);
+          background: rgba(248,245,236,.78);
+          border-radius: 18px;
+          padding: 12px;
+          cursor: pointer;
+          color: #172033;
+        }
+
+        .q4-dim.active {
+          background: #172033;
+          color: #fff;
+          box-shadow: 0 14px 34px rgba(23,32,51,.18);
+        }
+
+        .q4-dim b {
+          display: block;
+          font-size: 13px;
+          margin-bottom: 5px;
+        }
+
+        .q4-dim small {
+          display: block;
+          opacity: .72;
+          line-height: 1.35;
+        }
+
+        .q4-bar {
+          height: 8px;
+          border-radius: 999px;
+          background: rgba(23,32,51,.10);
+          overflow: hidden;
+          margin-top: 9px;
+        }
+
+        .q4-dim.active .q4-bar {
+          background: rgba(255,255,255,.18);
+        }
+
+        .q4-bar i {
+          display: block;
+          height: 100%;
+          border-radius: inherit;
+          background: linear-gradient(90deg, #7c8da6, #172033);
+        }
+
+        .q4-toolbar {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto auto;
+          gap: 10px;
+          margin-bottom: 14px;
+        }
+
+        .q4-input,
+        .q4-select,
+        .q4-textarea {
+          width: 100%;
+          border: 1px solid rgba(23,32,51,.13);
+          background: rgba(255,255,255,.88);
+          color: #172033;
+          border-radius: 16px;
+          padding: 12px 13px;
+          outline: none;
+          font: inherit;
+        }
+
+        .q4-textarea {
+          min-height: 82px;
+          resize: vertical;
+        }
+
+        .q4-active-head {
+          padding: 16px;
+          border-radius: 22px;
+          background: rgba(248,245,236,.84);
+          border: 1px solid rgba(23,32,51,.08);
+          margin-bottom: 14px;
+        }
+
+        .q4-active-head h2 {
+          margin: 0 0 6px;
+          color: #111827;
+          letter-spacing: -.035em;
+        }
+
+        .q4-active-head p {
+          margin: 0;
+          color: #4b5563;
+          line-height: 1.55;
+        }
+
+        .q4-manual {
+          display: grid;
+          gap: 10px;
+        }
+
+        .q4-manual-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+
+        .q4-check {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+          color: #4b5563;
+          font-size: 13px;
+        }
+
+        .q4-questions {
+          display: grid;
+          gap: 12px;
+        }
+
+        .q4-question {
+          border-radius: 23px;
+          border: 1px solid rgba(23,32,51,.10);
+          background: rgba(255,255,255,.84);
+          padding: 16px;
+        }
+
+        .q4-question-top {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 12px;
+          align-items: start;
+        }
+
+        .q4-item {
+          font-size: 12px;
+          font-weight: 950;
+          color: #667085;
+          letter-spacing: .06em;
+          text-transform: uppercase;
+          margin-bottom: 5px;
+        }
+
+        .q4-question-title {
+          color: #111827;
+          font-size: 16px;
+          line-height: 1.55;
+          font-weight: 850;
+        }
+
+        .q4-translations {
+          margin-top: 12px;
+          display: grid;
+          gap: 6px;
+          padding: 12px;
+          border-radius: 16px;
+          background: rgba(248,245,236,.82);
+          border: 1px solid rgba(23,32,51,.08);
+        }
+
+        .q4-translations div {
+          color: #4b5563;
+          font-size: 12px;
+          line-height: 1.45;
+        }
+
+        .q4-translations b {
+          color: #111827;
+        }
+
+        .q4-tags {
+          display: flex;
+          gap: 7px;
+          flex-wrap: wrap;
+          margin-top: 9px;
+        }
+
+        .q4-tag {
+          display: inline-flex;
+          padding: 6px 9px;
+          border-radius: 999px;
+          background: rgba(23,32,51,.06);
+          border: 1px solid rgba(23,32,51,.09);
+          color: #4b5563;
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .q4-risk {
+          text-align: right;
+          min-width: 108px;
+        }
+
+        [dir="rtl"] .q4-risk {
+          text-align: left;
+        }
+
+        .q4-risk strong {
+          display: block;
+          color: #111827;
+          font-size: 22px;
+        }
+
+        .q4-risk span {
+          display: block;
+          color: #667085;
+          font-size: 12px;
+        }
+
+        .q4-scale {
+          display: grid;
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 7px;
+          margin: 14px 0;
+        }
+
+        .q4-scale button {
+          border: 1px solid rgba(23,32,51,.11);
+          background: rgba(248,245,236,.82);
+          color: #172033;
+          border-radius: 14px;
+          padding: 10px 6px;
+          cursor: pointer;
+          font-weight: 900;
+        }
+
+        .q4-scale button.active {
+          background: #172033;
+          color: #fff;
+        }
+
+        .q4-q-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+
+        @media (max-width: 1100px) {
+          .q4-grid,
+          .q4-q-grid,
+          .q4-manual-grid,
+          .q4-toolbar,
+          .q4-kpis {
+            grid-template-columns: 1fr;
+          }
+
+          .q4-scale {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+
+          .q4-question-top {
+            grid-template-columns: 1fr;
+          }
+
+          .q4-risk {
+            text-align: inherit;
+          }
+        }
+      `}</style>
+
+      <div className="q4-shell">
+        <section className="q4-hero">
+          <div className="q4-kicker">
+            Questionnaire actuel · banque 4 langues · analyse scientifique
+          </div>
+          <h1 className="q4-title">
+            Questionnaire terrain multilingue dynamique
+          </h1>
+          <p className="q4-lead">
+            Les questions sont structurées par modèle scientifique et disponibles en
+            français, anglais, arabe et tunisien. Chaque réponse produit un score de
+            risque, une lecture de criticité, une preuve terrain et une action proposée.
+          </p>
+
+          <div className="q4-lang">
+            {LANGS.map((l) => (
+              <button
+                type="button"
+                key={l.id}
+                className={`q4-btn ${lang === l.id ? "active" : "secondary"}`}
+                onClick={() => setLang(l.id)}
+              >
+                {l.label} · {l.name}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="q4-kpis">
+          <div className="q4-kpi">
+            <span>Score global</span>
+            <strong>{analytics.global}/100</strong>
+          </div>
+          <div className="q4-kpi">
+            <span>Niveau global</span>
+            <strong>{riskLabel(analytics.global, lang)}</strong>
+          </div>
+          <div className="q4-kpi">
+            <span>Complétude</span>
+            <strong>{analytics.completion}%</strong>
+          </div>
+        </section>
+
+        <div className="q4-grid">
+          <aside className="q4-card">
+            <h3>Dimensions</h3>
+            <div className="q4-dim-list">
+              {analytics.dimRows.map((dim) => (
+                <button
+                  type="button"
+                  key={dim.id}
+                  className={`q4-dim ${activeDimension === dim.id ? "active" : ""}`}
+                  onClick={() => setActiveDimension(dim.id)}
+                >
+                  <b>{dimensionLabel(dim, lang)}</b>
+                  <small>{dim.model}</small>
+                  <small>
+                    {dim.answered}/{dim.count} · {riskLabel(dim.avg, lang)}
+                  </small>
+                  <div className="q4-bar">
+                    <i style={{ width: `${dim.avg}%` }} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <main>
+            <section className="q4-card" style={{ marginBottom: 18 }}>
+              <h3>Ajouter une question manuellement</h3>
+
+              <div className="q4-manual">
+                <div className="q4-manual-grid">
+                  <select
+                    className="q4-select"
+                    value={manual.dimension}
+                    onChange={(e) =>
+                      setManual((p) => ({ ...p, dimension: e.target.value }))
+                    }
+                  >
+                    {QUESTIONNAIRE_DIMENSIONS_4_LANG.map((dim) => (
+                      <option key={dim.id} value={dim.id}>
+                        {dimensionLabel(dim, lang)}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    className="q4-select"
+                    value={manual.source}
+                    onChange={(e) =>
+                      setManual((p) => ({ ...p, source: e.target.value }))
+                    }
+                  >
+                    <option value="operator">Opérateur</option>
+                    <option value="observation">Observation</option>
+                    <option value="video">Vidéo</option>
+                    <option value="measure">Mesure</option>
+                    <option value="operation_sheet">Fiche opération</option>
+                  </select>
+                </div>
+
+                <input
+                  className="q4-input"
+                  value={manual.item}
+                  onChange={(e) => setManual((p) => ({ ...p, item: e.target.value }))}
+                  placeholder="Item / thème de la question"
+                />
+
+                <div className="q4-manual-grid">
+                  <textarea
+                    className="q4-textarea"
+                    value={manual.fr}
+                    onChange={(e) => setManual((p) => ({ ...p, fr: e.target.value }))}
+                    placeholder="Question en français"
+                  />
+                  <textarea
+                    className="q4-textarea"
+                    value={manual.en}
+                    onChange={(e) => setManual((p) => ({ ...p, en: e.target.value }))}
+                    placeholder="Question in English"
+                  />
+                  <textarea
+                    className="q4-textarea"
+                    value={manual.ar}
+                    onChange={(e) => setManual((p) => ({ ...p, ar: e.target.value }))}
+                    placeholder="السؤال بالعربية"
+                    dir="rtl"
+                  />
+                  <textarea
+                    className="q4-textarea"
+                    value={manual.tn}
+                    onChange={(e) => setManual((p) => ({ ...p, tn: e.target.value }))}
+                    placeholder="السؤال بالتونسي"
+                    dir="rtl"
+                  />
+                </div>
+
+                <label className="q4-check">
+                  <input
+                    type="checkbox"
+                    checked={manual.reverse}
+                    onChange={(e) =>
+                      setManual((p) => ({ ...p, reverse: e.target.checked }))
+                    }
+                  />
+                  Item inversé : une réponse élevée diminue le risque
+                </label>
+
+                <button type="button" className="q4-btn" onClick={addManualQuestion}>
+                  Ajouter la question
+                </button>
+              </div>
+            </section>
+
+            <section className="q4-card">
+              <div className="q4-active-head">
+                <h2>{dimensionLabel(activeDim, lang)}</h2>
+                <p>
+                  <b>Modèle associé : </b>
+                  {activeDim.model}
+                </p>
+              </div>
+
+              <div className="q4-toolbar">
+                <input
+                  className="q4-input"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Rechercher une question..."
+                />
+                <button type="button" className="q4-btn secondary" onClick={resetAll}>
+                  Réinitialiser
+                </button>
+                <button type="button" className="q4-btn" onClick={exportJson}>
+                  Export JSON
+                </button>
+              </div>
+
+              <div className="q4-questions">
+                {filteredQuestions.map((question) => {
+                  const score = Number(answers[question.id] || 0);
+                  const risk = scoreToRisk(score, question.reverse);
+                  const qText = getQuestionText(question, lang);
+
+                  return (
+                    <article className="q4-question" key={question.id}>
+                      <div className="q4-question-top">
+                        <div>
+                          <div className="q4-item">{question.item}</div>
+                          <div className="q4-question-title">{qText}</div>
+
+                          <div className="q4-tags">
+                            <span className="q4-tag">
+                              {(SOURCE_LABELS[lang] || SOURCE_LABELS.fr)[question.source] ||
+                                question.source}
+                            </span>
+                            <span className="q4-tag">
+                              {question.reverse ? "Item inversé" : "Risque direct"}
+                            </span>
+                            <span className="q4-tag">{activeDim.model}</span>
+                          </div>
+                        </div>
+
+                        <div className="q4-risk">
+                          <strong>{risk}/100</strong>
+                          <span>{riskLabel(risk, lang)}</span>
+                        </div>
+                      </div>
+
+                      <div className="q4-translations">
+                        <div><b>FR</b> · {question.fr}</div>
+                        <div><b>EN</b> · {question.en}</div>
+                        <div dir="rtl"><b>AR</b> · {question.ar}</div>
+                        <div dir="rtl"><b>TN</b> · {question.tn}</div>
+                      </div>
+
+                      <div className="q4-scale">
+                        {[0, 1, 2, 3, 4, 5].map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={score === value ? "active" : ""}
+                            title={scaleMeaning(value, lang)}
+                            onClick={() => setScore(question.id, value)}
+                          >
+                            {value}
+                            <br />
+                            <small>{scaleLabel(value, lang)}</small>
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="q4-q-grid">
+                        <textarea
+                          className="q4-textarea"
+                          value={evidence[question.id] || ""}
+                          onChange={(e) =>
+                            setEvidence((prev) => ({
+                              ...prev,
+                              [question.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Preuve terrain : observation, verbatim, vidéo, mesure..."
+                        />
+                        <textarea
+                          className="q4-textarea"
+                          value={actions[question.id] || ""}
+                          onChange={(e) =>
+                            setActions((prev) => ({
+                              ...prev,
+                              [question.id]: e.target.value,
+                            }))
+                          }
+                          placeholder="Action proposée : poste, outil, pause, rotation, organisation..."
+                        />
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          </main>
+        </div>
+      </div>
+    </section>
+  );
+}
+

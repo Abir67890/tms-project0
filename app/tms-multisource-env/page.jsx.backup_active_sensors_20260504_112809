@@ -1,0 +1,24 @@
+"use client";
+
+export default function TMSMultiSourceEnvironmentPage() {
+  return (
+    <main
+      style={{
+        minHeight: "100vh",
+        background: "#05070B"
+      }}
+    >
+      <iframe
+        title="ErgoAI TMS Multi-source Environment Analyzer"
+        src="/tms-multisource-env.html"
+        allow="camera; microphone; accelerometer; gyroscope; xr-spatial-tracking"
+        style={{
+          width: "100%",
+          height: "100vh",
+          border: 0,
+          display: "block"
+        }}
+      />
+    </main>
+  );
+}

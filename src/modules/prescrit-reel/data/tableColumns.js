@@ -1,0 +1,25 @@
+export const prescritReelTableColumns = [
+  "ordre",
+  "sous_tache",
+  "phase",
+  "temps_prescrit",
+  "reel_1",
+  "reel_2",
+  "reel_3",
+  "reel_4",
+  "reel_5",
+  "moyenne_reel",
+  "ecart_sec",
+  "performance_pct",
+  "niveau_ecart",
+  "criticite",
+  "variabilite",
+  "stabilite",
+  "derive",
+  "causes_probables",
+  "commentaire_ergonomique",
+  "timestamp_debut",
+  "timestamp_fin",
+];
+
+export default prescritReelTableColumns;

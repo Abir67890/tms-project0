@@ -1,0 +1,623 @@
+﻿"use client";
+
+import React, { useRef, useState } from "react";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://127.0.0.1:8010";
+
+export default function AIVisionTMSPage() {
+  const imageInputRef = useRef(null);
+  const videoInputRef = useRef(null);
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+
+  const [mode, setMode] = useState("image");
+  const [preview, setPreview] = useState("");
+  const [ipUrl, setIpUrl] = useState("");
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [status, setStatus] = useState("Prêt");
+
+  function clearResult() {
+    setResult(null);
+    setError("");
+  }
+
+  function stopCamera() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+
+    setCameraActive(false);
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+  }
+
+  function handleImageFile(e) {
+    stopCamera();
+    clearResult();
+
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    setMode("image");
+    setPreview(URL.createObjectURL(file));
+    setStatus("Image chargée");
+  }
+
+  function handleVideoFile(e) {
+    stopCamera();
+    clearResult();
+
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    setMode("video");
+    setPreview(URL.createObjectURL(file));
+    setStatus("Vidéo locale chargée");
+
+    setTimeout(() => {
+      if (videoRef.current) {
+        videoRef.current.src = URL.createObjectURL(file);
+        videoRef.current.controls = true;
+        videoRef.current.muted = true;
+        videoRef.current.playsInline = true;
+      }
+    }, 50);
+  }
+
+  async function startLiveCamera() {
+    clearResult();
+    setMode("camera");
+    setPreview("");
+
+    try {
+      stopCamera();
+
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30 },
+        },
+        audio: false,
+      });
+
+      streamRef.current = stream;
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.muted = true;
+        videoRef.current.playsInline = true;
+        videoRef.current.autoplay = true;
+
+        await videoRef.current.play();
+      }
+
+      setCameraActive(true);
+      setStatus("Caméra live active");
+    } catch (e) {
+      setError(e?.message || String(e));
+      setStatus("Erreur caméra");
+    }
+  }
+
+  function loadIpCamera() {
+    stopCamera();
+    clearResult();
+    setMode("ip");
+
+    if (!ipUrl.trim()) {
+      setError("Ajoute une URL caméra IP / stream.");
+      return;
+    }
+
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+      videoRef.current.src = ipUrl.trim();
+      videoRef.current.controls = true;
+      videoRef.current.muted = true;
+      videoRef.current.playsInline = true;
+      videoRef.current.crossOrigin = "anonymous";
+
+      videoRef.current
+        .play()
+        .then(() => {
+          setStatus("Flux IP chargé");
+        })
+        .catch((e) => {
+          setError(
+            "Le navigateur ne peut pas lire ce flux directement. Utilise plutôt un flux HTTP MP4/WebM/HLS ou passe par un proxy FFmpeg backend. Détail: " +
+              (e?.message || String(e))
+          );
+        });
+    }
+  }
+
+  async function analyzeUploadedImage() {
+    const file = imageInputRef.current?.files?.[0];
+
+    if (!file) {
+      setError("Choisis une image.");
+      return;
+    }
+
+    await sendBlobToBackend(file, "image-upload.jpg");
+  }
+
+  async function captureAndAnalyzeFrame() {
+    const video = videoRef.current;
+
+    if (!video) {
+      setError("Aucune vidéo/caméra disponible.");
+      return;
+    }
+
+    if (!video.videoWidth || !video.videoHeight) {
+      setError("La vidéo n’est pas encore prête. Lance la lecture puis réessaie.");
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      async (blob) => {
+        if (!blob) {
+          setError("Impossible d’extraire une frame.");
+          return;
+        }
+
+        await sendBlobToBackend(blob, "captured-frame.jpg");
+      },
+      "image/jpeg",
+      0.92
+    );
+  }
+
+  async function sendBlobToBackend(blob, filename) {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    setStatus("Analyse YOLO + MMPose en cours...");
+
+    try {
+      const form = new FormData();
+      form.append("file", blob, filename);
+
+      const res = await fetch(`${API_BASE}/api/v1/vision-ai/analyze-frame`, {
+        method: "POST",
+        body: form,
+      });
+
+      const text = await res.text();
+
+      if (!res.ok) {
+        throw new Error(`Backend error ${res.status}: ${text}`);
+      }
+
+      setResult(JSON.parse(text));
+      setStatus("Analyse terminée");
+    } catch (e) {
+      setError(e?.message || String(e));
+      setStatus("Erreur analyse");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main style={styles.page}>
+      <section style={styles.hero}>
+        <div>
+          <div style={styles.badge}>
+            YOLO + MMPose · Multi-input Vision IA
+          </div>
+
+          <h1 style={styles.title}>
+            Analyse TMS par image, vidéo, caméra live et caméra IP
+          </h1>
+
+          <p style={styles.subtitle}>
+            Cette version extrait une frame depuis chaque source puis l’envoie au
+            backend YOLO + MMPose pour détecter les objets, les personnes, les
+            articulations et calculer le score ergonomique TMS.
+          </p>
+        </div>
+
+        <div style={styles.statusCard}>
+          <span style={styles.statusLabel}>État</span>
+          <strong style={styles.statusValue}>{status}</strong>
+          <span style={styles.apiText}>{API_BASE}</span>
+        </div>
+      </section>
+
+      <section style={styles.tabs}>
+        {[
+          ["image", "Image"],
+          ["video", "Vidéo locale"],
+          ["camera", "Caméra live"],
+          ["ip", "Caméra IP"],
+        ].map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => {
+              setMode(id);
+              clearResult();
+            }}
+            style={{
+              ...styles.tab,
+              ...(mode === id ? styles.tabActive : {}),
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </section>
+
+      <section style={styles.grid}>
+        <div style={styles.card}>
+          <h2 style={styles.cardTitle}>Source d’entrée</h2>
+
+          {mode === "image" ? (
+            <div style={styles.block}>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleImageFile}
+                style={styles.input}
+              />
+
+              {preview ? (
+                <img src={preview} alt="Image preview" style={styles.previewImage} />
+              ) : (
+                <div style={styles.emptyBox}>Choisis une image</div>
+              )}
+
+              <button
+                onClick={analyzeUploadedImage}
+                disabled={busy}
+                style={styles.primaryButton}
+              >
+                {busy ? "Analyse..." : "Analyser image avec YOLO + MMPose"}
+              </button>
+            </div>
+          ) : null}
+
+          {mode === "video" ? (
+            <div style={styles.block}>
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/*"
+                onChange={handleVideoFile}
+                style={styles.input}
+              />
+
+              <video ref={videoRef} style={styles.video} controls muted playsInline />
+
+              <button
+                onClick={captureAndAnalyzeFrame}
+                disabled={busy}
+                style={styles.primaryButton}
+              >
+                {busy ? "Analyse..." : "Capturer frame + analyser"}
+              </button>
+            </div>
+          ) : null}
+
+          {mode === "camera" ? (
+            <div style={styles.block}>
+              <video ref={videoRef} style={styles.video} muted playsInline autoPlay />
+
+              <div style={styles.actions}>
+                <button onClick={startLiveCamera} style={styles.primaryButton}>
+                  Démarrer caméra live
+                </button>
+
+                <button onClick={stopCamera} style={styles.secondaryButton}>
+                  Stop caméra
+                </button>
+              </div>
+
+              <button
+                onClick={captureAndAnalyzeFrame}
+                disabled={busy || !cameraActive}
+                style={styles.primaryButton}
+              >
+                {busy ? "Analyse..." : "Capturer frame caméra + analyser"}
+              </button>
+            </div>
+          ) : null}
+
+          {mode === "ip" ? (
+            <div style={styles.block}>
+              <input
+                value={ipUrl}
+                onChange={(e) => setIpUrl(e.target.value)}
+                placeholder="Exemple: http://192.168.1.20:8080/video ou stream HLS compatible"
+                style={styles.input}
+              />
+
+              <button onClick={loadIpCamera} style={styles.secondaryButton}>
+                Charger flux IP
+              </button>
+
+              <video ref={videoRef} style={styles.video} controls muted playsInline />
+
+              <button
+                onClick={captureAndAnalyzeFrame}
+                disabled={busy}
+                style={styles.primaryButton}
+              >
+                {busy ? "Analyse..." : "Capturer frame IP + analyser"}
+              </button>
+
+              <p style={styles.note}>
+                Remarque : beaucoup de caméras IP utilisent RTSP/MJPEG non lisible
+                directement par le navigateur. Pour RTSP, il faudra ajouter un proxy
+                backend FFmpeg vers HLS/WebRTC.
+              </p>
+            </div>
+          ) : null}
+
+          {error ? <pre style={styles.error}>{error}</pre> : null}
+        </div>
+
+        <div style={styles.card}>
+          <h2 style={styles.cardTitle}>Résultat YOLO + MMPose</h2>
+
+          {!result ? (
+            <div style={styles.emptyBox}>
+              Aucun résultat encore. Choisis une source, capture une frame, puis analyse.
+            </div>
+          ) : (
+            <>
+              <div style={styles.metrics}>
+                <Metric
+                  label="YOLO objets"
+                  value={result?.summary?.objects_detected_by_yolo ?? 0}
+                />
+                <Metric
+                  label="MMPose personnes"
+                  value={result?.summary?.persons_detected_by_pose ?? 0}
+                />
+                <Metric
+                  label="Score TMS"
+                  value={result?.summary?.best_global_tms_score ?? 0}
+                />
+              </div>
+
+              <pre style={styles.json}>
+                {JSON.stringify(result, null, 2)}
+              </pre>
+            </>
+          )}
+        </div>
+      </section>
+
+      <canvas ref={canvasRef} style={{ display: "none" }} />
+    </main>
+  );
+}
+
+function Metric({ label, value }) {
+  return (
+    <div style={styles.metric}>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    padding: "34px",
+    background:
+      "radial-gradient(circle at 10% 10%, rgba(34,211,238,0.22), transparent 32%), radial-gradient(circle at 90% 10%, rgba(168,85,247,0.20), transparent 32%), #020617",
+    color: "#eaf6ff",
+    fontFamily: "Inter, Arial, sans-serif",
+  },
+  hero: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) 300px",
+    gap: "22px",
+    alignItems: "stretch",
+    marginBottom: "22px",
+  },
+  badge: {
+    display: "inline-flex",
+    padding: "9px 13px",
+    borderRadius: "999px",
+    background: "rgba(34,211,238,0.14)",
+    border: "1px solid rgba(34,211,238,0.26)",
+    color: "#a5f3fc",
+    fontSize: "12px",
+    fontWeight: 950,
+    letterSpacing: "0.13em",
+    textTransform: "uppercase",
+  },
+  title: {
+    margin: "18px 0 0",
+    fontSize: "clamp(36px, 5vw, 72px)",
+    lineHeight: 0.95,
+    letterSpacing: "-0.06em",
+  },
+  subtitle: {
+    maxWidth: "950px",
+    color: "#cbd5e1",
+    fontSize: "18px",
+    lineHeight: 1.75,
+  },
+  statusCard: {
+    padding: "22px",
+    borderRadius: "28px",
+    background: "rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.14)",
+  },
+  statusLabel: {
+    color: "#94a3b8",
+    fontSize: "12px",
+    fontWeight: 900,
+  },
+  statusValue: {
+    display: "block",
+    marginTop: "10px",
+    fontSize: "24px",
+  },
+  apiText: {
+    display: "block",
+    marginTop: "12px",
+    color: "#bae6fd",
+    fontSize: "12px",
+    wordBreak: "break-all",
+  },
+  tabs: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginBottom: "22px",
+  },
+  tab: {
+    padding: "12px 16px",
+    borderRadius: "999px",
+    border: "1px solid rgba(255,255,255,0.14)",
+    background: "rgba(255,255,255,0.06)",
+    color: "#cbd5e1",
+    cursor: "pointer",
+    fontWeight: 850,
+  },
+  tabActive: {
+    background: "linear-gradient(135deg, #22d3ee, #a78bfa)",
+    color: "#020617",
+  },
+  grid: {
+    display: "grid",
+    gridTemplateColumns: "minmax(340px, 0.95fr) minmax(340px, 1.05fr)",
+    gap: "22px",
+  },
+  card: {
+    padding: "22px",
+    borderRadius: "28px",
+    background: "rgba(15,23,42,0.88)",
+    border: "1px solid rgba(255,255,255,0.14)",
+    boxShadow: "0 24px 70px rgba(0,0,0,0.30)",
+  },
+  cardTitle: {
+    marginTop: 0,
+  },
+  block: {
+    display: "grid",
+    gap: "14px",
+  },
+  input: {
+    width: "100%",
+    padding: "14px",
+    borderRadius: "16px",
+    border: "1px solid rgba(255,255,255,0.16)",
+    background: "#020617",
+    color: "#eaf6ff",
+  },
+  previewImage: {
+    width: "100%",
+    maxHeight: "460px",
+    objectFit: "contain",
+    background: "#000",
+    borderRadius: "20px",
+    border: "1px solid rgba(255,255,255,0.10)",
+  },
+  video: {
+    width: "100%",
+    minHeight: "320px",
+    maxHeight: "520px",
+    objectFit: "contain",
+    background: "#000",
+    borderRadius: "20px",
+    border: "1px solid rgba(255,255,255,0.10)",
+  },
+  actions: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: "10px",
+  },
+  primaryButton: {
+    width: "100%",
+    padding: "15px 18px",
+    borderRadius: "18px",
+    border: "none",
+    background: "linear-gradient(135deg, #22d3ee, #a78bfa)",
+    color: "#020617",
+    fontWeight: 950,
+    cursor: "pointer",
+  },
+  secondaryButton: {
+    width: "100%",
+    padding: "15px 18px",
+    borderRadius: "18px",
+    border: "1px solid rgba(255,255,255,0.16)",
+    background: "rgba(255,255,255,0.08)",
+    color: "#eaf6ff",
+    fontWeight: 850,
+    cursor: "pointer",
+  },
+  note: {
+    color: "#fef3c7",
+    lineHeight: 1.6,
+    fontSize: "14px",
+  },
+  emptyBox: {
+    minHeight: "220px",
+    display: "grid",
+    placeItems: "center",
+    border: "1px dashed rgba(255,255,255,0.20)",
+    borderRadius: "20px",
+    color: "#94a3b8",
+    textAlign: "center",
+    padding: "20px",
+  },
+  error: {
+    whiteSpace: "pre-wrap",
+    color: "#fecaca",
+    background: "rgba(127,29,29,0.35)",
+    padding: "14px",
+    borderRadius: "16px",
+  },
+  metrics: {
+    display: "grid",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    gap: "10px",
+    marginBottom: "14px",
+  },
+  metric: {
+    padding: "14px",
+    borderRadius: "18px",
+    background: "rgba(34,211,238,0.10)",
+    border: "1px solid rgba(34,211,238,0.22)",
+    textAlign: "center",
+  },
+  json: {
+    maxHeight: "560px",
+    overflow: "auto",
+    whiteSpace: "pre-wrap",
+    background: "#020617",
+    color: "#bbf7d0",
+    padding: "16px",
+    borderRadius: "18px",
+    border: "1px solid rgba(255,255,255,0.12)",
+  },
+};

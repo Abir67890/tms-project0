@@ -1,0 +1,959 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+const C = {
+  ink: "#0B1220",
+  navy: "#07111F",
+  slate: "#111827",
+  paper: "#FFFFFF",
+  soft: "#F6F8FB",
+  line: "#D7DEE8",
+  muted: "#64748B",
+  lime: "#B7E300",
+  limeDark: "#5F7F00",
+  cyan: "#06B6D4",
+  blue: "#2563EB",
+  green: "#16A34A",
+  amber: "#F59E0B",
+  orange: "#EA580C",
+  red: "#DC2626",
+  violet: "#7C3AED",
+  pink: "#DB2777"
+};
+
+const PROCESSES = [
+  { id: "coupe", name: "Coupe textile", area: "Préparation / Coupe", targetFpy: 96 },
+  { id: "piquage", name: "Piquage / couture", area: "Assemblage", targetFpy: 97 },
+  { id: "repassage", name: "Repassage", area: "Présentation", targetFpy: 98 },
+  { id: "finition", name: "Finition", area: "Accessoires / finition", targetFpy: 97 },
+  { id: "controle", name: "Contrôle qualité", area: "Inspection", targetFpy: 99 },
+  { id: "emballage", name: "Emballage", area: "Sortie produit", targetFpy: 98 }
+];
+
+const DEFECTS = [
+  "Erreur dimensionnelle",
+  "Bord / couture irrégulière",
+  "Pli / tension textile",
+  "Erreur marquage / étiquetage",
+  "Accessoire manquant",
+  "Présentation non conforme",
+  "Détection tardive"
+];
+
+const SOURCES_5M = ["Méthode", "Matière", "Machine", "Milieu", "Main-d’œuvre"];
+const GATES = ["Incoming", "In-process", "Final", "Client / late"];
+
+const initialProduction = {
+  coupe: 620,
+  piquage: 480,
+  repassage: 340,
+  finition: 410,
+  controle: 390,
+  emballage: 360
+};
+
+const initialEnv = {
+  coupe: { lux: 460, temp: 28, noise: 74, order: 6 },
+  piquage: { lux: 520, temp: 26, noise: 69, order: 7 },
+  repassage: { lux: 510, temp: 31, noise: 65, order: 6 },
+  finition: { lux: 500, temp: 27, noise: 68, order: 6 },
+  controle: { lux: 720, temp: 25, noise: 60, order: 8 },
+  emballage: { lux: 480, temp: 27, noise: 67, order: 7 }
+};
+
+const initialGaps = {
+  coupe: { standard: 46, trace: 34, selfCheck: 52, variability: 70 },
+  piquage: { standard: 35, trace: 30, selfCheck: 40, variability: 56 },
+  repassage: { standard: 30, trace: 24, selfCheck: 36, variability: 48 },
+  finition: { standard: 42, trace: 31, selfCheck: 44, variability: 62 },
+  controle: { standard: 26, trace: 20, selfCheck: 22, variability: 34 },
+  emballage: { standard: 22, trace: 18, selfCheck: 26, variability: 26 }
+};
+
+const initialIncidents = [
+  { id: 1, process: "coupe", defect: "Erreur dimensionnelle", qty: 7, severity: 5, gate: "Final", source: "Méthode", shift: "Matin" },
+  { id: 2, process: "coupe", defect: "Pli / tension textile", qty: 4, severity: 4, gate: "In-process", source: "Matière", shift: "Après-midi" },
+  { id: 3, process: "piquage", defect: "Bord / couture irrégulière", qty: 6, severity: 4, gate: "Final", source: "Main-d’œuvre", shift: "Matin" },
+  { id: 4, process: "repassage", defect: "Présentation non conforme", qty: 5, severity: 3, gate: "Final", source: "Milieu", shift: "Après-midi" },
+  { id: 5, process: "finition", defect: "Accessoire manquant", qty: 4, severity: 4, gate: "Final", source: "Méthode", shift: "Soir" },
+  { id: 6, process: "controle", defect: "Détection tardive", qty: 6, severity: 5, gate: "Client / late", source: "Méthode", shift: "Matin" },
+  { id: 7, process: "emballage", defect: "Erreur marquage / étiquetage", qty: 5, severity: 3, gate: "Final", source: "Main-d’œuvre", shift: "Après-midi" },
+  { id: 8, process: "coupe", defect: "Erreur dimensionnelle", qty: 5, severity: 5, gate: "Client / late", source: "Méthode", shift: "Soir" }
+];
+
+const initialCapa = [
+  { id: 1, title: "Standard visuel dimensions client", process: "coupe", owner: "Qualité", priority: "P1", status: "Open" },
+  { id: 2, title: "Quality gate en cours de piquage", process: "piquage", owner: "Production", priority: "P1", status: "In progress" },
+  { id: 3, title: "Poka-yoke accessoires finition", process: "finition", owner: "Méthodes", priority: "P2", status: "Open" },
+  { id: 4, title: "Boucle détection tardive client", process: "controle", owner: "Qualité", priority: "P1", status: "Closed" }
+];
+
+function sum(arr, fn = (x) => x) {
+  return arr.reduce((acc, item) => acc + fn(item), 0);
+}
+
+function avg(arr, fn = (x) => x) {
+  return arr.length ? sum(arr, fn) / arr.length : 0;
+}
+
+function clamp(value, min = 0, max = 100) {
+  return Math.max(min, Math.min(max, Number(value) || 0));
+}
+
+function processName(id) {
+  return PROCESSES.find((p) => p.id === id)?.name || id;
+}
+
+function riskColor(v) {
+  if (v >= 75) return C.red;
+  if (v >= 55) return C.orange;
+  if (v >= 35) return C.amber;
+  return C.green;
+}
+
+function envRisk(e) {
+  let risk = 0;
+  if (e.lux < 500) risk += (500 - e.lux) * 0.09;
+  if (e.temp > 26) risk += (e.temp - 26) * 4.5;
+  if (e.noise > 70) risk += (e.noise - 70) * 3;
+  risk += (10 - e.order) * 5;
+  return clamp(Math.round(risk));
+}
+
+function computeAll({ incidents, production, env, gaps, capa }) {
+  const totalProduction = sum(Object.values(production));
+  const totalDefects = sum(incidents, (i) => i.qty);
+  const severeDefects = sum(incidents.filter((i) => i.severity >= 4), (i) => i.qty);
+  const lateDefects = sum(incidents.filter((i) => i.gate === "Client / late"), (i) => i.qty);
+  const fpy = clamp(100 - (totalDefects / Math.max(1, totalProduction)) * 100);
+  const lateRate = totalDefects ? (lateDefects / totalDefects) * 100 : 0;
+  const capaClosure = capa.length ? (capa.filter((c) => c.status === "Closed").length / capa.length) * 100 : 0;
+
+  const processRows = PROCESSES.map((p) => {
+    const rows = incidents.filter((i) => i.process === p.id);
+    const qty = sum(rows, (i) => i.qty);
+    const weighted = sum(rows, (i) => i.qty * i.severity + (i.gate === "Client / late" ? i.qty * 3 : 0));
+    const gapAvg = avg(Object.values(gaps[p.id]));
+    const er = envRisk(env[p.id]);
+    const prod = production[p.id] || 1;
+    const defectRate = (qty / prod) * 100;
+    const score = clamp(Math.round(defectRate * 8 + weighted * 0.9 + gapAvg * 0.28 + er * 0.22), 0, 100);
+    const localFpy = clamp(100 - defectRate);
+    return {
+      id: p.id,
+      name: p.name,
+      area: p.area,
+      qty,
+      prod,
+      defectRate,
+      score,
+      fpy: localFpy,
+      gapAvg,
+      envRisk: er,
+      targetFpy: p.targetFpy
+    };
+  }).sort((a, b) => b.score - a.score);
+
+  const pareto = DEFECTS.map((d) => {
+    const rows = incidents.filter((i) => i.defect === d);
+    return {
+      label: d,
+      qty: sum(rows, (i) => i.qty),
+      severity: avg(rows, (i) => i.severity)
+    };
+  }).filter((r) => r.qty > 0).sort((a, b) => b.qty - a.qty);
+
+  const gates = GATES.map((g) => ({
+    label: g,
+    qty: sum(incidents.filter((i) => i.gate === g), (i) => i.qty)
+  }));
+
+  const source5m = SOURCES_5M.map((s) => ({
+    label: s,
+    qty: sum(incidents.filter((i) => i.source === s), (i) => i.qty)
+  })).sort((a, b) => b.qty - a.qty);
+
+  const fmea = DEFECTS.map((d) => {
+    const rows = incidents.filter((i) => i.defect === d);
+    const qty = sum(rows, (i) => i.qty);
+    const severity = rows.length ? Math.max(1, Math.round(avg(rows, (i) => i.severity) * 2)) : 1;
+    const occurrence = Math.min(10, Math.max(1, Math.round(qty / 2)));
+    const late = sum(rows.filter((i) => i.gate === "Client / late"), (i) => i.qty);
+    const detection = qty ? Math.max(1, Math.round(1 + (late / qty) * 9)) : 1;
+    return { mode: d, qty, severity, occurrence, detection, rpn: severity * occurrence * detection };
+  }).filter((r) => r.qty > 0).sort((a, b) => b.rpn - a.rpn);
+
+  const maturity = clamp(
+    Math.round(
+      fpy * 0.25 +
+      (100 - lateRate) * 0.25 +
+      capaClosure * 0.18 +
+      (100 - avg(processRows, (p) => p.envRisk)) * 0.16 +
+      (100 - avg(processRows, (p) => p.gapAvg)) * 0.16
+    )
+  );
+
+  return {
+    totalProduction,
+    totalDefects,
+    severeDefects,
+    lateDefects,
+    fpy,
+    lateRate,
+    capaClosure,
+    processRows,
+    pareto,
+    gates,
+    source5m,
+    fmea,
+    maturity,
+    critical: processRows[0],
+    dominant: pareto[0]
+  };
+}
+
+export default function QualityErgonomicsSBMRedesign() {
+  const [tab, setTab] = useState("executive");
+  const [selected, setSelected] = useState("coupe");
+  const [incidents, setIncidents] = useState(initialIncidents);
+  const [production, setProduction] = useState(initialProduction);
+  const [env, setEnv] = useState(initialEnv);
+  const [gaps, setGaps] = useState(initialGaps);
+  const [capa, setCapa] = useState(initialCapa);
+
+  const [draft, setDraft] = useState({
+    process: "coupe",
+    defect: "Erreur dimensionnelle",
+    qty: 2,
+    severity: 4,
+    gate: "In-process",
+    source: "Méthode",
+    shift: "Matin"
+  });
+
+  const data = useMemo(
+    () => computeAll({ incidents, production, env, gaps, capa }),
+    [incidents, production, env, gaps, capa]
+  );
+
+  const selectedRow = data.processRows.find((p) => p.id === selected) || data.processRows[0];
+
+  function addIncident() {
+    setIncidents((prev) => [{ ...draft, id: Date.now() }, ...prev]);
+  }
+
+  function removeIncident(id) {
+    setIncidents((prev) => prev.filter((i) => i.id !== id));
+  }
+
+  function updateProduction(id, value) {
+    setProduction((p) => ({ ...p, [id]: Number(value) || 0 }));
+  }
+
+  function updateEnv(id, key, value) {
+    setEnv((p) => ({ ...p, [id]: { ...p[id], [key]: Number(value) || 0 } }));
+  }
+
+  function updateGap(id, key, value) {
+    setGaps((p) => ({ ...p, [id]: { ...p[id], [key]: Number(value) || 0 } }));
+  }
+
+  function updateCapa(id, status) {
+    setCapa((prev) => prev.map((c) => c.id === id ? { ...c, status } : c));
+  }
+
+  function exportJson() {
+    const payload = {
+      title: "SBM Quality Industry Cockpit",
+      generatedAt: new Date().toISOString(),
+      incidents,
+      production,
+      environment: env,
+      prescritReelGaps: gaps,
+      capa,
+      metrics: data
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "SBM_quality_industry_cockpit.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <main className="shell">
+      <style>{`
+        * { box-sizing: border-box; }
+        html, body {
+          margin: 0;
+          background:
+            radial-gradient(circle at 14% 0%, rgba(183,227,0,.14), transparent 30%),
+            radial-gradient(circle at 88% 8%, rgba(6,182,212,.17), transparent 32%),
+            radial-gradient(circle at 70% 82%, rgba(124,58,237,.12), transparent 33%),
+            linear-gradient(135deg, #07111F, #04070D 68%);
+          -webkit-print-color-adjust: exact !important;
+          print-color-adjust: exact !important;
+        }
+        .shell {
+          min-height: 100vh;
+          padding: 18px;
+          color: ${C.ink};
+          font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif;
+        }
+        .container { max-width: 1720px; margin: 0 auto; }
+        .hero {
+          border: 1px solid rgba(255,255,255,.20);
+          border-radius: 34px;
+          background:
+            linear-gradient(135deg, rgba(255,255,255,.97), rgba(248,250,252,.94)),
+            radial-gradient(circle at top right, rgba(183,227,0,.16), transparent 36%);
+          box-shadow: 0 34px 115px rgba(0,0,0,.38);
+          padding: 26px;
+          display: grid;
+          grid-template-columns: 1.25fr .75fr;
+          gap: 20px;
+          margin-bottom: 18px;
+        }
+        .brand {
+          display: flex;
+          gap: 12px;
+          align-items: center;
+          margin-bottom: 18px;
+        }
+        .brand strong {
+          display: block;
+          font-size: 34px;
+          color: ${C.ink};
+          line-height: 1;
+          letter-spacing: -1.4px;
+        }
+        .brand span {
+          display: block;
+          color: ${C.muted};
+          font-size: 10px;
+          font-weight: 900;
+          letter-spacing: 1.2px;
+          text-transform: uppercase;
+        }
+        .badge {
+          display: inline-flex;
+          border-radius: 999px;
+          padding: 8px 12px;
+          background: rgba(183,227,0,.16);
+          color: ${C.limeDark};
+          border: 1px solid rgba(183,227,0,.36);
+          font-size: 11px;
+          font-weight: 950;
+          text-transform: uppercase;
+          letter-spacing: 1.1px;
+        }
+        h1 {
+          margin: 16px 0 10px;
+          font-size: clamp(36px, 5vw, 72px);
+          line-height: .92;
+          letter-spacing: -4px;
+          color: ${C.ink};
+        }
+        .hero p {
+          color: ${C.muted};
+          line-height: 1.65;
+          max-width: 940px;
+          font-size: 15px;
+        }
+        .heroPanel {
+          border: 1px solid ${C.line};
+          border-radius: 28px;
+          background: ${C.soft};
+          padding: 18px;
+        }
+        .tabs, .btnRow {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .tabs { margin-bottom: 18px; }
+        button, select, input { font: inherit; }
+        button {
+          border: 1px solid ${C.line};
+          border-radius: 14px;
+          padding: 10px 13px;
+          background: #FFFFFF;
+          color: ${C.ink};
+          font-weight: 900;
+          cursor: pointer;
+        }
+        .activeTab, .primaryBtn {
+          background: ${C.lime};
+          border-color: ${C.limeDark};
+          color: ${C.ink};
+        }
+        .grid6 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 18px; }
+        .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+        .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+        .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+        .layout { display: grid; grid-template-columns: 325px minmax(0,1fr); gap: 18px; }
+        .card {
+          border: 1px solid rgba(255,255,255,.20);
+          border-radius: 28px;
+          background: rgba(255,255,255,.97);
+          box-shadow: 0 24px 80px rgba(0,0,0,.23);
+          padding: 18px;
+        }
+        .card h2 { margin: 0 0 6px; color: ${C.ink}; font-size: 24px; letter-spacing: -1px; }
+        .muted { color: ${C.muted}; font-size: 13px; line-height: 1.55; }
+        .metric {
+          border: 1px solid ${C.line};
+          border-radius: 22px;
+          background: white;
+          padding: 14px;
+        }
+        .metric span {
+          display: block;
+          color: ${C.muted};
+          font-size: 10px;
+          font-weight: 900;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+          margin-bottom: 8px;
+        }
+        .metric strong { display: block; font-size: 27px; line-height: 1; }
+        .metric p { margin: 8px 0 0; color: ${C.muted}; font-size: 12px; line-height: 1.45; }
+        .processBtn {
+          width: 100%;
+          text-align: left;
+          border-radius: 18px;
+          margin-bottom: 8px;
+          padding: 12px;
+        }
+        .processBtn.active {
+          border-color: ${C.limeDark};
+          background: rgba(183,227,0,.14);
+        }
+        .bar { height: 8px; border-radius: 999px; background: #E8EDF3; overflow: hidden; margin-top: 7px; }
+        .bar > div { height: 100%; border-radius: 999px; }
+        .formGrid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; margin-top: 12px; }
+        .field {
+          border: 1px solid ${C.line};
+          border-radius: 18px;
+          background: ${C.soft};
+          padding: 10px;
+        }
+        .field label {
+          display: block;
+          color: ${C.ink};
+          font-size: 12px;
+          font-weight: 800;
+          margin-bottom: 7px;
+        }
+        .field input, .field select {
+          width: 100%;
+          border: 1px solid ${C.line};
+          border-radius: 12px;
+          padding: 8px 10px;
+          background: white;
+          color: ${C.ink};
+        }
+        .chartBox {
+          border: 1px solid ${C.line};
+          border-radius: 24px;
+          background: white;
+          padding: 12px;
+          overflow: hidden;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th {
+          text-align: left;
+          background: ${C.ink};
+          color: white;
+          padding: 10px 8px;
+          font-size: 10px;
+          text-transform: uppercase;
+          letter-spacing: .08em;
+        }
+        td {
+          padding: 10px 8px;
+          border-bottom: 1px solid ${C.line};
+          color: ${C.muted};
+          line-height: 1.4;
+          vertical-align: top;
+        }
+        td:first-child { color: ${C.ink}; font-weight: 900; }
+        .pill {
+          display: inline-flex;
+          padding: 4px 8px;
+          border-radius: 999px;
+          font-size: 10px;
+          font-weight: 900;
+          border: 1px solid ${C.line};
+        }
+        @media print {
+          html, body { background: white !important; }
+          .shell { background: white !important; padding: 0 !important; }
+          .tabs, .btnRow, button { display: none !important; }
+          .hero, .card { box-shadow: none !important; border: 1px solid ${C.line} !important; }
+        }
+        @media (max-width: 1300px) {
+          .hero, .layout, .grid2, .grid3, .grid4, .grid6, .formGrid { grid-template-columns: 1fr; }
+        }
+      `}</style>
+
+      <div className="container">
+        <section className="hero">
+          <div>
+            <div className="brand">
+              <SBMLogo />
+              <div>
+                <strong>SBM</strong>
+                <span>Tunisie · Textile</span>
+              </div>
+            </div>
+
+            <div className="badge">Industrial Quality Cockpit · SPC · Pareto · FMEA · CAPA · Quality Gates</div>
+            <h1>Qualité activité & détection industrielle des défauts</h1>
+            <p>
+              Cockpit qualité centré atelier : les données ne sont pas décoratives. Tu peux ajouter des non-conformités,
+              modifier les volumes, les ambiances et les écarts prescrit/réel. Le système recalcule FPY, late detection,
+              Pareto, AMDEC/FMEA, Quality Gates, process risk et maturité qualité.
+            </p>
+
+            <div className="btnRow" style={{ marginTop: 16 }}>
+              <button onClick={exportJson}>Export JSON</button>
+              <button className="primaryBtn" onClick={() => window.print()}>Export PDF</button>
+            </div>
+          </div>
+
+          <div className="heroPanel">
+            <Metric label="Quality maturity" value={`${data.maturity}/100`} color={riskColor(100 - data.maturity)} note="FPY, late detection, CAPA, environnement et conformité." />
+            <div style={{ marginTop: 14 }}>
+              <Metric label="Critical process" value={data.critical?.name || "-"} color={riskColor(data.critical?.score || 0)} note={`Risk score ${data.critical?.score || 0}/100`} small />
+            </div>
+          </div>
+        </section>
+
+        <section className="grid6">
+          <Metric label="Production" value={Math.round(data.totalProduction)} color={C.blue} note="Volume total." />
+          <Metric label="NC / defects" value={data.totalDefects} color={C.red} note="Quantité totale." />
+          <Metric label="Severe defects" value={data.severeDefects} color={C.orange} note="Sévérité ≥ 4." />
+          <Metric label="FPY" value={`${data.fpy.toFixed(1)}%`} color={riskColor(100 - data.fpy)} note="First Pass Yield." />
+          <Metric label="Late detection" value={`${data.lateRate.toFixed(1)}%`} color={riskColor(data.lateRate)} note="Client / late." />
+          <Metric label="CAPA closure" value={`${data.capaClosure.toFixed(1)}%`} color={riskColor(100 - data.capaClosure)} note="Actions fermées." />
+        </section>
+
+        <section className="layout">
+          <aside className="card">
+            <h2>Postes SBM</h2>
+            <p className="muted">Sélectionne un poste. Le risque est calculé depuis les données.</p>
+
+            {data.processRows.map((p) => (
+              <button key={p.id} className={`processBtn ${selected === p.id ? "active" : ""}`} onClick={() => setSelected(p.id)}>
+                <strong>{p.name}</strong>
+                <div className="muted">{p.area} · Prod {p.prod} · NC {p.qty}</div>
+                <div className="bar"><div style={{ width: `${p.score}%`, background: riskColor(p.score) }} /></div>
+                <div style={{ color: riskColor(p.score), fontWeight: 900, marginTop: 6 }}>
+                  Risk {p.score}/100 · FPY {p.fpy.toFixed(1)}%
+                </div>
+              </button>
+            ))}
+          </aside>
+
+          <main>
+            <div className="tabs">
+              {[
+                ["executive", "Executive"],
+                ["incidents", "Incident Console"],
+                ["spc", "SPC"],
+                ["pareto", "Pareto & 5M"],
+                ["fmea", "FMEA"],
+                ["control", "Process Control"],
+                ["environment", "Environment"],
+                ["capa", "CAPA"]
+              ].map(([id, label]) => (
+                <button key={id} className={tab === id ? "activeTab" : ""} onClick={() => setTab(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {tab === "executive" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>Process risk map</h2>
+                  <p className="muted">Risques par poste calculés avec incidents, volume, écarts et environnement.</p>
+                  <div className="chartBox"><ProcessRiskChart rows={data.processRows} /></div>
+                </div>
+
+                <div className="card">
+                  <h2>Quality gates</h2>
+                  <p className="muted">La bonne qualité industrielle détecte tôt, pas seulement en final.</p>
+                  <div className="chartBox"><GateChart rows={data.gates} /></div>
+                </div>
+              </div>
+            )}
+
+            {tab === "incidents" && (
+              <div className="card">
+                <h2>Incident Console</h2>
+                <p className="muted">Ajoute ou supprime des NC : tout se recalcule instantanément.</p>
+
+                <div className="formGrid">
+                  <SelectField label="Poste" value={draft.process} onChange={(v) => setDraft({ ...draft, process: v })} options={PROCESSES.map((p) => [p.id, p.name])} />
+                  <SelectField label="Défaut" value={draft.defect} onChange={(v) => setDraft({ ...draft, defect: v })} options={DEFECTS.map((d) => [d, d])} />
+                  <NumberField label="Quantité" value={draft.qty} onChange={(v) => setDraft({ ...draft, qty: v })} />
+                  <NumberField label="Sévérité 1-5" value={draft.severity} onChange={(v) => setDraft({ ...draft, severity: v })} />
+                  <SelectField label="Quality gate" value={draft.gate} onChange={(v) => setDraft({ ...draft, gate: v })} options={GATES.map((g) => [g, g])} />
+                  <SelectField label="Source 5M" value={draft.source} onChange={(v) => setDraft({ ...draft, source: v })} options={SOURCES_5M.map((s) => [s, s])} />
+                  <SelectField label="Shift" value={draft.shift} onChange={(v) => setDraft({ ...draft, shift: v })} options={[["Matin", "Matin"], ["Après-midi", "Après-midi"], ["Soir", "Soir"]]} />
+                </div>
+
+                <div className="btnRow" style={{ marginTop: 12 }}>
+                  <button className="primaryBtn" onClick={addIncident}>Ajouter NC</button>
+                </div>
+
+                <div style={{ marginTop: 16, overflowX: "auto" }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Poste</th>
+                        <th>Défaut</th>
+                        <th>Qty</th>
+                        <th>Sev</th>
+                        <th>Gate</th>
+                        <th>5M</th>
+                        <th>Shift</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {incidents.map((i) => (
+                        <tr key={i.id}>
+                          <td>{processName(i.process)}</td>
+                          <td>{i.defect}</td>
+                          <td>{i.qty}</td>
+                          <td>{i.severity}</td>
+                          <td>{i.gate}</td>
+                          <td>{i.source}</td>
+                          <td>{i.shift}</td>
+                          <td><button onClick={() => removeIncident(i.id)}>Supprimer</button></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === "spc" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>SPC defect rate</h2>
+                  <p className="muted">Carte simple de maîtrise : taux de défaut par poste vs cible FPY.</p>
+                  <div className="chartBox"><SPCChart rows={data.processRows} /></div>
+                </div>
+
+                <div className="card">
+                  <h2>Poste sélectionné</h2>
+                  <section className="grid4">
+                    <Metric label="Poste" value={selectedRow?.name || "-"} color={riskColor(selectedRow?.score || 0)} note={selectedRow?.area || ""} small />
+                    <Metric label="Risk" value={`${selectedRow?.score || 0}/100`} color={riskColor(selectedRow?.score || 0)} note="Score global." />
+                    <Metric label="FPY" value={`${selectedRow?.fpy.toFixed(1) || 0}%`} color={riskColor(100 - (selectedRow?.fpy || 0))} note="First Pass Yield." />
+                    <Metric label="Env risk" value={`${selectedRow?.envRisk || 0}/100`} color={riskColor(selectedRow?.envRisk || 0)} note="Ambiances." />
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {tab === "pareto" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>Pareto defects</h2>
+                  <p className="muted">Priorisation automatique des familles de défauts.</p>
+                  <div className="chartBox"><ParetoChart rows={data.pareto} /></div>
+                </div>
+
+                <div className="card">
+                  <h2>5M source map</h2>
+                  <p className="muted">Lecture des causes : Méthode, Matière, Machine, Milieu, Main-d’œuvre.</p>
+                  <div className="chartBox"><SourceChart rows={data.source5m} /></div>
+                </div>
+              </div>
+            )}
+
+            {tab === "fmea" && (
+              <div className="card">
+                <h2>FMEA / AMDEC qualité</h2>
+                <p className="muted">RPN = Severity × Occurrence × Detection. Plus RPN est haut, plus l’action qualité est prioritaire.</p>
+
+                <div style={{ overflowX: "auto" }}>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Mode de défaillance</th>
+                        <th>Qty</th>
+                        <th>Severity</th>
+                        <th>Occurrence</th>
+                        <th>Detection</th>
+                        <th>RPN</th>
+                        <th>Décision</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.fmea.map((r) => (
+                        <tr key={r.mode}>
+                          <td>{r.mode}</td>
+                          <td>{r.qty}</td>
+                          <td>{r.severity}</td>
+                          <td>{r.occurrence}</td>
+                          <td>{r.detection}</td>
+                          <td style={{ color: riskColor(Math.min(100, r.rpn / 4)), fontWeight: 950 }}>{r.rpn}</td>
+                          <td>{r.rpn >= 160 ? "QRQC immédiat + CAPA P1" : r.rpn >= 80 ? "Analyse 5M + action P2" : "Surveillance standard"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {tab === "control" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>Volumes & écarts prescrit / réel</h2>
+                  <p className="muted">Modifie les données par poste : le risque et la maturité changent.</p>
+
+                  {PROCESSES.map((p) => (
+                    <div key={p.id} style={{ marginBottom: 18 }}>
+                      <h3>{p.name}</h3>
+                      <div className="formGrid">
+                        <NumberField label="Production" value={production[p.id]} onChange={(v) => updateProduction(p.id, v)} />
+                        <NumberField label="Standard gap" value={gaps[p.id].standard} onChange={(v) => updateGap(p.id, "standard", v)} />
+                        <NumberField label="Traceability gap" value={gaps[p.id].trace} onChange={(v) => updateGap(p.id, "trace", v)} />
+                        <NumberField label="Self-check gap" value={gaps[p.id].selfCheck} onChange={(v) => updateGap(p.id, "selfCheck", v)} />
+                        <NumberField label="Variability gap" value={gaps[p.id].variability} onChange={(v) => updateGap(p.id, "variability", v)} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="card">
+                  <h2>Conformance chart</h2>
+                  <p className="muted">La conformité diminue quand les écarts prescrit/réel augmentent.</p>
+                  <div className="chartBox"><ConformanceChart rows={data.processRows} /></div>
+                </div>
+              </div>
+            )}
+
+            {tab === "environment" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>Ambiances qualité atelier</h2>
+                  <p className="muted">Lux, chaleur, bruit et ordre du poste peuvent augmenter les erreurs et la détection tardive.</p>
+
+                  {PROCESSES.map((p) => (
+                    <div key={p.id} style={{ marginBottom: 18 }}>
+                      <h3>{p.name}</h3>
+                      <div className="formGrid">
+                        <NumberField label="Lux" value={env[p.id].lux} onChange={(v) => updateEnv(p.id, "lux", v)} />
+                        <NumberField label="Température" value={env[p.id].temp} onChange={(v) => updateEnv(p.id, "temp", v)} />
+                        <NumberField label="Bruit dB" value={env[p.id].noise} onChange={(v) => updateEnv(p.id, "noise", v)} />
+                        <NumberField label="Ordre 0-10" value={env[p.id].order} onChange={(v) => updateEnv(p.id, "order", v)} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="card">
+                  <h2>Environment quality risk</h2>
+                  <p className="muted">Risque calculé par lux insuffisant, chaleur, bruit et organisation.</p>
+                  <div className="chartBox"><EnvironmentChart rows={data.processRows} /></div>
+                </div>
+              </div>
+            )}
+
+            {tab === "capa" && (
+              <div className="grid2">
+                <div className="card">
+                  <h2>CAPA board</h2>
+                  <p className="muted">Change le statut : le taux de clôture et la maturité changent.</p>
+
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Action</th>
+                        <th>Process</th>
+                        <th>Owner</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {capa.map((c) => (
+                        <tr key={c.id}>
+                          <td>{c.title}</td>
+                          <td>{processName(c.process)}</td>
+                          <td>{c.owner}</td>
+                          <td><span className="pill">{c.priority}</span></td>
+                          <td>
+                            <select value={c.status} onChange={(e) => updateCapa(c.id, e.target.value)}>
+                              <option>Open</option>
+                              <option>In progress</option>
+                              <option>Closed</option>
+                            </select>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="card">
+                  <h2>CAPA maturity impact</h2>
+                  <section className="grid4">
+                    <Metric label="Closure" value={`${data.capaClosure.toFixed(1)}%`} color={riskColor(100 - data.capaClosure)} note="Actions closed." />
+                    <Metric label="Open actions" value={capa.filter((c) => c.status === "Open").length} color={C.orange} note="À traiter." />
+                    <Metric label="In progress" value={capa.filter((c) => c.status === "In progress").length} color={C.cyan} note="En cours." />
+                    <Metric label="Closed" value={capa.filter((c) => c.status === "Closed").length} color={C.green} note="Clôturées." />
+                  </section>
+                </div>
+              </div>
+            )}
+          </main>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function SBMLogo() {
+  return (
+    <svg width="82" height="64" viewBox="0 0 112 84">
+      <rect x="4" y="6" width="104" height="72" rx="20" fill="#0F172A" />
+      <path d="M22 60 L43 22 L56 47 L68 30 L91 60 Z" fill="#B7E300" />
+      <circle cx="77" cy="26" r="8" fill="#22D3EE" />
+      <path d="M23 64 H91" stroke="#FFFFFF" strokeWidth="4" strokeLinecap="round" opacity=".9" />
+    </svg>
+  );
+}
+
+function Metric({ label, value, note, color, small = false }) {
+  return (
+    <article className="metric">
+      <span>{label}</span>
+      <strong style={{ color, fontSize: small ? 21 : 27 }}>{value}</strong>
+      <p>{note}</p>
+    </article>
+  );
+}
+
+function NumberField({ label, value, onChange }) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <input type="number" value={value} onChange={(e) => onChange(Number(e.target.value) || 0)} />
+    </div>
+  );
+}
+
+function SelectField({ label, value, onChange, options }) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function HorizontalBars({ title, rows, labelKey, valueKey, colorFn }) {
+  const max = Math.max(...rows.map((r) => r[valueKey]), 1);
+
+  return (
+    <svg viewBox="0 0 760 400" width="100%" height="100%">
+      <text x="22" y="30" fill={C.ink} fontSize="18" fontWeight="900">{title}</text>
+      {rows.map((r, i) => {
+        const y = 62 + i * 46;
+        const w = (r[valueKey] / max) * 410;
+        const col = colorFn ? colorFn(r[valueKey], r, i) : C.cyan;
+        return (
+          <g key={r[labelKey]}>
+            <text x="24" y={y + 15} fill={C.ink} fontSize="12" fontWeight="800">{r[labelKey]}</text>
+            <rect x="250" y={y} width="400" height="20" rx="10" fill="#E8EDF3" />
+            <rect x="250" y={y} width={w} height="20" rx="10" fill={col} />
+            <text x="668" y={y + 16} fill={col} fontSize="12" fontWeight="900">{Math.round(r[valueKey])}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function ProcessRiskChart({ rows }) {
+  return <HorizontalBars title="Process quality risk" rows={rows} labelKey="name" valueKey="score" colorFn={(v) => riskColor(v)} />;
+}
+
+function ParetoChart({ rows }) {
+  return <HorizontalBars title="Pareto defects" rows={rows} labelKey="label" valueKey="qty" colorFn={(v, r, i) => i < 2 ? C.red : i < 4 ? C.orange : C.cyan} />;
+}
+
+function SourceChart({ rows }) {
+  return <HorizontalBars title="5M source map" rows={rows} labelKey="label" valueKey="qty" colorFn={(v, r, i) => [C.violet, C.blue, C.orange, C.cyan, C.green][i % 5]} />;
+}
+
+function EnvironmentChart({ rows }) {
+  const envRows = rows.map((r) => ({ label: r.name, value: r.envRisk }));
+  return <HorizontalBars title="Environment risk by process" rows={envRows} labelKey="label" valueKey="value" colorFn={(v) => riskColor(v)} />;
+}
+
+function ConformanceChart({ rows }) {
+  const conf = rows.map((r) => ({ label: r.name, value: Math.max(0, 100 - r.gapAvg) }));
+  return <HorizontalBars title="Conformance by process" rows={conf} labelKey="label" valueKey="value" colorFn={(v) => riskColor(100 - v)} />;
+}
+
+function GateChart({ rows }) {
+  return (
+    <svg viewBox="0 0 760 400" width="100%" height="100%">
+      <text x="22" y="30" fill={C.ink} fontSize="18" fontWeight="900">Quality gates distribution</text>
+      {rows.map((r, i) => {
+        const x = 70 + i * 165;
+        const h = Math.max(12, r.qty * 16);
+        const y = 310 - h;
+        const col = r.label === "Client / late" ? C.red : r.label === "Final" ? C.orange : C.green;
+
+        return (
+          <g key={r.label}>
+            <rect x={x} y={y} width="90" height={h} rx="20" fill={col} opacity=".9" />
+            <text x={x + 45} y={y - 10} textAnchor="middle" fill={col} fontSize="16" fontWeight="950">{r.qty}</text>
+            <text x={x + 45} y="345" textAnchor="middle" fill={C.ink} fontSize="12" fontWeight="900">{r.label}</text>
+          </g>
+        );
+      })}
+      <line x1="40" y1="310" x2="720" y2="310" stroke={C.line} />
+    </svg>
+  );
+}
+
+function SPCChart({ rows }) {
+  return (
+    <svg viewBox="0 0 760 400" width="100%" height="100%">
+      <text x="22" y="30" fill={C.ink} fontSize="18" fontWeight="900">SPC defect rate by process</text>
+      <rect x="50" y="60" width="660" height="260" rx="20" fill="#F8FAFC" stroke={C.line} />
+      <line x1="60" y1="260" x2="700" y2="260" stroke={C.green} strokeDasharray="6 6" />
+      <text x="610" y="250" fill={C.green} fontSize="11" fontWeight="900">Target zone</text>
+
+      {rows.map((r, i) => {
+        const x = 85 + i * 100;
+        const y = 310 - Math.min(220, r.defectRate * 30);
+        const col = r.defectRate > 4 ? C.red : r.defectRate > 2 ? C.orange : C.green;
+        return (
+          <g key={r.id}>
+            <circle cx={x} cy={y} r="10" fill={col} />
+            <text x={x} y={y - 16} textAnchor="middle" fill={col} fontSize="11" fontWeight="900">{r.defectRate.toFixed(1)}%</text>
+            <text x={x} y="350" textAnchor="middle" fill={C.muted} fontSize="10">{r.name.split(" ")[0]}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
